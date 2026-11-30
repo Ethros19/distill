@@ -14,6 +14,9 @@ export function UrlModal({
   const [pastedContent, setPastedContent] = useState('')
   const [loading, setLoading] = useState(false)
   const [showPasteFallback, setShowPasteFallback] = useState(false)
+  // LinkedIn posts are never fetched; the user pastes the text instead.
+  const [linkedInMode, setLinkedInMode] = useState(false)
+  const [linkedInAuthor, setLinkedInAuthor] = useState('')
   const [message, setMessage] = useState<{
     type: 'success' | 'error'
     text: string
@@ -52,6 +55,8 @@ export function UrlModal({
     setUrl('')
     setPastedContent('')
     setShowPasteFallback(false)
+    setLinkedInMode(false)
+    setLinkedInAuthor('')
     setMessage(null)
   }
 
@@ -59,6 +64,38 @@ export function UrlModal({
     e.preventDefault()
     setMessage(null)
     setLoading(true)
+
+    // LinkedIn post: submit the pasted text with the post link for dedup and dating
+    if (linkedInMode && pastedContent.trim()) {
+      try {
+        const res = await fetch('/api/intake/linkedin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url,
+            text: pastedContent,
+            author: linkedInAuthor || undefined,
+          }),
+        })
+        const data = await res.json()
+        if (res.ok) {
+          reset()
+          setMessage({
+            type: 'success',
+            text: `Added LinkedIn post${data.author && data.author !== 'LinkedIn' ? ` by ${data.author}` : ''}.`,
+          })
+          router.refresh()
+          setTimeout(() => inputRef.current?.focus(), 50)
+        } else {
+          setMessage({ type: 'error', text: data.error ?? 'Failed to add' })
+        }
+      } catch {
+        setMessage({ type: 'error', text: 'An error occurred.' })
+      } finally {
+        setLoading(false)
+      }
+      return
+    }
 
     // If user is in paste fallback mode, submit as paste with the URL as context
     if (showPasteFallback && pastedContent.trim()) {
@@ -110,6 +147,15 @@ export function UrlModal({
         })
         router.refresh()
         setTimeout(() => inputRef.current?.focus(), 50)
+      } else if (res.status === 422 && data.linkedin === 'post') {
+        // LinkedIn post: ask for the text rather than fetching the page
+        setLinkedInMode(true)
+        setShowPasteFallback(true)
+        setMessage(null)
+        setTimeout(() => textareaRef.current?.focus(), 50)
+      } else if (res.status === 422 && data.linkedin) {
+        // A LinkedIn profile, company or other page: explain what works instead
+        setMessage({ type: 'error', text: data.error ?? 'That LinkedIn link is not a single post.' })
       } else if (res.status === 422) {
         // Show paste fallback
         setShowPasteFallback(true)
@@ -155,7 +201,7 @@ export function UrlModal({
         {!showPasteFallback ? (
           <>
             <p className="mt-2 text-xs text-muted">
-              Paste a link to an article, blog post, or webpage. Distill will fetch the content and add it as an input for synthesis.
+              Paste a link to an article, blog post, or webpage. Distill will fetch the content and add it as an input for synthesis. For a LinkedIn post, paste the post&apos;s link and you&apos;ll be asked for its text.
             </p>
 
             <input
@@ -172,7 +218,9 @@ export function UrlModal({
           <>
             <div className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2">
               <p className="text-xs text-amber-700 dark:text-amber-400">
-                This site blocks automated access. Copy the article text from your browser and paste it below.
+                {linkedInMode
+                  ? "Distill doesn't fetch LinkedIn pages. Copy the post's text from your browser and paste it below."
+                  : 'This site blocks automated access. Copy the article text from your browser and paste it below.'}
               </p>
             </div>
 
@@ -181,7 +229,7 @@ export function UrlModal({
                 <span className="truncate text-xs text-muted">{url}</span>
                 <button
                   type="button"
-                  onClick={() => { setShowPasteFallback(false); setMessage(null) }}
+                  onClick={() => { setShowPasteFallback(false); setLinkedInMode(false); setMessage(null) }}
                   className="shrink-0 text-xs text-accent hover:text-ink"
                 >
                   Try a different URL
@@ -194,9 +242,25 @@ export function UrlModal({
               value={pastedContent}
               onChange={(e) => setPastedContent(e.target.value)}
               rows={6}
-              placeholder="Paste the article text here..."
+              placeholder={linkedInMode ? 'Paste the post text here...' : 'Paste the article text here...'}
               className="mt-3 block w-full resize-y rounded-lg border border-edge bg-canvas px-3 py-2.5 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             />
+
+            {linkedInMode && (
+              <div className="mt-3">
+                <label htmlFor="linkedin-author" className="block text-xs text-dim">
+                  Author (optional)
+                </label>
+                <input
+                  id="linkedin-author"
+                  type="text"
+                  value={linkedInAuthor}
+                  onChange={(e) => setLinkedInAuthor(e.target.value)}
+                  placeholder="Taken from the link if left blank"
+                  className="mt-1 block w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                />
+              </div>
+            )}
           </>
         )}
 
@@ -207,7 +271,7 @@ export function UrlModal({
               disabled={loading || (showPasteFallback ? !pastedContent.trim() : !url.trim())}
               className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-canvas transition-opacity hover:opacity-90 disabled:opacity-50"
             >
-              {loading ? 'Adding\u2026' : showPasteFallback ? 'Add Content' : 'Add'}
+              {loading ? 'Adding\u2026' : linkedInMode ? 'Add Post' : showPasteFallback ? 'Add Content' : 'Add'}
             </button>
             <button
               type="button"

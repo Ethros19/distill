@@ -34,6 +34,7 @@ export async function SourceHealthPanel() {
   const rssCount = intakeMap['rss'] || 0
   const emailCount = intakeMap['email'] || 0
   const pasteCount = intakeMap['paste'] || 0
+  const linkedInCount = intakeMap['linkedin'] || 0
 
   return (
     <div className="rounded-lg border border-edge bg-panel p-4 space-y-4">
@@ -69,6 +70,7 @@ export async function SourceHealthPanel() {
             {rssCount.toLocaleString()} from RSS
             {emailCount > 0 && <>, {emailCount.toLocaleString()} from email</>}
             {pasteCount > 0 && <>, {pasteCount.toLocaleString()} from paste</>}
+            {linkedInCount > 0 && <>, {linkedInCount.toLocaleString()} from LinkedIn</>}
           </p>
         </div>
 
