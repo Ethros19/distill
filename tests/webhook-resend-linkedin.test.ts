@@ -145,6 +145,34 @@ describe('POST /api/webhooks/resend with LinkedIn notifications', () => {
     expect(mockInsertValues).not.toHaveBeenCalled()
   })
 
+  it('stores a forwarded newsletter issue with its article link, credited to its author', async () => {
+    const article = 'https://www.linkedin.com/pulse/budgets-are-broken-jane-doe-w19ye/'
+    mockReceivingGet.mockResolvedValue({
+      data: {
+        text: [
+          '----- Original message -----',
+          'From: Jane Doe via LinkedIn <newsletters-noreply@linkedin.com>',
+          'Subject: Budgets are broken',
+          '',
+          'Budgets are broken <https://www.linkedin.com/comm/pulse/budgets-are-broken-jane-doe-w19ye?lipi=x&trk=eml>',
+          'My network hates spreadsheets.',
+          'This email was intended for You',
+        ].join('\n'),
+      },
+    })
+
+    await POST(webhookRequest('pat@example.com', 'Fwd: Budgets are broken'))
+    const inserted = mockInsertValues.mock.calls[0][0]
+    expect(inserted).toMatchObject({
+      source: 'linkedin',
+      contributor: 'Jane Doe',
+      feedUrl: article,
+      publishedAt: null,
+    })
+    expect(inserted.rawContent).toContain('My network hates spreadsheets.')
+    expect(JSON.stringify(mockFindFirst.mock.calls[0][0])).toContain(article)
+  })
+
   it('leaves ordinary email exactly as before', async () => {
     mockReceivingGet.mockResolvedValue({ data: { text: 'The export button is broken.' } })
 

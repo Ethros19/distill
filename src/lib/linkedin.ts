@@ -200,6 +200,35 @@ export function extractLinkedInPostRefs(text: string): LinkedInPostRef[] {
   return refs
 }
 
+const ARTICLE_PATH = /^\/(?:comm\/)?pulse\/([a-z0-9%-]+)\/?$/i
+
+/**
+ * Canonical link for a LinkedIn article (what newsletters link to), e.g.
+ * /comm/pulse/<slug>?lipi=... becomes https://www.linkedin.com/pulse/<slug>/.
+ */
+export function parseLinkedInArticleUrl(raw: string): string | null {
+  const url = parseUrl(raw)
+  if (!url || !isLinkedInHost(url.hostname) || url.hostname.toLowerCase() === 'lnkd.in') return null
+  const match = url.pathname.match(ARTICLE_PATH)
+  return match ? `https://www.linkedin.com/pulse/${match[1].toLowerCase()}/` : null
+}
+
+/** Every distinct LinkedIn article linked from a block of text. */
+export function extractLinkedInArticleUrls(text: string): string[] {
+  const matches = text.match(/https?:\/\/[a-z0-9.-]*linkedin\.com\/[^\s"'<>)\]]+/gi) ?? []
+  const urls = new Set<string>()
+  for (const match of matches) {
+    const url = parseLinkedInArticleUrl(match.replace(/&amp;/g, '&'))
+    if (url) urls.add(url)
+  }
+  return [...urls]
+}
+
+/** Dedup key for an article: its canonical link, whatever the email around it says. */
+export function linkedInArticleContentHash(canonicalUrl: string): string {
+  return crypto.createHash('sha256').update(`linkedin:article:${canonicalUrl}`).digest('hex')
+}
+
 // ---------------------------------------------------------------------------
 // Post text
 // ---------------------------------------------------------------------------
@@ -292,6 +321,26 @@ export function isLinkedInNotificationEmail(email: { from: string; body: string 
   return false
 }
 
+/**
+ * The person behind a LinkedIn email, from a sender like
+ * "Alex Wang via LinkedIn <newsletters-noreply@linkedin.com>", whether in the
+ * email's own From or in the header of a forwarded copy. Null for LinkedIn's
+ * own senders ("LinkedIn <...>").
+ */
+export function linkedInSenderName(email: { from: string; body: string }): string | null {
+  const candidates = [email.from]
+  const forwardedFrom = email.body.match(/^\s*>?\s*\*?From:\*?\s*(.+)$/im)
+  if (forwardedFrom) candidates.push(forwardedFrom[1])
+  for (const candidate of candidates) {
+    const match = candidate.match(/^\s*"?([^"<]+?)\s+via\s+LinkedIn"?\s*</i)
+    if (match) {
+      const name = match[1].trim()
+      if (name && name.length <= 100) return name
+    }
+  }
+  return null
+}
+
 // Lines that start LinkedIn's email footer. Everything from the first one on
 // is boilerplate (unsubscribe links, legal address, "this email was intended for").
 const EMAIL_FOOTER_MARKERS = [
@@ -306,6 +355,23 @@ const EMAIL_FOOTER_MARKERS = [
   /^linkedin and the linkedin logo are registered trademarks/i,
 ]
 
+// Whole lines of LinkedIn's email header (navigation, image captions) that
+// carry nothing about the post. Matched exactly, so post text is never cut.
+const EMAIL_CHROME_LINES = [
+  /^linkedin$/i,
+  /^(home|messaging|my network|jobs)$/i,
+  /^notifications(, \d+\+? new notifications?)?$/i,
+  /^(newsletter cover image|author image|profile image)$/i,
+]
+
+function isEmailChromeLine(line: string): boolean {
+  // Judge the line without any link LinkedIn hung on it ("Messaging <https://...>").
+  const trimmed = line.replace(/<\s*https?:\/\/[^>]*>/gi, '').trim()
+  // Preheader padding: invisible joiners and spaces LinkedIn adds after the preview text.
+  if (trimmed && /^[\s\u034f\u200b-\u200d\u2060\ufeff\u00a0\u00ad]+$/.test(trimmed)) return true
+  return EMAIL_CHROME_LINES.some((re) => re.test(trimmed))
+}
+
 /**
  * Strip LinkedIn's footer and bare tracking links from a notification email so
  * the structurer sees the post, not the boilerplate. Post links are kept in
@@ -318,11 +384,18 @@ export function cleanLinkedInEmailBody(body: string): string {
   )
   const kept = footerAt >= 0 ? lines.slice(0, footerAt) : lines
 
+  // Each post or article link is kept once, in canonical form; LinkedIn repeats
+  // the same link on the title, the image and every "Read on LinkedIn" button.
+  const seen = new Set<string>()
   return kept
+    .filter((line) => !isEmailChromeLine(line))
     .join('\n')
     .replace(/https?:\/\/[a-z0-9.-]*linkedin\.com\/[^\s"'<>)\]]+/gi, (link) => {
-      const ref = parseLinkedInPostUrl(link.replace(/&amp;/g, '&'))
-      return ref ? ref.canonicalUrl : ''
+      const clean = link.replace(/&amp;/g, '&')
+      const canonical = parseLinkedInPostUrl(clean)?.canonicalUrl ?? parseLinkedInArticleUrl(clean)
+      if (!canonical || seen.has(canonical)) return ''
+      seen.add(canonical)
+      return canonical
     })
     .replace(/[<(\[]\s*[>)\]]/g, '') // brackets left empty by a removed link
     .replace(/[ \t]+\n/g, '\n')

@@ -276,10 +276,10 @@ Distill never fetches LinkedIn: its terms bar automated access, so scrapers brea
 
 - **Paste a post:** click **+ Add Source**, paste the post's link (… → *Copy link to post*), then paste the post text when asked. The link dates the post and stops it being added twice.
 - **Forward notifications:** forward LinkedIn's notification emails to your Resend inbound address. Distill tags them as LinkedIn, strips the footer, and links and dates the post. The steps, with your instance's address filled in from `INTAKE_EMAIL_ADDRESS`, are on the Integrations page under **LinkedIn (Email Forwarding)**:
-  1. On LinkedIn, ring the bell on each person's profile and choose **All posts**.
+  1. On LinkedIn, ring the bell on each person's profile and choose **All posts**, and click **Subscribe** on any newsletter you want.
   2. In **Settings & Privacy › Notifications**, make sure email is on for posts from people you follow.
   3. In Gmail, **Settings › Forwarding and POP/IMAP › Add a forwarding address**, and enter your intake address. Gmail's confirmation code arrives in Distill under **Inputs**.
-  4. Add a Gmail filter **From: `notifications-noreply@linkedin.com`** › **Forward it to** your intake address. Filtering on that one sender keeps sign-in codes and LinkedIn messages out.
+  4. Add a Gmail filter **From: `notifications-noreply@linkedin.com OR newsletters-noreply@linkedin.com`** › **Forward it to** your intake address. Filtering on those two senders keeps sign-in codes and LinkedIn messages out. In Fastmail, Outlook or another mail app, make a rule for the same two senders that sends a copy to your intake address.
   5. Optionally forward past notifications by hand to backfill; the filter only catches new mail.
 
 A profile's activity page (`/in/<name>/recent-activity/`) can't be followed directly. See [docs/linkedin.md](docs/linkedin.md) for setup and the options that were ruled out.

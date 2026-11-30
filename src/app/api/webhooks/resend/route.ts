@@ -8,8 +8,11 @@ import { structureInput } from '@/lib/structurer'
 import { AnthropicProvider } from '@/lib/providers/anthropic'
 import {
   cleanLinkedInEmailBody,
+  extractLinkedInArticleUrls,
   extractLinkedInPostRefs,
   isLinkedInNotificationEmail,
+  linkedInArticleContentHash,
+  linkedInSenderName,
   linkedInContentHash,
   nameFromSlug,
 } from '@/lib/linkedin'
@@ -103,6 +106,15 @@ export async function POST(request: NextRequest) {
           return refs.length === 1 ? refs[0] : null
         })()
       : null
+    // Newsletter emails link an article rather than a post. One article link
+    // gives the input its source link and its dedup key.
+    const linkedInArticle = isLinkedIn && !linkedInPost
+      ? (() => {
+          const urls = extractLinkedInArticleUrls(emailBody)
+          return urls.length === 1 ? urls[0] : null
+        })()
+      : null
+    const linkedInUrl = linkedInPost?.canonicalUrl ?? linkedInArticle
     const body = isLinkedIn ? cleanLinkedInEmailBody(emailBody) : emailBody
 
     // Combine subject + body as content
@@ -115,18 +127,22 @@ export async function POST(request: NextRequest) {
     // Compute SHA256 hash for dedup (a single LinkedIn post hashes on its id,
     // so it dedups against the same post pasted in by hand)
     const contentHash = isLinkedIn
-      ? linkedInContentHash(linkedInPost, content)
+      ? linkedInArticle
+        ? linkedInArticleContentHash(linkedInArticle)
+        : linkedInContentHash(linkedInPost, content)
       : crypto.createHash('sha256').update(content).digest('hex')
 
     const source = isLinkedIn ? 'linkedin' : 'email'
     const contributor = isLinkedIn
-      ? nameFromSlug(linkedInPost?.authorSlug) || 'LinkedIn notification'
+      ? nameFromSlug(linkedInPost?.authorSlug)
+        || linkedInSenderName({ from: email.from, body: emailBody })
+        || 'LinkedIn notification'
       : email.from
 
     // Check for duplicate content
     const existing = await db.query.inputs.findFirst({
-      where: linkedInPost
-        ? or(eq(inputs.contentHash, contentHash), eq(inputs.feedUrl, linkedInPost.canonicalUrl))
+      where: linkedInUrl
+        ? or(eq(inputs.contentHash, contentHash), eq(inputs.feedUrl, linkedInUrl))
         : eq(inputs.contentHash, contentHash),
     })
 
@@ -144,7 +160,7 @@ export async function POST(request: NextRequest) {
       status: 'unprocessed',
       ...(isLinkedIn && {
         isFeedback: false,
-        feedUrl: linkedInPost?.canonicalUrl ?? null,
+        feedUrl: linkedInUrl ?? null,
         publishedAt: linkedInPost?.publishedAt ?? null,
       }),
     }).returning()

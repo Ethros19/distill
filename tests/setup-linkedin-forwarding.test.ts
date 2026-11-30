@@ -6,6 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 vi.mock('@/lib/db', () => ({ db: {} }))
 
 import {
+  LINKEDIN_FORWARDING_FILTER,
+  LINKEDIN_NEWSLETTER_SENDER,
   LINKEDIN_NOTIFICATION_SENDER,
   getIntakeAddress,
   linkedInForwardingSteps,
@@ -67,7 +69,9 @@ describe('linkedInForwardingSteps', () => {
     expect(text).toMatch(/Settings & Privacy.*Notifications/)
     expect(text).toMatch(/Forwarding and POP\/IMAP.*Add a forwarding address/)
     expect(text).toMatch(/confirmation code/)
-    expect(text).toContain(`From: ${LINKEDIN_NOTIFICATION_SENDER}`)
+    expect(text).toContain(`From: ${LINKEDIN_FORWARDING_FILTER}`)
+    expect(LINKEDIN_FORWARDING_FILTER).toBe(`${LINKEDIN_NOTIFICATION_SENDER} OR ${LINKEDIN_NEWSLETTER_SENDER}`)
+    expect(text).toMatch(/Fastmail, Outlook or another mail app/)
     expect(text).toContain(`Forward it to ${ADDRESS}`)
     expect(text).not.toContain('INTAKE_EMAIL_ADDRESS')
   })
@@ -82,7 +86,9 @@ describe('linkedInForwardingSteps', () => {
   })
 
   it('never filters on the whole linkedin.com domain', () => {
-    expect(linkedInForwardingSteps(ADDRESS).join('\n')).not.toMatch(/From:\s*@?linkedin\.com/)
+    const text = linkedInForwardingSteps(ADDRESS).join('\n')
+    expect(text).not.toMatch(/From:\s*@?linkedin\.com/)
+    expect(text).not.toMatch(/security-noreply|messages-noreply/)
   })
 
   it('without a configured address, starts by saying which variable to set', () => {

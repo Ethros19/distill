@@ -40,14 +40,14 @@ curl -X POST https://your-app.vercel.app/api/intake/linkedin \
 
 This needs the Resend email intake (see the README). Set `INTAKE_EMAIL_ADDRESS` to the address Resend receives on, and the Integrations page shows these steps under **LinkedIn (Email Forwarding)** with that address filled in. The dashboard's setup checklist links there as the optional step **Forward LinkedIn posts**.
 
-1. On LinkedIn, open the profile of each person you want to follow, click the bell and choose **All posts**.
+1. On LinkedIn, open the profile of each person you want to follow, click the bell and choose **All posts**. For a newsletter, click **Subscribe** on it.
 2. In **Settings & Privacy › Notifications**, make sure email is on for posts from people you follow.
 3. In Gmail, go to **Settings › Forwarding and POP/IMAP**, click **Add a forwarding address** and enter your Distill intake address.
 4. Gmail sends a confirmation code to that address. It shows up in Distill under **Inputs** as a "Gmail Forwarding Confirmation" email; copy the code into Gmail.
-5. Create a Gmail filter with **From:** `notifications-noreply@linkedin.com` and choose **Forward it to** your intake address. Filtering on that one sender keeps sign-in codes and LinkedIn messages out of Distill.
+5. Create a Gmail filter with **From:** `notifications-noreply@linkedin.com OR newsletters-noreply@linkedin.com` and choose **Forward it to** your intake address. Filtering on those two senders keeps sign-in codes and LinkedIn messages out of Distill. In Fastmail, Outlook or another mail app, make a rule for the same two senders that sends a copy to your intake address.
 6. Optionally, forward past notifications by hand to backfill. The filter only catches new mail.
 
-Distill recognises these emails, whether LinkedIn sent them directly or you forwarded them. It stores them with source `linkedin` and strips LinkedIn's footer and tracking links. When an email links exactly one post, the input gets that post's link and date and is deduplicated against pasted copies.
+Distill recognises these emails, whether LinkedIn sent them directly or you forwarded them. It stores them with source `linkedin` and strips LinkedIn's footer and tracking links. When an email links exactly one post, the input gets that post's link and date and is deduplicated against pasted copies. A newsletter email that links one article gets that article's link, is credited to its author ("Jane Doe via LinkedIn" becomes Jane Doe) and is stored once however often it's forwarded.
 
 Caveats: LinkedIn decides which posts it emails about, so coverage is partial. Emails carry a snippet of the post, not always its full text.
 

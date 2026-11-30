@@ -5,12 +5,16 @@ import {
   cleanLinkedInEmailBody,
   cleanLinkedInPostText,
   dateFromLinkedInId,
+  extractLinkedInArticleUrls,
   extractLinkedInPostRefs,
   isLinkedInNotificationEmail,
   isLinkedInUrl,
+  linkedInArticleContentHash,
   linkedInContentHash,
+  linkedInSenderName,
   linkedInUrlError,
   nameFromSlug,
+  parseLinkedInArticleUrl,
   parseLinkedInPostUrl,
 } from '@/lib/linkedin'
 
@@ -190,5 +194,78 @@ describe('notification emails', () => {
     expect(cleaned).toContain('Jane Doe posted:')
     expect(cleaned).toContain(`View post: ${CANONICAL}`)
     expect(cleaned).not.toMatch(/Unsubscribe|Sunnyvale|intended for|midToken|\/comm\/in\//)
+  })
+})
+
+// Modelled on a real newsletter issue forwarded from Fastmail (names made up).
+describe('forwarded newsletter emails', () => {
+  const ARTICLE = 'https://www.linkedin.com/pulse/budgets-are-broken-jane-doe-w19ye/'
+  const preheader = '\u034f \u034f \u034f \u034f  \u034f \u034f \u034f'
+  const body = [
+    '',
+    '----- Original message -----',
+    'From: Jane Doe via LinkedIn <newsletters-noreply@linkedin.com>',
+    'To: Pat Example <pat@example.com>',
+    'Subject: Budgets are broken',
+    'Date: Thursday, November 26, 2026 8:04 PM',
+    '',
+    'Budgets eat a third of every week. This was one of…',
+    preheader,
+    'LinkedIn <https://www.linkedin.com/comm/feed/?lipi=urn%3Ali%3Apage&midToken=AQ&trk=eml>',
+    'Messaging <https://www.linkedin.com/comm/messaging/?trk=eml>',
+    'My Network',
+    'Notifications, 9+ new notifications',
+    'Newsletter cover image',
+    'Budgets are broken <https://www.linkedin.com/comm/pulse/budgets-are-broken-jane-doe-w19ye?lipi=urn%3Ali&midToken=AQ&amp;trk=eml>',
+    'Author image',
+    'Jane Doe',
+    'My network hates spreadsheets.',
+    'Keep reading on LinkedIn <https://www.linkedin.com/comm/pulse/budgets-are-broken-jane-doe-w19ye?trk=eml-2>',
+    '',
+    'This email was intended for Pat Example',
+    'Unsubscribe: https://www.linkedin.com/comm/psettings/email-unsubscribe?x=1',
+  ].join('\n')
+
+  it('is recognised as LinkedIn mail from the forwarded header', () => {
+    expect(isLinkedInNotificationEmail({ from: 'pat@example.com', body })).toBe(true)
+  })
+
+  it('finds the one article it links, in canonical form', () => {
+    expect(extractLinkedInArticleUrls(body)).toEqual([ARTICLE])
+    expect(extractLinkedInPostRefs(body)).toEqual([])
+  })
+
+  it('credits the newsletter author, not LinkedIn', () => {
+    expect(linkedInSenderName({ from: 'pat@example.com', body })).toBe('Jane Doe')
+    expect(linkedInSenderName({ from: '"Jane Doe via LinkedIn" <newsletters-noreply@linkedin.com>', body: '' })).toBe('Jane Doe')
+    expect(linkedInSenderName({ from: 'LinkedIn <notifications-noreply@linkedin.com>', body: '' })).toBeNull()
+  })
+
+  it('keeps the text and article link but drops navigation, preheader padding and the footer', () => {
+    const cleaned = cleanLinkedInEmailBody(body)
+    expect(cleaned).toContain('My network hates spreadsheets.')
+    expect(cleaned).toContain(`Budgets are broken <${ARTICLE}>`)
+    expect(cleaned).not.toContain('\u034f')
+    expect(cleaned).not.toMatch(/^(Messaging|My Network|Notifications, 9\+|Newsletter cover image|Author image)/m)
+    expect(cleaned).not.toMatch(/midToken|Unsubscribe|intended for|\/comm\//)
+  })
+
+  it('hashes an article on its link alone', () => {
+    expect(linkedInArticleContentHash(ARTICLE)).toBe(linkedInArticleContentHash(ARTICLE))
+    expect(linkedInArticleContentHash(ARTICLE)).not.toBe(linkedInArticleContentHash(`${ARTICLE}x`))
+  })
+})
+
+describe('parseLinkedInArticleUrl', () => {
+  it('canonicalises article links and ignores everything else', () => {
+    expect(parseLinkedInArticleUrl('https://www.linkedin.com/pulse/some-title-jane-doe-abc12?trk=x')).toBe(
+      'https://www.linkedin.com/pulse/some-title-jane-doe-abc12/',
+    )
+    expect(parseLinkedInArticleUrl('https://www.linkedin.com/comm/pulse/Some-Title/')).toBe(
+      'https://www.linkedin.com/pulse/some-title/',
+    )
+    expect(parseLinkedInArticleUrl(CANONICAL)).toBeNull()
+    expect(parseLinkedInArticleUrl('https://www.linkedin.com/pulse/')).toBeNull()
+    expect(parseLinkedInArticleUrl('https://example.com/pulse/some-title')).toBeNull()
   })
 })
