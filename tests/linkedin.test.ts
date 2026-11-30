@@ -269,3 +269,47 @@ describe('parseLinkedInArticleUrl', () => {
     expect(parseLinkedInArticleUrl('https://example.com/pulse/some-title')).toBeNull()
   })
 })
+
+describe('LinkedIn senders', () => {
+  it('counts only LinkedIn no-reply senders and its mailing subdomains, not people who work there', () => {
+    expect(isLinkedInNotificationEmail({ from: 'Sam Lee <slee@linkedin.com>', body: '' })).toBe(false)
+    expect(isLinkedInNotificationEmail({ from: 'Jane Doe via LinkedIn <newsletters-noreply@linkedin.com>', body: '' })).toBe(true)
+    expect(isLinkedInNotificationEmail({ from: 'messages-noreply@linkedin.com', body: '' })).toBe(true)
+    expect(isLinkedInNotificationEmail({ from: 'jobs-listings@e.linkedin.com', body: '' })).toBe(true)
+    expect(isLinkedInNotificationEmail({ from: 'me@example.com', body: '> From: Sam Lee <slee@linkedin.com>\nhi' })).toBe(false)
+    expect(isLinkedInNotificationEmail({ from: 'me@example.com', body: '---------- Forwarded message ---------\nFrom: *LinkedIn* <notifications-noreply@linkedin.com>\n' })).toBe(true)
+  })
+})
+
+describe('email text from outside runs in linear time', () => {
+  // Each of these took seconds to minutes with the earlier regexes.
+  const timed = (fn: () => unknown) => {
+    const start = performance.now()
+    fn()
+    return performance.now() - start
+  }
+
+  it('reads a body of thousands of blank lines quickly', () => {
+    const body = `${'\n'.repeat(50_000)}x`
+    expect(timed(() => isLinkedInNotificationEmail({ from: 'me@example.com', body }))).toBeLessThan(500)
+    expect(timed(() => linkedInSenderName({ from: 'me@example.com', body }))).toBeLessThan(500)
+  })
+
+  it('cleans bodies padded with long runs of spaces quickly', () => {
+    const body = `${' '.repeat(200_000)}x\n${' \t'.repeat(100_000)}\n`
+    expect(timed(() => cleanLinkedInEmailBody(body))).toBeLessThan(500)
+    expect(timed(() => cleanLinkedInPostText(body))).toBeLessThan(500)
+    expect(timed(() => cleanLinkedInPostText(`${'.'.repeat(20_000)}${' '.repeat(20_000)}x`))).toBeLessThan(500)
+  })
+
+  it('ignores absurdly long links rather than parsing them', () => {
+    const link = `https://www.linkedin.com/posts/a_${'-activity-7270000000000000000-x'.repeat(5_000)}!`
+    expect(timed(() => extractLinkedInPostRefs(link))).toBeLessThan(500)
+    expect(parseLinkedInPostUrl(link)).toBeNull()
+  })
+
+  it('keeps brackets that were part of the post text', () => {
+    const body = 'Results (so far) are in []\nRead <https://www.linkedin.com/comm/psettings/x?trk=1>\n'
+    expect(cleanLinkedInEmailBody(body)).toBe('Results (so far) are in []\nRead')
+  })
+})

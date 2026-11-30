@@ -38,6 +38,16 @@ export async function POST(request: NextRequest) {
     const rawUrl = typeof body.url === 'string' ? body.url.trim() : ''
     const rawAuthor = typeof body.author === 'string' ? body.author.trim() : ''
 
+    // Check the size before cleaning, so an oversized paste is turned away
+    // without being read. Copied posts carry some interface text, so the raw
+    // limit leaves room for it; the cleaned text is held to the real limit below.
+    if (rawText.length > MAX_TEXT_LENGTH * 2) {
+      return NextResponse.json(
+        { error: `Post text too long (max ${MAX_TEXT_LENGTH} chars)` },
+        { status: 413 },
+      )
+    }
+
     const text = cleanLinkedInPostText(rawText)
     if (!text) {
       return NextResponse.json(

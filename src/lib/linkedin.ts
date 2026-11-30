@@ -1,4 +1,5 @@
 import crypto from 'crypto'
+import { tidyLines } from './forwarded-email'
 
 // ---------------------------------------------------------------------------
 // LinkedIn intake helpers
@@ -33,6 +34,12 @@ export interface LinkedInPostRef {
 
 /** Sender domains LinkedIn uses for its notification and digest emails. */
 const LINKEDIN_EMAIL_DOMAINS = ['linkedin.com', 'e.linkedin.com', 'bounce.linkedin.com']
+
+/** Longest link read as a post or article link. Real ones are a few hundred characters. */
+const MAX_LINK_LENGTH = 2048
+
+/** How far into an email body to look for a forwarded "From:" header. */
+const FORWARDED_HEADER_SCAN = 20_000
 
 // LinkedIn launched in May 2003; nothing on the platform is older than that.
 const LINKEDIN_EPOCH_FLOOR = Date.UTC(2003, 4, 1)
@@ -84,6 +91,7 @@ const URN_IN_PATH = /urn:li:(activity|share|ugcpost):(\d{15,25})/i
  * Returns null for anything that isn't a post (profiles, companies, short links).
  */
 export function parseLinkedInPostUrl(raw: string): LinkedInPostRef | null {
+  if (raw.length > MAX_LINK_LENGTH) return null
   const url = parseUrl(raw)
   if (!url || !isLinkedInHost(url.hostname) || url.hostname.toLowerCase() === 'lnkd.in') {
     return null
@@ -207,6 +215,7 @@ const ARTICLE_PATH = /^\/(?:comm\/)?pulse\/([a-z0-9%-]+)\/?$/i
  * /comm/pulse/<slug>?lipi=... becomes https://www.linkedin.com/pulse/<slug>/.
  */
 export function parseLinkedInArticleUrl(raw: string): string | null {
+  if (raw.length > MAX_LINK_LENGTH) return null
   const url = parseUrl(raw)
   if (!url || !isLinkedInHost(url.hostname) || url.hostname.toLowerCase() === 'lnkd.in') return null
   const match = url.pathname.match(ARTICLE_PATH)
@@ -259,13 +268,13 @@ export function cleanLinkedInPostText(text: string): string {
   while (start < end && isNoiseLine(lines[start])) start++
   while (end > start && isNoiseLine(lines[end - 1])) end--
 
-  return lines
-    .slice(start, end)
-    .join('\n')
-    .replace(/\s*(…|\.\.\.)\s*(see more|more)\s*$/i, '…')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  const result = tidyLines(lines.slice(start, end).join('\n'))
+  // A post cut short when copied ends "…see more": keep the ellipsis only.
+  // Only the tail is searched, so a long post costs nothing extra.
+  const tailStart = Math.max(0, result.length - 64)
+  const cut = result.slice(tailStart).match(/(?:…|\.\.\.)\s*(?:see more|more)$/i)
+  if (!cut || cut.index === undefined) return result
+  return `${result.slice(0, tailStart + cut.index).trimEnd()}…`
 }
 
 /** The raw content Distill stores for a LinkedIn post. */
@@ -296,14 +305,48 @@ export function linkedInContentHash(ref: LinkedInPostRef | null, content: string
 // Notification emails
 // ---------------------------------------------------------------------------
 
-function emailDomain(address: string): string | null {
-  const match = address.match(/@([a-z0-9.-]+)>?\s*$/i)
-  return match ? match[1].toLowerCase() : null
+/** The address in "Name <addr>" or a bare "addr", lowercased; null if there is none. */
+function emailAddress(raw: string): string | null {
+  const text = raw.slice(0, 500)
+  const bracketed = text.match(/<([^<>\s@]+@[^<>\s@]+)>/)
+  const address = bracketed ? bracketed[1] : text.match(/[^\s<>"'(),;:@]+@[a-z0-9.-]+/i)?.[0]
+  return address ? address.toLowerCase().replace(/\.$/, '') : null
 }
 
-function isLinkedInDomain(domain: string | null): boolean {
-  if (!domain) return false
+function isLinkedInDomain(domain: string): boolean {
   return LINKEDIN_EMAIL_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`))
+}
+
+/**
+ * True for LinkedIn's own automated senders (notifications-noreply@,
+ * newsletters-noreply@, anything on its mailing subdomains), and false for a
+ * person who works at LinkedIn and writes from their own linkedin.com address.
+ */
+function isLinkedInAutomatedSender(raw: string): boolean {
+  const address = emailAddress(raw)
+  if (!address) return false
+  const at = address.lastIndexOf('@')
+  const local = address.slice(0, at)
+  const domain = address.slice(at + 1)
+  if (!isLinkedInDomain(domain)) return false
+  return domain !== 'linkedin.com' || /no-?reply/.test(local)
+}
+
+/**
+ * The value of the first "From:" line in a forwarded message's quoted header
+ * (Gmail, Outlook and Apple Mail all write one), e.g. "LinkedIn
+ * <notifications-noreply@linkedin.com>". Looks line by line through the start
+ * of the body only, so a huge body costs nothing extra.
+ */
+function forwardedFromLine(body: string): string | null {
+  const head = body.length > FORWARDED_HEADER_SCAN ? body.slice(0, FORWARDED_HEADER_SCAN) : body
+  for (const rawLine of head.split('\n')) {
+    let line = rawLine.trimStart()
+    if (line.startsWith('>')) line = line.slice(1).trimStart()
+    const match = line.match(/^\*?From:\*?[ \t]*(.+)$/i)
+    if (match) return match[1].slice(0, 500).trim()
+  }
+  return null
 }
 
 /**
@@ -311,14 +354,9 @@ function isLinkedInDomain(domain: string | null): boolean {
  * LinkedIn or forwarded on by the user (the forwarded header names LinkedIn).
  */
 export function isLinkedInNotificationEmail(email: { from: string; body: string }): boolean {
-  if (isLinkedInDomain(emailDomain(email.from))) return true
-  // Forwarded: Gmail/Outlook/Apple Mail all put a "From:" line in the quoted header.
-  const forwardedFrom = email.body.match(/^\s*>?\s*\*?From:\*?\s*(.+)$/im)
-  if (forwardedFrom) {
-    const address = forwardedFrom[1].match(/[a-z0-9._%+-]+@[a-z0-9.-]+/i)
-    if (address && isLinkedInDomain(emailDomain(address[0]))) return true
-  }
-  return false
+  if (isLinkedInAutomatedSender(email.from)) return true
+  const forwardedFrom = forwardedFromLine(email.body)
+  return forwardedFrom !== null && isLinkedInAutomatedSender(forwardedFrom)
 }
 
 /**
@@ -328,9 +366,9 @@ export function isLinkedInNotificationEmail(email: { from: string; body: string 
  * own senders ("LinkedIn <...>").
  */
 export function linkedInSenderName(email: { from: string; body: string }): string | null {
-  const candidates = [email.from]
-  const forwardedFrom = email.body.match(/^\s*>?\s*\*?From:\*?\s*(.+)$/im)
-  if (forwardedFrom) candidates.push(forwardedFrom[1])
+  const candidates = [email.from.slice(0, 500)]
+  const forwardedFrom = forwardedFromLine(email.body)
+  if (forwardedFrom) candidates.push(forwardedFrom)
   for (const candidate of candidates) {
     const match = candidate.match(/^\s*"?([^"<]+?)\s+via\s+LinkedIn"?\s*</i)
     if (match) {
@@ -372,13 +410,16 @@ function isEmailChromeLine(line: string): boolean {
   return EMAIL_CHROME_LINES.some((re) => re.test(trimmed))
 }
 
+// Stands in for a link removed from an email body until its brackets are gone.
+const REMOVED_LINK = '\uE000'
+
 /**
  * Strip LinkedIn's footer and bare tracking links from a notification email so
  * the structurer sees the post, not the boilerplate. Post links are kept in
  * their canonical form so the evidence still points at the post.
  */
 export function cleanLinkedInEmailBody(body: string): string {
-  const lines = body.replace(/\r\n?/g, '\n').split('\n')
+  const lines = body.replace(/\r\n?/g, '\n').replace(/\uE000/g, '').split('\n')
   const footerAt = lines.findIndex((line) =>
     EMAIL_FOOTER_MARKERS.some((re) => re.test(line.trim())),
   )
@@ -387,18 +428,19 @@ export function cleanLinkedInEmailBody(body: string): string {
   // Each post or article link is kept once, in canonical form; LinkedIn repeats
   // the same link on the title, the image and every "Read on LinkedIn" button.
   const seen = new Set<string>()
-  return kept
+  const cleaned = kept
     .filter((line) => !isEmailChromeLine(line))
     .join('\n')
     .replace(/https?:\/\/[a-z0-9.-]*linkedin\.com\/[^\s"'<>)\]]+/gi, (link) => {
       const clean = link.replace(/&amp;/g, '&')
       const canonical = parseLinkedInPostUrl(clean)?.canonicalUrl ?? parseLinkedInArticleUrl(clean)
-      if (!canonical || seen.has(canonical)) return ''
+      if (!canonical || seen.has(canonical)) return REMOVED_LINK
       seen.add(canonical)
       return canonical
     })
-    .replace(/[<(\[]\s*[>)\]]/g, '') // brackets left empty by a removed link
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+    // Drop the brackets a removed link sat in, then the marker itself;
+    // brackets that were in the post text stay.
+    .replace(/[<(\[]\uE000[>)\]]/g, '')
+    .replace(/\uE000/g, '')
+  return tidyLines(cleaned)
 }
