@@ -1,12 +1,14 @@
 import type { LLMProvider } from '../llm/provider'
-import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal } from '../llm/types'
+import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
 import { StructuredInputSchema, SynthesisResultSchema } from '../llm/types'
 import { LLMError } from '../llm/errors'
+import { SCOPE_SYSTEM_PROMPT, buildScopeUserPrompt, finalizeAgentSpec } from '../llm/agent-brief-prompt'
 
 const BASE_URL = process.env.OLLAMA_BASE_URL || 'http://localhost:11434'
 const STRUCTURE_MODEL = process.env.OLLAMA_STRUCTURE_MODEL || 'llama3.2'
 const SYNTHESIZE_MODEL = process.env.OLLAMA_SYNTHESIZE_MODEL || 'llama3.2'
 const NARRATIVE_MODEL = process.env.OLLAMA_NARRATIVE_MODEL || 'llama3.2'
+const SCOPE_MODEL = process.env.OLLAMA_SCOPE_MODEL || SYNTHESIZE_MODEL
 
 const STRUCTURE_SYSTEM_PROMPT = `You are a product feedback analyst. Given raw feedback content, its source channel, and contributor, extract structured fields.
 
@@ -252,6 +254,48 @@ Write in clear, direct prose. Use markdown formatting (bold for emphasis, not he
         error instanceof Error ? error.message : 'Unknown error during narrative generation',
         'ollama',
         'generateNarrative',
+        error,
+      )
+    }
+  }
+
+  async scopeSignal(input: ScopeSignalInput): Promise<AgentSpec> {
+    try {
+      const response = await fetch(`${this.baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: SCOPE_MODEL,
+          stream: false,
+          format: 'json',
+          messages: [
+            { role: 'system', content: SCOPE_SYSTEM_PROMPT },
+            { role: 'user', content: buildScopeUserPrompt(input) },
+          ],
+        }),
+      })
+
+      if (!response.ok) {
+        throw new LLMError(
+          `Ollama returned ${response.status}: ${response.statusText}`,
+          'ollama',
+          'scopeSignal',
+        )
+      }
+
+      const data = await response.json()
+      const content = data?.message?.content
+      if (!content) {
+        throw new LLMError('No content in Ollama response', 'ollama', 'scopeSignal')
+      }
+
+      return finalizeAgentSpec(JSON.parse(stripCodeBlock(content)), input)
+    } catch (error) {
+      if (error instanceof LLMError) throw error
+      throw new LLMError(
+        error instanceof Error ? error.message : 'Unknown error while drafting the agent brief',
+        'ollama',
+        'scopeSignal',
         error,
       )
     }

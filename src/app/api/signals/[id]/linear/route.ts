@@ -5,6 +5,7 @@ import { signals } from '@/lib/schema'
 import { isLinearConfigured, createLinearIssue } from '@/lib/linear'
 import { getSignalAccounts } from '@/lib/account-impact'
 import { formatRevenue } from '@/lib/accounts'
+import { loadBriefContext, renderLinearBrief } from '@/lib/agent-brief'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -45,6 +46,15 @@ export async function POST(
       )
     }
 
+    const footer = `---\n*Created from [Distill](${process.env.NEXT_PUBLIC_APP_URL ?? ''}/dashboard/signals/${signal.id}) signal (strength: ${signal.strength})*`
+
+    // A drafted agent brief makes a ready-to-work issue: scoped title, criteria,
+    // evidence, and the agent notes folded into Linear's collapsible section
+    if (signal.agentSpec) {
+      const ctx = await loadBriefContext(signal)
+      return pushToLinear(id, signal.agentSpec.title, `${renderLinearBrief(ctx, signal.agentSpec)}\n\n${footer}`)
+    }
+
     // Build description from signal data
     const descriptionParts: string[] = []
 
@@ -82,14 +92,18 @@ export async function POST(
       )
     }
 
-    descriptionParts.push(`---\n*Created from [Distill](${process.env.NEXT_PUBLIC_APP_URL ?? ''}/dashboard/signals/${signal.id}) signal (strength: ${signal.strength})*`)
+    descriptionParts.push(footer)
 
-    const description = descriptionParts.join('\n\n')
+    return pushToLinear(id, signal.statement, descriptionParts.join('\n\n'))
+  } catch (error) {
+    console.error('Push to Linear error:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
 
-    const result = await createLinearIssue({
-      title: signal.statement,
-      description,
-    })
+async function pushToLinear(id: string, title: string, description: string) {
+  try {
+    const result = await createLinearIssue({ title, description })
 
     if (!result.success) {
       console.error('Linear push failed:', result.error)

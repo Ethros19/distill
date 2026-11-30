@@ -1,13 +1,15 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { LLMProvider } from '../llm/provider'
-import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal } from '../llm/types'
+import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
 import { StructuredInputSchema, SynthesisResultSchema } from '../llm/types'
 import { LLMError, LLMRateLimitError, LLMOverloadedError } from '../llm/errors'
 import { buildStreamPromptList, STREAM_VALUES } from '../stream-utils'
+import { SCOPE_SYSTEM_PROMPT, buildScopeUserPrompt, finalizeAgentSpec } from '../llm/agent-brief-prompt'
 
 const STRUCTURE_MODEL = process.env.ANTHROPIC_STRUCTURE_MODEL || 'claude-haiku-4-5-20251001'
 const SYNTHESIZE_MODEL = process.env.ANTHROPIC_SYNTHESIZE_MODEL || 'claude-sonnet-4-6'
 const NARRATIVE_MODEL = process.env.ANTHROPIC_NARRATIVE_MODEL || 'claude-opus-4-6'
+const SCOPE_MODEL = process.env.ANTHROPIC_SCOPE_MODEL || SYNTHESIZE_MODEL
 
 const STRUCTURE_SYSTEM_PROMPT = `You are a product feedback analyst. Given raw feedback content, its source channel, and contributor, extract structured fields.
 
@@ -265,6 +267,38 @@ Rules:
         error instanceof Error ? error.message : 'Unknown error during narrative generation',
         'anthropic',
         'generateNarrative',
+        error,
+      )
+    }
+  }
+
+  async scopeSignal(input: ScopeSignalInput): Promise<AgentSpec> {
+    try {
+      const response = await this.client.messages.create({
+        model: SCOPE_MODEL,
+        max_tokens: 2048,
+        system: SCOPE_SYSTEM_PROMPT,
+        messages: [{ role: 'user', content: buildScopeUserPrompt(input) }],
+      })
+
+      const textBlock = response.content.find((block) => block.type === 'text')
+      if (!textBlock || textBlock.type !== 'text') {
+        throw new LLMError('No text response from Anthropic', 'anthropic', 'scopeSignal')
+      }
+
+      return finalizeAgentSpec(JSON.parse(stripCodeBlock(textBlock.text)), input)
+    } catch (error) {
+      if (error instanceof LLMError) throw error
+      if (error instanceof Anthropic.RateLimitError) {
+        throw new LLMRateLimitError('anthropic', 'scopeSignal')
+      }
+      if (error instanceof Anthropic.APIError && error.status === 529) {
+        throw new LLMOverloadedError('anthropic', 'scopeSignal')
+      }
+      throw new LLMError(
+        error instanceof Error ? error.message : 'Unknown error while drafting the agent brief',
+        'anthropic',
+        'scopeSignal',
         error,
       )
     }

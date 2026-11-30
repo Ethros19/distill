@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   index,
 } from 'drizzle-orm/pg-core'
+import type { AgentSpec } from './agent-brief-render'
 
 // ---------------------------------------------------------------------------
 // accounts — customer accounts behind feedback, used to weight signals by
@@ -128,6 +129,9 @@ export const signals = pgTable(
     arrTotal: bigint('arr_total', { mode: 'number' }).notNull().default(0),
     // Null until first computed; ranking falls back to strength
     impactScore: real('impact_score'),
+    /** Task brief drafted for a coding agent (see agent-brief-render.ts) */
+    agentSpec: jsonb('agent_spec').$type<AgentSpec>(),
+    agentSpecGeneratedAt: timestamp('agent_spec_generated_at', { withTimezone: true }),
   },
   (table) => [
     index('signals_synthesis_id_idx').on(table.synthesisId),

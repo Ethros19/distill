@@ -11,6 +11,8 @@ import { StatusControls } from './components/status-controls'
 import { LinearPushButton } from './components/linear-push-button'
 import { SignalNotes } from './components/signal-notes'
 import { CopyContextButton } from './components/copy-context-button'
+import { AgentHandoffPanel } from './components/agent-handoff-panel'
+import { loadBriefContext, renderBriefPayload } from '@/lib/agent-brief'
 import { isLinearConfigured } from '@/lib/linear'
 import { getSignalAccounts } from '@/lib/account-impact'
 import { formatRevenue } from '@/lib/accounts'
@@ -81,6 +83,11 @@ export default async function SignalDetailPage({
 
   // Known accounts behind the evidence (empty until accounts are set up)
   const accountInfo = await getSignalAccounts(signal)
+  const briefPayload = renderBriefPayload(
+    await loadBriefContext(signal),
+    signal.agentSpec ?? null,
+    signal.agentSpecGeneratedAt ?? null,
+  )
   const reach = accountReach(signal)
 
   // Build prompt-ready context block
@@ -224,6 +231,23 @@ export default async function SignalDetailPage({
           </div>
         </div>
       )}
+
+      {/* Agent handoff */}
+      <div
+        className="animate-fade-up space-y-2"
+        style={{ animationDelay: '170ms' }}
+      >
+        <h2 className="text-sm font-medium uppercase tracking-wider text-dim">
+          Hand off to a coding agent
+        </h2>
+        {/* Keyed so moving to the next signal doesn't keep this one's brief in state */}
+        <AgentHandoffPanel
+          key={signal.id}
+          signalId={signal.id}
+          initial={briefPayload}
+          linearPending={linearConfigured && !signal.linearIssueUrl}
+        />
+      </div>
 
       {/* Notes */}
       <div

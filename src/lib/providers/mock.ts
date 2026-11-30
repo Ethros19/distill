@@ -1,5 +1,6 @@
 import type { LLMProvider } from '../llm/provider'
-import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal } from '../llm/types'
+import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
+import { finalizeAgentSpec } from '../llm/agent-brief-prompt'
 
 export class MockProvider implements LLMProvider {
   async structure(input: RawInput): Promise<StructuredInput> {
@@ -28,5 +29,26 @@ export class MockProvider implements LLMProvider {
 
   async generateNarrative(_signals: LLMSignal[], _industryContext: SynthesisInput[], _productContext?: string): Promise<string> {
     return '## Synthesis Narrative\n\nMock narrative for testing.'
+  }
+
+  async scopeSignal(input: ScopeSignalInput): Promise<AgentSpec> {
+    // Deterministic draft built from the signal, run through the same validation as real providers
+    const quoted = input.evidence.find((e) => e.excerpt.trim().length >= 8)
+    return finalizeAgentSpec(
+      {
+        title: input.suggestedAction || input.statement,
+        problem: input.reasoning,
+        goal: `Resolve: ${input.statement}`,
+        acceptance_criteria: [
+          `The behaviour described in "${input.statement}" no longer occurs`,
+          'Tests cover the new behaviour',
+        ],
+        out_of_scope: [],
+        open_questions: ['Mock provider: confirm scope with the team'],
+        implementation_hints: [],
+        evidence_quotes: quoted ? [{ input_id: quoted.id, quote: quoted.excerpt.trim().slice(0, 120) }] : [],
+      },
+      input,
+    )
   }
 }

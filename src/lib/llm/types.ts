@@ -84,3 +84,55 @@ export const SynthesisResultSchema = z.object({
 })
 
 export type SynthesisResult = z.infer<typeof SynthesisResultSchema>
+
+// ---------------------------------------------------------------------------
+// Agent spec — a scoped, evidence-linked task drafted from a signal so a
+// coding agent can pick it up. The shape lives in agent-brief-render.ts so the
+// MCP server can share it without importing zod or the app.
+// ---------------------------------------------------------------------------
+
+export type { AgentSpec } from '../agent-brief-render'
+
+/** Facts about one evidence input sent to the scoping model. No contributor emails. */
+export interface ScopeEvidence {
+  id: string
+  type: string | null
+  source: string
+  stream: string | null
+  summary: string | null
+  /** Raw content, trimmed to a short excerpt */
+  excerpt: string
+  accountName: string | null
+}
+
+export interface ScopeSignalInput {
+  statement: string
+  reasoning: string
+  suggestedAction: string | null
+  themes: string[]
+  strength: number
+  accountCount: number
+  arrTotal: number
+  currency: string
+  accounts: { name: string; arr: number | null; tier: string | null }[]
+  evidence: ScopeEvidence[]
+  /** Total evidence inputs on the signal, when more exist than are sent */
+  totalEvidence?: number
+  productContext?: string
+}
+
+const specLine = (max: number) => z.string().trim().min(1).max(max)
+
+export const AgentSpecSchema = z.object({
+  title: specLine(120).describe('Imperative task title, at most 80 characters'),
+  problem: specLine(2000).describe('The user problem in plain words, grounded in the evidence'),
+  goal: specLine(1000).describe('What is true once the task is done'),
+  acceptance_criteria: z.array(specLine(400)).min(1).max(8).describe('2-6 testable statements'),
+  out_of_scope: z.array(specLine(400)).max(8).describe('What this task deliberately does not cover'),
+  open_questions: z.array(specLine(400)).max(8).describe('Unknowns to confirm before or during the work'),
+  implementation_hints: z.array(specLine(400)).max(8).describe('Suggestions on approach; may be empty'),
+  evidence_quotes: z
+    .array(z.object({ input_id: z.string().min(1), quote: specLine(1000) }))
+    .max(8)
+    .describe('1-5 short verbatim quotes from the evidence, each with its input id'),
+})

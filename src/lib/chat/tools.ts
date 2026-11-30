@@ -3,6 +3,7 @@ import { signals, syntheses, inputs, settings } from '@/lib/schema'
 import { eq, and, desc, gte, or, ilike, inArray, count } from 'drizzle-orm'
 import { SIGNAL_SORTS, parseSignalSort, signalOrderBy } from '@/lib/signal-ranking'
 import { getSignalAccounts } from '@/lib/account-impact'
+import { loadBriefContext, renderBriefPayload } from '@/lib/agent-brief'
 
 /**
  * Provider-agnostic chat tool.
@@ -280,6 +281,36 @@ export const chatTools: ChatTool[] = [
           accountName: accountNameByInput.get(row.id) ?? null,
         })),
       })
+    },
+  },
+  {
+    name: 'get_agent_brief',
+    description:
+      'Get one signal as a task brief for a coding agent (problem, goal, acceptance criteria, scope, open questions, customer quotes, accounts). Uses the brief drafted on the signal page when there is one, otherwise a basic brief from the signal. Use this when asked to turn a signal into a ticket, spec or coding task.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Signal UUID.' },
+      },
+      required: ['id'],
+    },
+    async execute(input) {
+      const id = asString(input.id)
+      if (!id) {
+        return JSON.stringify({ error: 'Missing required "id" (signal UUID).' })
+      }
+
+      const [signal] = await db.select().from(signals).where(eq(signals.id, id))
+      if (!signal) {
+        return JSON.stringify({ error: `Signal not found with id: ${id}` })
+      }
+
+      const { brief, drafted, generatedAt } = renderBriefPayload(
+        await loadBriefContext(signal),
+        signal.agentSpec ?? null,
+        signal.agentSpecGeneratedAt ?? null,
+      )
+      return JSON.stringify({ signalId: signal.id, drafted, generatedAt, brief })
     },
   },
   {
