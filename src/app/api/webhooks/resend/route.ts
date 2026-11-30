@@ -1,11 +1,18 @@
 import crypto from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { Resend } from 'resend'
-import { eq } from 'drizzle-orm'
+import { eq, or } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
 import { structureInput } from '@/lib/structurer'
 import { AnthropicProvider } from '@/lib/providers/anthropic'
+import {
+  cleanLinkedInEmailBody,
+  extractLinkedInPostRefs,
+  isLinkedInNotificationEmail,
+  linkedInContentHash,
+  nameFromSlug,
+} from '@/lib/linkedin'
 
 export async function POST(request: NextRequest) {
   try {
@@ -87,19 +94,40 @@ export async function POST(request: NextRequest) {
       // Continue with subject-only content — cron can retry structuring later
     }
 
+    // LinkedIn notification emails (sent by LinkedIn, or forwarded on by the
+    // user) become LinkedIn inputs: footer stripped, post linked and dated.
+    const isLinkedIn = isLinkedInNotificationEmail({ from: email.from, body: emailBody })
+    const linkedInPost = isLinkedIn
+      ? (() => {
+          const refs = extractLinkedInPostRefs(emailBody)
+          return refs.length === 1 ? refs[0] : null
+        })()
+      : null
+    const body = isLinkedIn ? cleanLinkedInEmailBody(emailBody) : emailBody
+
     // Combine subject + body as content
-    const content = [email.subject, emailBody].filter(Boolean).join('\n\n')
+    const content = [email.subject, body].filter(Boolean).join('\n\n')
 
     if (!content) {
       return NextResponse.json({ status: 'skipped', reason: 'empty content' })
     }
 
-    // Compute SHA256 hash for dedup
-    const contentHash = crypto.createHash('sha256').update(content).digest('hex')
+    // Compute SHA256 hash for dedup (a single LinkedIn post hashes on its id,
+    // so it dedups against the same post pasted in by hand)
+    const contentHash = isLinkedIn
+      ? linkedInContentHash(linkedInPost, content)
+      : crypto.createHash('sha256').update(content).digest('hex')
+
+    const source = isLinkedIn ? 'linkedin' : 'email'
+    const contributor = isLinkedIn
+      ? nameFromSlug(linkedInPost?.authorSlug) || 'LinkedIn notification'
+      : email.from
 
     // Check for duplicate content
     const existing = await db.query.inputs.findFirst({
-      where: eq(inputs.contentHash, contentHash),
+      where: linkedInPost
+        ? or(eq(inputs.contentHash, contentHash), eq(inputs.feedUrl, linkedInPost.canonicalUrl))
+        : eq(inputs.contentHash, contentHash),
     })
 
     if (existing) {
@@ -110,17 +138,22 @@ export async function POST(request: NextRequest) {
     // Insert new input record
     const result = await db.insert(inputs).values({
       rawContent: content,
-      source: 'email',
-      contributor: email.from,
+      source,
+      contributor,
       contentHash,
       status: 'unprocessed',
+      ...(isLinkedIn && {
+        isFeedback: false,
+        feedUrl: linkedInPost?.canonicalUrl ?? null,
+        publishedAt: linkedInPost?.publishedAt ?? null,
+      }),
     }).returning()
 
     const inputId = result[0].id
 
     // Fire async structuring — does NOT block webhook response
     const provider = new AnthropicProvider(process.env.ANTHROPIC_API_KEY!)
-    structureInput(content, 'email', email.from, provider)
+    structureInput(content, source, contributor, provider)
       .then(async (structured) => {
         await db.update(inputs).set({
           summary: structured.summary,
