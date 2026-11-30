@@ -280,7 +280,7 @@ Distill never fetches LinkedIn: its terms bar automated access, so scrapers brea
   2. In **Settings & Privacy › Notifications**, make sure email is on for posts from people you follow.
   3. In Gmail, **Settings › Forwarding and POP/IMAP › Add a forwarding address**, and enter your intake address. Gmail's confirmation code arrives in Distill under **Inputs**.
   4. Add a Gmail filter **From: `notifications-noreply@linkedin.com OR newsletters-noreply@linkedin.com`** › **Forward it to** your intake address. Filtering on those two senders keeps sign-in codes and LinkedIn messages out. In Fastmail, Outlook or another mail app, make a rule for the same two senders that sends a copy to your intake address.
-  5. Optionally forward past notifications by hand to backfill; the filter only catches new mail.
+  5. Optionally forward past notifications by hand to backfill, one at a time or many at once as attachments (each attached email becomes its own input); the filter only catches new mail.
 
 A profile's activity page (`/in/<name>/recent-activity/`) can't be followed directly. See [docs/linkedin.md](docs/linkedin.md) for setup and the options that were ruled out.
 

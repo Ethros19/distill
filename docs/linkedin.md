@@ -45,7 +45,7 @@ This needs the Resend email intake (see the README). Set `INTAKE_EMAIL_ADDRESS` 
 3. In Gmail, go to **Settings › Forwarding and POP/IMAP**, click **Add a forwarding address** and enter your Distill intake address.
 4. Gmail sends a confirmation code to that address. It shows up in Distill under **Inputs** as a "Gmail Forwarding Confirmation" email; copy the code into Gmail.
 5. Create a Gmail filter with **From:** `notifications-noreply@linkedin.com OR newsletters-noreply@linkedin.com` and choose **Forward it to** your intake address. Filtering on those two senders keeps sign-in codes and LinkedIn messages out of Distill. In Fastmail, Outlook or another mail app, make a rule for the same two senders that sends a copy to your intake address.
-6. Optionally, forward past notifications by hand to backfill. The filter only catches new mail.
+6. Optionally, forward past notifications by hand to backfill. The filter only catches new mail. Forwarding many at once is fine: when a mail app sends them as attachments (Fastmail's bulk forward, Gmail's *Forward as attachment*), Distill opens each attached email and stores it as its own input, up to 50 per email.
 
 Distill recognises these emails, whether LinkedIn sent them directly or you forwarded them. It stores them with source `linkedin` and strips LinkedIn's footer and tracking links. When an email links exactly one post, the input gets that post's link and date and is deduplicated against pasted copies. A newsletter email that links one article gets that article's link, is credited to its author ("Jane Doe via LinkedIn" becomes Jane Doe) and is stored once however often it's forwarded.
 

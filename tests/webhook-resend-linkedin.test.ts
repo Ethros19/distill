@@ -9,6 +9,8 @@ const mockFindFirst = vi.fn()
 const mockInsertValues = vi.fn()
 const mockReceivingGet = vi.fn()
 const mockStructureInput = vi.fn()
+const mockAttachmentsList = vi.fn()
+const fetchSpy = vi.fn()
 
 vi.mock('@/lib/db', () => ({
   db: {
@@ -35,7 +37,12 @@ vi.mock('drizzle-orm', () => ({
 vi.mock('resend', () => ({
   Resend: class {
     webhooks = { verify: () => true }
-    emails = { receiving: { get: (...args: unknown[]) => mockReceivingGet(...args) } }
+    emails = {
+      receiving: {
+        get: (...args: unknown[]) => mockReceivingGet(...args),
+        attachments: { list: (...args: unknown[]) => mockAttachmentsList(...args) },
+      },
+    }
   },
 }))
 
@@ -47,6 +54,7 @@ vi.mock('@/lib/providers/anthropic', () => ({
   AnthropicProvider: class {},
 }))
 
+import { afterEach } from 'vitest'
 import { POST } from '@/app/api/webhooks/resend/route'
 
 // ---------------------------------------------------------------------------
@@ -84,6 +92,8 @@ const LINKEDIN_BODY = [
 beforeEach(() => {
   vi.clearAllMocks()
   mockFindFirst.mockResolvedValue(undefined)
+  mockAttachmentsList.mockResolvedValue({ data: { object: 'list', has_more: false, data: [] } })
+  vi.stubGlobal('fetch', fetchSpy)
   mockStructureInput.mockResolvedValue({
     summary: 's',
     type: 'observation',
@@ -92,6 +102,10 @@ beforeEach(() => {
     confidence: 1,
     is_feedback: false,
   })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 // ---------------------------------------------------------------------------
@@ -185,5 +199,96 @@ describe('POST /api/webhooks/resend with LinkedIn notifications', () => {
       contentHash: expect.any(String),
       status: 'unprocessed',
     })
+  })
+
+  it('unpacks a bulk forward: each attached email becomes its own input, and the empty wrapper is not stored', async () => {
+    const eml = (from: string, subject: string, text: string) =>
+      [
+        `From: ${from}`,
+        'To: Pat Example <pat@example.com>',
+        `Subject: ${subject}`,
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=utf-8',
+        '',
+        text,
+      ].join('\r\n')
+
+    mockReceivingGet.mockResolvedValue({ data: { text: '', html: '<html><body><div><br></div></body></html>' } })
+    mockAttachmentsList.mockResolvedValue({
+      data: {
+        object: 'list',
+        has_more: false,
+        data: [
+          { filename: 'Budgets are broken.eml', content_type: 'message/rfc822', download_url: 'https://cdn.example/a1' },
+          { filename: 'photo.png', content_type: 'image/png', download_url: 'https://cdn.example/a2' },
+          { filename: 'Roundup.eml', content_type: 'message/rfc822', download_url: 'https://cdn.example/a3' },
+        ],
+      },
+    })
+    fetchSpy.mockImplementation(async (url: string) => {
+      if (url.endsWith('/a1')) {
+        return new Response(eml(
+          'Jane Doe via LinkedIn <newsletters-noreply@linkedin.com>',
+          'Budgets are broken',
+          'My network hates spreadsheets.\nRead on LinkedIn <https://www.linkedin.com/comm/pulse/budgets-are-broken-jane-doe-w19ye?trk=eml>\nUnsubscribe: https://www.linkedin.com/comm/psettings/x',
+        ))
+      }
+      if (url.endsWith('/a3')) {
+        return new Response(eml('News <news@example.com>', 'Event industry roundup', 'Venues are booked solid.'))
+      }
+      throw new Error(`unexpected fetch ${url}`)
+    })
+
+    const res = await POST(webhookRequest('pat@example.com', 'LinkedIn'))
+    const data = await res.json()
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2) // the picture is not downloaded
+    expect(mockInsertValues).toHaveBeenCalledTimes(2)
+    expect(data.status).toBe('ok')
+    expect(data.inputs).toHaveLength(2)
+
+    const [newsletter, other] = mockInsertValues.mock.calls.map((c) => c[0])
+    expect(newsletter).toMatchObject({
+      source: 'linkedin',
+      contributor: 'Jane Doe',
+      feedUrl: 'https://www.linkedin.com/pulse/budgets-are-broken-jane-doe-w19ye/',
+    })
+    expect(newsletter.rawContent).toMatch(/^Budgets are broken\n\nMy network hates spreadsheets\./)
+    expect(newsletter.rawContent).not.toContain('Unsubscribe')
+    expect(other).toMatchObject({
+      source: 'email',
+      contributor: 'News <news@example.com>',
+      rawContent: 'Event industry roundup\n\nVenues are booked solid.',
+    })
+  })
+
+  it('keeps going when one attached email cannot be downloaded', async () => {
+    mockReceivingGet.mockResolvedValue({ data: { text: '' } })
+    mockAttachmentsList.mockResolvedValue({
+      data: {
+        object: 'list',
+        has_more: false,
+        data: [
+          { filename: 'a.eml', content_type: 'message/rfc822', download_url: 'https://cdn.example/a1' },
+          { filename: 'b.eml', content_type: 'message/rfc822', download_url: 'https://cdn.example/a2' },
+        ],
+      },
+    })
+    fetchSpy.mockImplementation(async (url: string) =>
+      url.endsWith('/a1')
+        ? new Response('gone', { status: 404 })
+        : new Response('From: x@example.com\r\nSubject: Second\r\n\r\nStill here.'),
+    )
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await POST(webhookRequest('pat@example.com', 'Fwd'))
+    expect(mockInsertValues).toHaveBeenCalledTimes(1)
+    expect(mockInsertValues.mock.calls[0][0].rawContent).toBe('Second\n\nStill here.')
+  })
+
+  it('stores an HTML-only email as text, not markup', async () => {
+    mockReceivingGet.mockResolvedValue({ data: { text: '', html: '<html><head><style>p{}</style></head><body><p>The export</p><p>is broken.</p></body></html>' } })
+    await POST(webhookRequest('pat@customer.example', 'Bug'))
+    expect(mockInsertValues.mock.calls[0][0].rawContent).toBe('Bug\n\nThe export\nis broken.')
   })
 })

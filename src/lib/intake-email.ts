@@ -49,7 +49,7 @@ export function linkedInForwardingSteps(address: string | null): string[] {
     'Gmail sends a confirmation code to that address. It appears in Distill under Inputs as a "Gmail Forwarding Confirmation" email: copy the code from it into Gmail',
     `Create a Gmail filter with From: ${LINKEDIN_FORWARDING_FILTER}, then choose Forward it to ${to}. Filtering on those two senders keeps sign-in codes and LinkedIn messages out of Distill`,
     `Using Fastmail, Outlook or another mail app? Make a rule for mail from those same two senders that sends a copy to ${to}`,
-    `Optional: to backfill, forward past LinkedIn post notifications to ${to} by hand. The filter only catches new mail`,
+    `Optional: to backfill, forward past LinkedIn post notifications to ${to} by hand, one at a time or many at once as attachments. The filter only catches new mail`,
   )
 
   return steps
