@@ -10,7 +10,29 @@ interface StreamOption {
   label: string
 }
 
-export function InputRow({ input, streams }: { input: Input; streams?: StreamOption[] }) {
+interface AccountOption {
+  id: string
+  name: string
+}
+
+const ACCOUNT_AUTO = '__auto__'
+const ACCOUNT_NONE = '__none__'
+
+function accountSelectValue(accountId: string | null, matchedBy: string | null): string {
+  if (accountId) return accountId
+  return matchedBy === 'manual' ? ACCOUNT_NONE : ''
+}
+
+export function InputRow({
+  input,
+  streams,
+  accounts,
+}: {
+  input: Input
+  streams?: StreamOption[]
+  /** Known accounts; when given, the row shows an account picker */
+  accounts?: AccountOption[]
+}) {
   const [showConfirm, setShowConfirm] = useState(false)
   const [showForceDelete, setShowForceDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -25,6 +47,10 @@ export function InputRow({ input, streams }: { input: Input; streams?: StreamOpt
   const [expanded, setExpanded] = useState(false)
   const [currentStream, setCurrentStream] = useState(input.stream ?? '')
   const [updatingStream, setUpdatingStream] = useState(false)
+  const [currentAccount, setCurrentAccount] = useState(
+    accountSelectValue(input.accountId ?? null, input.accountMatchedBy ?? null),
+  )
+  const [updatingAccount, setUpdatingAccount] = useState(false)
   const notesRef = useRef<HTMLTextAreaElement>(null)
   const router = useRouter()
 
@@ -53,6 +79,38 @@ export function InputRow({ input, streams }: { input: Input; streams?: StreamOpt
       setError('An error occurred')
     } finally {
       setUpdatingStream(false)
+    }
+  }
+
+  async function handleAccountChange(choice: string) {
+    if (updatingAccount) return
+    // '' is only shown while the input has no automatic match; picking it is a no-op
+    if (choice === '') return
+    const accountId = choice === ACCOUNT_AUTO ? 'auto' : choice === ACCOUNT_NONE ? null : choice
+    const prev = currentAccount
+    if (choice !== ACCOUNT_AUTO) setCurrentAccount(choice)
+    setUpdatingAccount(true)
+    setError('')
+    try {
+      const res = await fetch(`/api/inputs/${input.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ account_id: accountId }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setCurrentAccount(prev)
+        setError(data.error || 'Account update failed')
+      } else {
+        const updated = data as { accountId?: string | null; accountMatchedBy?: string | null }
+        if (updated && 'accountId' in updated) setCurrentAccount(accountSelectValue(updated.accountId ?? null, updated.accountMatchedBy ?? null))
+        router.refresh()
+      }
+    } catch {
+      setCurrentAccount(prev)
+      setError('An error occurred')
+    } finally {
+      setUpdatingAccount(false)
     }
   }
 
@@ -261,6 +319,35 @@ export function InputRow({ input, streams }: { input: Input; streams?: StreamOpt
             >
               {typeLabel(input.type)}
             </span>
+          )}
+          {accounts && (accounts.length > 0 || input.accountId) && (
+            <select
+              value={currentAccount}
+              onChange={(e) => handleAccountChange(e.target.value)}
+              disabled={updatingAccount}
+              aria-label="Account"
+              title={
+                input.accountMatchedBy === 'manual'
+                  ? 'Account set by hand'
+                  : input.accountMatchedBy === 'domain'
+                    ? 'Account matched by email domain'
+                    : input.accountMatchedBy === 'name'
+                      ? 'Account matched by name'
+                      : 'Customer account behind this input'
+              }
+              className={`max-w-[9rem] cursor-pointer truncate rounded-full border-0 bg-panel-alt px-2 py-0.5 text-[10px] font-medium disabled:opacity-50 ${
+                currentAccount && currentAccount !== ACCOUNT_NONE ? 'text-ink' : 'text-muted'
+              }`}
+            >
+              {currentAccount === '' && <option value="">Set account...</option>}
+              <option value={ACCOUNT_NONE}>No account</option>
+              <option value={ACCOUNT_AUTO}>Match automatically</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
           )}
           <select
             value={currentStream}

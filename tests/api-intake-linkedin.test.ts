@@ -8,6 +8,7 @@ import { NextRequest } from 'next/server'
 const mockFindFirst = vi.fn()
 const mockInsertValues = vi.fn()
 const mockUpdateSet = vi.fn()
+const mockResolveAccountLink = vi.fn()
 
 vi.mock('@/lib/db', () => ({
   db: {
@@ -45,6 +46,10 @@ vi.mock('@/lib/llm/provider-factory', () => ({
   getLLMProviderAsync: async () => ({ name: 'mock' }),
 }))
 
+vi.mock('@/lib/account-impact', () => ({
+  resolveAccountLink: (...args: unknown[]) => mockResolveAccountLink(...args),
+}))
+
 import { POST as linkedInPOST } from '@/app/api/intake/linkedin/route'
 import { POST as urlPOST } from '@/app/api/intake/url/route'
 
@@ -70,6 +75,7 @@ const fetchSpy = vi.fn()
 beforeEach(() => {
   vi.clearAllMocks()
   mockFindFirst.mockResolvedValue(undefined)
+  mockResolveAccountLink.mockResolvedValue({})
   mockStructureInput.mockResolvedValue({
     summary: 's',
     type: 'observation',
@@ -133,6 +139,13 @@ describe('POST /api/intake/linkedin', () => {
       jsonRequest('/api/intake/linkedin', { url: POST_URL, text: 'Post text', author: 'Dr Jane Doe' }),
     )
     expect(mockInsertValues.mock.calls[0][0].contributor).toBe('Dr Jane Doe')
+  })
+
+  it('links a post to the customer account its author matches', async () => {
+    mockResolveAccountLink.mockResolvedValue({ accountId: 'acct-1', accountMatchedBy: 'name' })
+    await linkedInPOST(jsonRequest('/api/intake/linkedin', { url: POST_URL, text: 'Post text', author: 'Acme Corp' }))
+    expect(mockResolveAccountLink).toHaveBeenCalledWith('Acme Corp')
+    expect(mockInsertValues.mock.calls[0][0]).toMatchObject({ accountId: 'acct-1', accountMatchedBy: 'name' })
   })
 
   it('accepts text without a link', async () => {

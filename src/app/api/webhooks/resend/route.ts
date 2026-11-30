@@ -6,6 +6,7 @@ import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
 import { structureInput } from '@/lib/structurer'
 import { AnthropicProvider } from '@/lib/providers/anthropic'
+import { resolveAccountLink } from '@/lib/account-impact'
 import {
   cleanLinkedInEmailBody,
   extractLinkedInArticleUrls,
@@ -301,6 +302,9 @@ async function ingestEmail(message: ForwardedMessage): Promise<IngestResult> {
     return { status: 'duplicate', existingId: existing.id }
   }
 
+  // Link to a customer account by the sender's email domain or name
+  const accountLink = await resolveAccountLink(contributor)
+
   // Insert new input record. Two copies of one message stored at the same
   // moment (a bulk forward holding a post twice, or a retry racing the first
   // delivery) collide on the unique content hash: the loser is a duplicate.
@@ -312,6 +316,7 @@ async function ingestEmail(message: ForwardedMessage): Promise<IngestResult> {
       contributor,
       contentHash,
       status: 'unprocessed',
+      ...accountLink,
       ...(isLinkedIn && {
         isFeedback: false,
         feedUrl: linkedInUrl ?? null,

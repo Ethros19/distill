@@ -13,7 +13,7 @@ vi.mock('@/lib/auth', () => ({
 // Import after mocks
 // ---------------------------------------------------------------------------
 
-import { middleware, isValidOrigin } from '@/middleware'
+import { middleware, isValidOrigin, config } from '@/middleware'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -160,5 +160,12 @@ describe('Middleware CSRF integration', () => {
     })
     const res = await middleware(req)
     expect(res.status).toBe(403)
+  })
+})
+
+describe('Middleware route coverage', () => {
+  it('requires a session for the accounts and signals APIs', () => {
+    expect(config.matcher).toContain('/api/accounts/:path*')
+    expect(config.matcher).toContain('/api/signals/:path*')
   })
 })

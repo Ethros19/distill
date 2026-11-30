@@ -12,6 +12,7 @@ const mockReceivingGet = vi.fn()
 const mockStructureInput = vi.fn()
 const mockAttachmentsList = vi.fn()
 const fetchSpy = vi.fn()
+const mockResolveAccountLink = vi.fn()
 
 vi.mock('@/lib/db', () => ({
   db: {
@@ -55,6 +56,10 @@ vi.mock('@/lib/providers/anthropic', () => ({
   AnthropicProvider: class {},
 }))
 
+vi.mock('@/lib/account-impact', () => ({
+  resolveAccountLink: (...args: unknown[]) => mockResolveAccountLink(...args),
+}))
+
 import { afterEach } from 'vitest'
 import { POST } from '@/app/api/webhooks/resend/route'
 
@@ -96,6 +101,7 @@ beforeEach(() => {
   mockFindFirst.mockResolvedValue(undefined)
   mockAttachmentsList.mockResolvedValue({ data: { object: 'list', has_more: false, data: [] } })
   vi.stubGlobal('fetch', fetchSpy)
+  mockResolveAccountLink.mockResolvedValue({})
   mockStructureInput.mockResolvedValue({
     summary: 's',
     type: 'observation',
@@ -201,6 +207,15 @@ describe('POST /api/webhooks/resend with LinkedIn notifications', () => {
       contentHash: expect.any(String),
       status: 'unprocessed',
     })
+  })
+
+  it('links an email to the customer account its sender belongs to', async () => {
+    mockReceivingGet.mockResolvedValue({ data: { text: 'The export button is broken.' } })
+    mockResolveAccountLink.mockResolvedValue({ accountId: 'acct-1', accountMatchedBy: 'domain' })
+
+    await POST(webhookRequest('pat@customer.example', 'Bug'))
+    expect(mockResolveAccountLink).toHaveBeenCalledWith('pat@customer.example')
+    expect(mockInsertValues.mock.calls[0][0]).toMatchObject({ accountId: 'acct-1', accountMatchedBy: 'domain' })
   })
 
   it('unpacks a bulk forward: each attached email becomes its own input, and the empty wrapper is not stored', async () => {

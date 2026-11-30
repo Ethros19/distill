@@ -4,6 +4,7 @@ import { SignalStatusDropdown } from './signal-status-dropdown'
 import { CopyContextButton } from '../signals/[id]/components/copy-context-button'
 import { InlineNotes } from './inline-notes'
 import { signalStatusLabel } from './format-utils'
+import { formatRevenue } from '@/lib/revenue'
 
 export function strengthColor(strength: number): string {
   if (strength >= 5) return 'border-l-sig-high'
@@ -17,6 +18,15 @@ function strengthBadge(strength: number): string {
   return 'bg-sig-low/10 text-sig-low'
 }
 
+/** "3 accounts · $420K ARR", or null when no known account is behind the signal. */
+export function accountReach(signal: Pick<Signal, 'accountCount' | 'arrTotal'>): string | null {
+  const count = signal.accountCount ?? 0
+  if (count <= 0) return null
+  const arr = Number(signal.arrTotal ?? 0)
+  const accounts = `${count} account${count === 1 ? '' : 's'}`
+  return arr > 0 ? `${accounts} · ${formatRevenue(arr)} ARR` : accounts
+}
+
 function buildContext(signal: Signal): string {
   const lines: string[] = [
     `# Signal: ${signal.statement}`,
@@ -24,6 +34,8 @@ function buildContext(signal: Signal): string {
     `**Strength:** ${signal.strength}/10`,
     `**Status:** ${signalStatusLabel(signal.status)}`,
   ]
+  const reach = accountReach(signal)
+  if (reach) lines.push(`**Accounts:** ${reach}`)
   if (signal.themes && signal.themes.length > 0) {
     lines.push(`**Themes:** ${signal.themes.join(', ')}`)
   }
@@ -66,9 +78,19 @@ export function SignalCard({ signal }: { signal: Signal }) {
         {signal.reasoning}
       </p>
 
-      <p className="mt-2.5 text-xs text-muted">
-        {signal.evidence.length} supporting input
-        {signal.evidence.length !== 1 ? 's' : ''}
+      <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+        <span>
+          {signal.evidence.length} supporting input
+          {signal.evidence.length !== 1 ? 's' : ''}
+        </span>
+        {accountReach(signal) && (
+          <span
+            className="rounded-full bg-accent/10 px-2 py-0.5 font-medium text-accent"
+            title="Known accounts behind this signal's evidence, and their combined ARR"
+          >
+            {accountReach(signal)}
+          </span>
+        )}
       </p>
 
       {signal.suggestedAction && (

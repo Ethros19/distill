@@ -2,8 +2,8 @@ export const dynamic = 'force-dynamic'
 
 import { Suspense } from 'react'
 import { db } from '@/lib/db'
-import { inputs } from '@/lib/schema'
-import { eq, desc, count, and, or, ilike, inArray, sql } from 'drizzle-orm'
+import { inputs, accounts } from '@/lib/schema'
+import { eq, desc, count, and, or, ilike, inArray, sql, asc } from 'drizzle-orm'
 import Link from 'next/link'
 import { InputRow } from '../components/input-row'
 import { isValidStream } from '@/lib/stream-utils'
@@ -22,7 +22,10 @@ export default async function InputsPage({
   const pageNum = Math.max(1, parseInt(page || '1', 10) || 1)
   const offset = (pageNum - 1) * PAGE_SIZE
 
-  const streamConfigs = await getStreams()
+  const [streamConfigs, accountOptions] = await Promise.all([
+    getStreams(),
+    db.select({ id: accounts.id, name: accounts.name }).from(accounts).orderBy(asc(accounts.name)),
+  ])
   const { values: STREAM_VALUES, labels: STREAM_LABELS } = deriveStreamMaps(streamConfigs)
 
   const validStatus = status === 'unprocessed' || status === 'processed' ? status : undefined
@@ -201,7 +204,7 @@ export default async function InputsPage({
         <div className="rounded-xl border border-edge bg-panel p-5">
           <ul className="divide-y divide-edge-dim">
             {rows.map((input) => (
-              <InputRow key={input.id} input={input} streams={streamConfigs.map(s => ({ id: s.id, label: s.label }))} />
+              <InputRow key={input.id} input={input} streams={streamConfigs.map(s => ({ id: s.id, label: s.label }))} accounts={accountOptions} />
             ))}
           </ul>
         </div>

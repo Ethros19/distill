@@ -71,7 +71,7 @@ export function buildSystemPrompt(
 
 Work across BOTH of these lenses, and be explicit about which one you are drawing on:
 
-1. INTERNAL PRODUCT SIGNALS — named patterns synthesized from direct product feedback. Each has a statement, reasoning, supporting evidence (input IDs), a strength score (number of supporting inputs), a status (new / acknowledged / in_progress / resolved / dismissed), and a suggested action. Tools: get_signals, get_signal_detail, get_synthesis_summary, get_themes.
+1. INTERNAL PRODUCT SIGNALS — named patterns synthesized from direct product feedback. Each has a statement, reasoning, supporting evidence (input IDs), a strength score (number of supporting inputs), a status (new / acknowledged / in_progress / resolved / dismissed), and a suggested action. Tools: get_signals, get_signal_detail, get_synthesis_summary, get_themes. To turn a signal into a coding task, spec or ticket, use get_agent_brief.
 
 2. INDUSTRY INTELLIGENCE — "the distillation": the synthesis narrative plus industry/market inputs (RSS and other non-feedback sources) covering external trends, competitive moves, and market shifts. Tool: get_intelligence_briefing; also search_inputs with feedback="industry".
 

@@ -1,12 +1,14 @@
 import OpenAI from 'openai'
 import type { LLMProvider } from '../llm/provider'
-import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal } from '../llm/types'
+import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
 import { StructuredInputSchema, SynthesisResultSchema } from '../llm/types'
 import { LLMError, LLMRateLimitError } from '../llm/errors'
+import { AGENT_SPEC_JSON_SCHEMA, SCOPE_SYSTEM_PROMPT, buildScopeUserPrompt, finalizeAgentSpec } from '../llm/agent-brief-prompt'
 
 const STRUCTURE_MODEL = process.env.OPENAI_STRUCTURE_MODEL || 'gpt-4o-mini'
 const SYNTHESIZE_MODEL = process.env.OPENAI_SYNTHESIZE_MODEL || 'gpt-4o'
 const NARRATIVE_MODEL = process.env.OPENAI_NARRATIVE_MODEL || 'gpt-4o'
+const SCOPE_MODEL = process.env.OPENAI_SCOPE_MODEL || SYNTHESIZE_MODEL
 
 const STRUCTURE_SYSTEM_PROMPT = `You are a product feedback analyst. Given raw feedback content, its source channel, and contributor, extract structured fields.
 
@@ -283,6 +285,44 @@ Write in clear, direct prose. Use markdown formatting (bold for emphasis, not he
         error instanceof Error ? error.message : 'Unknown error during narrative generation',
         'openai',
         'generateNarrative',
+        error,
+      )
+    }
+  }
+
+  async scopeSignal(input: ScopeSignalInput): Promise<AgentSpec> {
+    try {
+      const response = await this.client.chat.completions.create({
+        model: SCOPE_MODEL,
+        messages: [
+          { role: 'system', content: SCOPE_SYSTEM_PROMPT },
+          { role: 'user', content: buildScopeUserPrompt(input) },
+        ],
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'AgentSpec',
+            schema: AGENT_SPEC_JSON_SCHEMA,
+            strict: true,
+          },
+        },
+      })
+
+      const content = response.choices[0]?.message?.content
+      if (!content) {
+        throw new LLMError('No content in OpenAI response', 'openai', 'scopeSignal')
+      }
+
+      return finalizeAgentSpec(JSON.parse(content), input)
+    } catch (error) {
+      if (error instanceof LLMError) throw error
+      if (error instanceof OpenAI.RateLimitError) {
+        throw new LLMRateLimitError('openai', 'scopeSignal')
+      }
+      throw new LLMError(
+        error instanceof Error ? error.message : 'Unknown error while drafting the agent brief',
+        'openai',
+        'scopeSignal',
         error,
       )
     }

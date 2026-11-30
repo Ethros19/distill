@@ -1,4 +1,4 @@
-import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal } from './types'
+import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from './types'
 
 export interface LLMProvider {
   /** Structure raw feedback into normalized fields */
@@ -9,4 +9,7 @@ export interface LLMProvider {
 
   /** Generate a synthesis narrative connecting signals to industry context */
   generateNarrative(signals: LLMSignal[], industryContext: SynthesisInput[], productContext?: string): Promise<string>
+
+  /** Scope one signal into a task brief a coding agent can pick up */
+  scopeSignal(input: ScopeSignalInput): Promise<AgentSpec>
 }

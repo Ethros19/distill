@@ -9,10 +9,39 @@ import {
   smallint,
   real,
   integer,
+  bigint,
   boolean,
   uniqueIndex,
   index,
 } from 'drizzle-orm/pg-core'
+import type { AgentSpec } from './agent-brief-render'
+
+// ---------------------------------------------------------------------------
+// accounts — customer accounts behind feedback, used to weight signals by
+// how many accounts and how much revenue sit behind their evidence
+// ---------------------------------------------------------------------------
+export const accounts = pgTable(
+  'accounts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    name: varchar('name', { length: 200 }).notNull(),
+    // Email/web domains that identify this account (e.g. ["acme.com"]).
+    // Feedback from contributors at these domains is linked automatically.
+    domains: jsonb('domains').notNull().$type<string[]>().default([]),
+    // Annual recurring revenue in whole currency units (null = unknown)
+    arr: bigint('arr', { mode: 'number' }),
+    tier: varchar('tier', { length: 50 }),
+    notes: text('notes'),
+  },
+  (table) => [uniqueIndex('accounts_name_idx').on(table.name)],
+)
+
+// How an input was linked to an account. 'manual' links are never
+// overwritten by automatic re-matching.
+export const ACCOUNT_MATCH_SOURCES = ['domain', 'name', 'manual'] as const
+export type AccountMatchSource = (typeof ACCOUNT_MATCH_SOURCES)[number]
 
 // ---------------------------------------------------------------------------
 // inputs — raw feedback records captured via email, paste, or other channels
@@ -39,6 +68,10 @@ export const inputs = pgTable(
     feedSourceId: uuid('feed_source_id').references(() => feedSources.id),
     feedUrl: text('feed_url'),
     publishedAt: timestamp('published_at', { withTimezone: true }),
+    // Customer account behind this input (nullable — linked by contributor
+    // email domain, Linear customer name, or set by hand)
+    accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'set null' }),
+    accountMatchedBy: varchar('account_matched_by', { length: 10 }).$type<AccountMatchSource>(),
   },
   (table) => [
     uniqueIndex('inputs_content_hash_idx').on(table.contentHash),
@@ -48,6 +81,7 @@ export const inputs = pgTable(
     index('inputs_source_idx').on(table.source),
     index('inputs_feed_url_idx').on(table.feedUrl),
     index('inputs_is_feedback_idx').on(table.isFeedback),
+    index('inputs_account_id_idx').on(table.accountId),
   ],
 )
 
@@ -89,12 +123,22 @@ export const signals = pgTable(
     linearIssueId: varchar('linear_issue_id', { length: 50 }),
     linearIssueUrl: text('linear_issue_url'),
     notes: text('notes'),
+    // Account and revenue weighting — recomputed from evidence inputs'
+    // accounts whenever accounts or links change (see lib/account-impact.ts)
+    accountCount: integer('account_count').notNull().default(0),
+    arrTotal: bigint('arr_total', { mode: 'number' }).notNull().default(0),
+    // Null until first computed; ranking falls back to strength
+    impactScore: real('impact_score'),
+    /** Task brief drafted for a coding agent (see agent-brief-render.ts) */
+    agentSpec: jsonb('agent_spec').$type<AgentSpec>(),
+    agentSpecGeneratedAt: timestamp('agent_spec_generated_at', { withTimezone: true }),
   },
   (table) => [
     index('signals_synthesis_id_idx').on(table.synthesisId),
     index('signals_status_idx').on(table.status),
     index('signals_strength_idx').on(table.strength),
     index('signals_linear_issue_id_idx').on(table.linearIssueId),
+    index('signals_impact_score_idx').on(table.impactScore),
   ],
 )
 
@@ -174,6 +218,14 @@ export const inputsRelations = relations(inputs, ({ one }) => ({
     fields: [inputs.feedSourceId],
     references: [feedSources.id],
   }),
+  account: one(accounts, {
+    fields: [inputs.accountId],
+    references: [accounts.id],
+  }),
+}))
+
+export const accountsRelations = relations(accounts, ({ many }) => ({
+  inputs: many(inputs),
 }))
 
 // ---------------------------------------------------------------------------
@@ -189,5 +241,7 @@ export type Session = typeof sessions.$inferSelect
 export type NewSession = typeof sessions.$inferInsert
 export type LoginAttempt = typeof loginAttempts.$inferSelect
 export type NewLoginAttempt = typeof loginAttempts.$inferInsert
+export type Account = typeof accounts.$inferSelect
+export type NewAccount = typeof accounts.$inferInsert
 export type FeedSource = typeof feedSources.$inferSelect
 export type NewFeedSource = typeof feedSources.$inferInsert

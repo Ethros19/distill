@@ -8,9 +8,23 @@ import {
   smallint,
   real,
   integer,
+  bigint,
   uniqueIndex,
   index,
 } from 'drizzle-orm/pg-core'
+import type { AgentSpec } from './agent-brief-render.js'
+
+// ---------------------------------------------------------------------------
+// accounts — customer accounts used to weight signals by revenue
+// (mirrors src/lib/schema.ts in the app; only the columns the tools read)
+// ---------------------------------------------------------------------------
+export const accounts = pgTable('accounts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: varchar('name', { length: 200 }).notNull(),
+  domains: jsonb('domains').$type<string[]>().notNull().default([]),
+  arr: bigint('arr', { mode: 'number' }),
+  tier: varchar('tier', { length: 50 }),
+})
 
 // ---------------------------------------------------------------------------
 // inputs — raw feedback records captured via email, paste, or other channels
@@ -30,6 +44,7 @@ export const inputs = pgTable(
     confidence: real('confidence'),
     contentHash: varchar('content_hash', { length: 64 }),
     status: varchar('status', { length: 20 }).notNull().default('unprocessed'),
+    accountId: uuid('account_id'),
   },
   (table) => [
     uniqueIndex('inputs_content_hash_idx').on(table.contentHash),
@@ -72,6 +87,12 @@ export const signals = pgTable(
     themes: jsonb('themes').$type<string[]>(),
     strength: smallint('strength').notNull(),
     status: varchar('status', { length: 20 }).notNull().default('new'),
+    accountCount: integer('account_count').notNull().default(0),
+    arrTotal: bigint('arr_total', { mode: 'number' }).notNull().default(0),
+    impactScore: real('impact_score'),
+    /** Task brief drafted for a coding agent (see agent-brief-render.ts) */
+    agentSpec: jsonb('agent_spec').$type<AgentSpec>(),
+    agentSpecGeneratedAt: timestamp('agent_spec_generated_at', { withTimezone: true }),
   },
   (table) => [
     index('signals_synthesis_id_idx').on(table.synthesisId),
@@ -85,3 +106,4 @@ export const signals = pgTable(
 export type Input = typeof inputs.$inferSelect
 export type Signal = typeof signals.$inferSelect
 export type Synthesis = typeof syntheses.$inferSelect
+export type Account = typeof accounts.$inferSelect

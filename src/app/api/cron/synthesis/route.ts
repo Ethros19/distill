@@ -44,6 +44,10 @@ export async function GET(request: NextRequest) {
       suggested_action: row.suggestedAction ?? '',
       themes: row.themes ?? [],
       strength: row.strength,
+      // Account weighting, only when known accounts are behind the evidence
+      ...(row.accountCount > 0
+        ? { account_count: row.accountCount, arr_total: Number(row.arrTotal), impact_score: row.impactScore }
+        : {}),
     }))
 
     // Calculate period from synthesis record dates

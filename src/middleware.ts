@@ -82,5 +82,7 @@ export const config = {
     '/api/digests/:path*',
     '/api/admin/feeds/:path*',
     '/api/settings/:path*',
+    '/api/accounts/:path*',
+    '/api/signals/:path*',
   ],
 }

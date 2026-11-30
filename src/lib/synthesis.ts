@@ -4,6 +4,7 @@ import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import type { SynthesisInput, LLMSignal, PriorSignal } from '@/lib/llm/types'
 import { and, eq, gte, lt, ne, inArray, desc } from 'drizzle-orm'
 import { STREAM_VALUES, HIGH_VOLUME_STREAMS } from '@/lib/stream-utils'
+import { refreshSignalImpact } from '@/lib/account-impact'
 
 // ---------------------------------------------------------------------------
 // Period calculation
@@ -162,17 +163,29 @@ export async function runSynthesis(options?: {
 
   // Insert signal records (batch)
   if (llmSignals.length > 0) {
-    await db.insert(signals).values(
-      llmSignals.map((signal) => ({
-        synthesisId: synthesisRecord.id,
-        statement: signal.statement,
-        reasoning: signal.reasoning,
-        evidence: signal.evidence,
-        suggestedAction: signal.suggested_action,
-        themes: signal.themes,
-        strength: signal.strength,
-      })),
-    )
+    const inserted = await db
+      .insert(signals)
+      .values(
+        llmSignals.map((signal) => ({
+          synthesisId: synthesisRecord.id,
+          statement: signal.statement,
+          reasoning: signal.reasoning,
+          evidence: signal.evidence,
+          suggestedAction: signal.suggested_action,
+          themes: signal.themes,
+          strength: signal.strength,
+        })),
+      )
+      .returning({ id: signals.id })
+
+    // Weight the new signals by the accounts and ARR behind their evidence
+    // (supplementary — failures do not break the run; ranking falls back to strength)
+    try {
+      const ids = (inserted ?? []).map((row) => row.id).filter(Boolean)
+      if (ids.length > 0) await refreshSignalImpact(ids)
+    } catch (err) {
+      console.error('[synthesis] account weighting failed:', err instanceof Error ? err.message : err)
+    }
   }
 
   // Generate synthesis narrative (supplementary — failures do not break the run)

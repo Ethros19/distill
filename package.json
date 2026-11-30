@@ -30,6 +30,7 @@
     "recharts": "^3.8.1",
     "resend": "^6.9.4",
     "rss-parser": "^3.13.0",
+    "tldts": "^7.6.4",
     "zod": "^4.3.6"
   },
   "devDependencies": {

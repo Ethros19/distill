@@ -2,20 +2,30 @@ export const dynamic = 'force-dynamic'
 
 import { db } from '@/lib/db'
 import { syntheses, signals, SIGNAL_STATUSES } from '@/lib/schema'
-import { eq, desc, gte, lt, and, or, ilike } from 'drizzle-orm'
+import { eq, desc, gte, lt, and, or, ilike, getTableColumns } from 'drizzle-orm'
 import Link from 'next/link'
 import { SignalCard } from '../components/signal-card'
 import { periodLabels, startOfPeriod, endOfPeriod } from '../lib/periods'
 import { signalStatusLabel } from '../components/format-utils'
 import { StatusFilterTabs } from '../components/status-filter-tabs'
 import { SignalSearch } from '../components/signal-search'
+import { SignalSortTabs } from '../components/signal-sort-tabs'
+import { parseSignalSort, signalOrderBy, SIGNAL_SORTS, SIGNAL_SORT_LABELS, DEFAULT_SIGNAL_SORT, type SignalSort } from '@/lib/signal-ranking'
+
+const SORT_HINTS: Record<SignalSort, string> = {
+  impact: 'Strength blended with the number of accounts and the ARR behind the evidence',
+  revenue: 'Total ARR of the accounts behind the evidence',
+  accounts: 'Number of distinct accounts behind the evidence',
+  strength: 'Number of supporting inputs',
+}
 
 export default async function SignalsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ period?: string; status?: string; q?: string }>
+  searchParams: Promise<{ period?: string; status?: string; q?: string; sort?: string }>
 }) {
-  const { period, status, q } = await searchParams
+  const { period, status, q, sort: sortParam } = await searchParams
+  const sort = parseSignalSort(sortParam)
   const isFiltered = period && period in periodLabels
   const validStatus = status && (SIGNAL_STATUSES as readonly string[]).includes(status)
     ? (status as (typeof SIGNAL_STATUSES)[number])
@@ -40,20 +50,7 @@ export default async function SignalsPage({
     if (searchPattern) conditions.push(or(ilike(signals.statement, searchPattern), ilike(signals.reasoning, searchPattern))!)
 
     let query = db
-      .select({
-        id: signals.id,
-        synthesisId: signals.synthesisId,
-        statement: signals.statement,
-        reasoning: signals.reasoning,
-        evidence: signals.evidence,
-        suggestedAction: signals.suggestedAction,
-        themes: signals.themes,
-        strength: signals.strength,
-        status: signals.status,
-        linearIssueId: signals.linearIssueId,
-        linearIssueUrl: signals.linearIssueUrl,
-        notes: signals.notes,
-      })
+      .select(getTableColumns(signals))
       .from(signals)
       .innerJoin(syntheses, eq(signals.synthesisId, syntheses.id))
       .$dynamic()
@@ -62,7 +59,7 @@ export default async function SignalsPage({
       query = query.where(and(...conditions))
     }
 
-    signalRows = await query.orderBy(desc(signals.strength))
+    signalRows = await query.orderBy(...signalOrderBy(sort))
   } else {
     if (latest) {
       const conditions = [eq(signals.synthesisId, latest.id)]
@@ -73,11 +70,14 @@ export default async function SignalsPage({
         .select()
         .from(signals)
         .where(and(...conditions))
-        .orderBy(desc(signals.strength))
+        .orderBy(...signalOrderBy(sort))
     } else {
       signalRows = []
     }
   }
+
+  // How many listed signals trace back to known accounts (summary line)
+  const weightedCount = signalRows.filter((s) => s.accountCount > 0).length
 
   const statusTabs = [
     { label: 'All', value: null as string | null },
@@ -126,11 +126,32 @@ export default async function SignalsPage({
             className="animate-fade-up"
             style={{ animationDelay: '120ms' }}
           >
-            <StatusFilterTabs
-              tabs={statusTabs}
-              activeStatus={validStatus}
-              period={isFiltered ? period : undefined}
-            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <StatusFilterTabs
+                tabs={statusTabs}
+                activeStatus={validStatus}
+                period={isFiltered ? period : undefined}
+                sort={sort === DEFAULT_SIGNAL_SORT ? undefined : sort}
+              />
+              <SignalSortTabs
+                sorts={SIGNAL_SORTS.map((value) => ({
+                  value,
+                  label: SIGNAL_SORT_LABELS[value],
+                  title: SORT_HINTS[value],
+                }))}
+                activeSort={sort}
+                defaultSort={DEFAULT_SIGNAL_SORT}
+              />
+            </div>
+            {weightedCount > 0 && (
+              <p className="mt-2 text-xs text-muted">
+                {weightedCount} of {signalRows.length} signal{signalRows.length === 1 ? '' : 's'} trace back to known
+                accounts.{' '}
+                <Link href="/dashboard/accounts" className="underline-offset-2 hover:text-ink hover:underline">
+                  Manage accounts
+                </Link>
+              </p>
+            )}
           </div>
 
           {signalRows.length > 0 ? (

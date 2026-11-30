@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
 import { structureInput } from '@/lib/structurer'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
+import { resolveAccountLink } from '@/lib/account-impact'
 
 export async function POST(request: NextRequest) {
   try {
@@ -42,6 +43,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Link to a customer account (by email domain or account name) for revenue weighting
+    const accountLink = await resolveAccountLink(contributor)
+
     // Insert unprocessed record
     const result = await db
       .insert(inputs)
@@ -51,6 +55,7 @@ export async function POST(request: NextRequest) {
         contributor,
         contentHash,
         status: 'unprocessed',
+        ...accountLink,
       })
       .returning()
 

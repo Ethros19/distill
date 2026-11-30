@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
 import { structureInput } from '@/lib/structurer'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
+import { resolveAccountLink } from '@/lib/account-impact'
 import {
   buildLinkedInPostContent,
   classifyLinkedInUrl,
@@ -94,6 +95,9 @@ export async function POST(request: NextRequest) {
       (typeof body.contributor === 'string' && body.contributor.trim()) ||
       'LinkedIn'
 
+    // A post by a customer's company page or a named contact counts for that account
+    const accountLink = await resolveAccountLink(contributor)
+
     const [inserted] = await db
       .insert(inputs)
       .values({
@@ -106,6 +110,7 @@ export async function POST(request: NextRequest) {
         isFeedback: false,
         feedUrl: ref?.canonicalUrl ?? null,
         publishedAt: ref?.publishedAt ?? null,
+        ...accountLink,
       })
       .returning()
 

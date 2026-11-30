@@ -110,3 +110,36 @@ describe('digestToHtml', () => {
     expect(html).toContain('max-width')
   })
 })
+
+describe('renderDigest with account weighting', () => {
+  const periodStart = new Date('2026-03-17T09:00:00Z')
+  const periodEnd = new Date('2026-03-24T09:00:00Z')
+
+  it('shows accounts and ARR on weighted signals only', () => {
+    const md = renderDigest(
+      [
+        { ...mockSignals[0], account_count: 2, arr_total: 165_000, impact_score: 12.5 },
+        mockSignals[1],
+      ],
+      periodStart,
+      periodEnd,
+      10,
+    )
+    expect(md).toContain('**Strength: 3** · 2 accounts · $165K ARR')
+    expect(md).toContain('**Strength: 5**\n')
+  })
+
+  it('orders by impact score when present, falling back to strength', () => {
+    const md = renderDigest(
+      [
+        { ...mockSignals[0], account_count: 1, arr_total: 0, impact_score: 9 },
+        mockSignals[1],
+      ],
+      periodStart,
+      periodEnd,
+      10,
+    )
+    expect(md.indexOf('Users want dark mode')).toBeLessThan(md.indexOf('Login performance is degrading'))
+    expect(md).toContain('**Strength: 3** · 1 account\n')
+  })
+})
