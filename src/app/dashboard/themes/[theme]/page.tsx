@@ -3,7 +3,8 @@ export const dynamic = 'force-dynamic'
 import Link from 'next/link'
 import { db } from '@/lib/db'
 import { signals, syntheses } from '@/lib/schema'
-import { eq, gte, desc, and, sql } from 'drizzle-orm'
+import { eq, gte, and, sql, getTableColumns } from 'drizzle-orm'
+import { signalOrderBy } from '@/lib/signal-ranking'
 import { SignalCard } from '../../components/signal-card'
 import { Synopsis } from '../../components/synopsis'
 import { periodLabels, startOfPeriod } from '../../lib/periods'
@@ -33,24 +34,11 @@ export default async function ThemeDetailPage({
   }
 
   const matching = await db
-    .select({
-      id: signals.id,
-      synthesisId: signals.synthesisId,
-      statement: signals.statement,
-      reasoning: signals.reasoning,
-      evidence: signals.evidence,
-      suggestedAction: signals.suggestedAction,
-      themes: signals.themes,
-      strength: signals.strength,
-      status: signals.status,
-      linearIssueId: signals.linearIssueId,
-      linearIssueUrl: signals.linearIssueUrl,
-      notes: signals.notes,
-    })
+    .select(getTableColumns(signals))
     .from(signals)
     .innerJoin(syntheses, eq(signals.synthesisId, syntheses.id))
     .where(and(...conditions))
-    .orderBy(desc(signals.strength))
+    .orderBy(...signalOrderBy('impact'))
 
   return (
     <div className="space-y-6">

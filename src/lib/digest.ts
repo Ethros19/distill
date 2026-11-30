@@ -1,5 +1,16 @@
 import { marked } from 'marked'
 import type { LLMSignal } from '@/lib/llm/types'
+import { formatRevenue } from '@/lib/accounts'
+
+/**
+ * A signal as rendered in the digest. Account fields are present only when
+ * known accounts sit behind the signal's evidence (see lib/account-impact.ts).
+ */
+export type DigestSignal = LLMSignal & {
+  account_count?: number
+  arr_total?: number
+  impact_score?: number | null
+}
 
 /**
  * Format a date range for the digest header (e.g. "Mar 17 - Mar 24, 2026").
@@ -11,17 +22,31 @@ function formatDateRange(start: Date, end: Date): string {
   return `${startStr} - ${endStr}`
 }
 
+/** "3 accounts · $420K ARR" for a weighted signal, or null. */
+function accountLine(signal: DigestSignal): string | null {
+  const count = signal.account_count ?? 0
+  if (count <= 0) return null
+  const accounts = `${count} account${count === 1 ? '' : 's'}`
+  const arr = signal.arr_total ?? 0
+  return arr > 0 ? `${accounts} · ${formatRevenue(arr)} ARR` : accounts
+}
+
 /**
  * Render an array of LLM signals into a Markdown digest document.
+ * Signals are ordered by impact (strength weighted by the accounts and ARR
+ * behind them) when known, otherwise by strength.
  */
 export function renderDigest(
-  signals: LLMSignal[],
+  signals: DigestSignal[],
   periodStart: Date,
   periodEnd: Date,
   inputCount: number,
 ): string {
   const dateRange = formatDateRange(periodStart, periodEnd)
-  const sorted = [...signals].sort((a, b) => b.strength - a.strength)
+  const sorted = [...signals].sort(
+    (a, b) =>
+      (b.impact_score ?? b.strength) - (a.impact_score ?? a.strength) || b.strength - a.strength,
+  )
 
   const lines: string[] = [
     `# Distill Weekly Digest`,
@@ -34,7 +59,8 @@ export function renderDigest(
   for (const signal of sorted) {
     lines.push(`## ${signal.statement}`)
     lines.push('')
-    lines.push(`**Strength: ${signal.strength}**`)
+    const reach = accountLine(signal)
+    lines.push(reach ? `**Strength: ${signal.strength}** · ${reach}` : `**Strength: ${signal.strength}**`)
     lines.push('')
     lines.push(signal.reasoning)
     lines.push('')

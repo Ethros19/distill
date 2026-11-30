@@ -214,10 +214,20 @@ You can also set a company name and upload a logo from **Settings** in the dashb
 Main intelligence overview with setup checklist for new users, latest synthesis at a glance, signal strength distribution, stream distribution, theme heatmap, and signal timeline.
 
 ### Signals
-Browse all detected signals with filtering by synthesis period, status (`new`, `acknowledged`, `in_progress`, `resolved`), and text search. Each signal card shows strength rating, theme tags, status badge, and links to full detail. Inline status dropdown for quick triage.
+Browse all detected signals with filtering by synthesis period, status (`new`, `acknowledged`, `in_progress`, `resolved`), and text search. Each signal card shows strength rating, the accounts and ARR behind it, theme tags, status badge, and links to full detail. Inline status dropdown for quick triage.
+
+Signals can be sorted four ways: **Impact** (default), **Revenue**, **Accounts**, or **Strength**. See [Account weighting](#account-weighting).
 
 ### Signal Detail
 Full signal view at `/dashboard/signals/[id]` with statement, reasoning, suggested action, evidence trail with expandable raw input content, theme tags, editable notes, status lifecycle controls, and push to Linear.
+
+### Account weighting
+Rank signals by who is asking, not just how often. On `/dashboard/accounts`, add your customer accounts with their email domains, ARR and an optional tier, or import a CSV export from your CRM (`name`, `domains`, `arr` or `mrr`, `tier` columns; importing again updates by name).
+
+- **Linking.** Feedback from an email, paste or Linear contributor at one of an account's domains (or a subdomain) is linked to that account. Linear customer requests also match on the customer's name. Shared providers like gmail.com never identify an account. You can override any input's account from the Inputs page; a hand-set link is never changed automatically.
+- **Scoring.** Each signal records how many distinct accounts and how much ARR sit behind its evidence. Its impact score is `strength + 2 × accounts + 2 × log10(1 + ARR / 1,000)`, so every distinct account adds 2 points and ARR adds about 2 points per tenfold increase ($10k ≈ +2, $100k ≈ +4, $1M ≈ +6). With no accounts set up, impact equals strength and ranking is unchanged.
+- **Where it shows.** Signal cards and detail pages, the digest email, Linear issue descriptions, the in-app chat, and the MCP server's `get_signals` (`sort_by`) and `get_signal_detail` tools.
+- Scores refresh after each synthesis and whenever accounts or links change. Set `REVENUE_CURRENCY` to display amounts in a currency other than USD.
 
 ### Intelligence Radar
 AI-synthesized intelligence briefs across configurable domain streams. Each stream card shows a "What this means" synopsis with expandable articles. Cards are drag-to-reorder. Synopses are cached in-memory (1hr TTL).
@@ -226,7 +236,7 @@ AI-synthesized intelligence briefs across configurable domain streams. Each stre
 Cross-stream synthesis view with AI-generated narrative, market validation, cross-stream highlights, per-stream drill-down pages with volume charts and top themes, and theme heatmap.
 
 ### Inputs
-Raw data reference layer with paginated list, filtering by status/stream/keyword, source health panel, stream coverage grid, and per-input controls (notes, feedback classification, delete).
+Raw data reference layer with paginated list, filtering by status/stream/keyword, source health panel, stream coverage grid, and per-input controls (notes, feedback classification, account, delete).
 
 ### Sources
 Feed source management: add RSS/Atom feeds, enable/disable, view health status, manual poll, and seed 24+ curated feeds with one button.
@@ -326,6 +336,8 @@ export const streams: StreamConfig[] = [
 npm run db:push      # Push schema directly (initial setup + updates)
 npm run db:studio    # Open Drizzle Studio GUI
 ```
+
+Run `npm run db:push` after pulling schema changes. Account weighting, for example, adds an `accounts` table, two columns on `inputs` (`account_id`, `account_matched_by`) and three on `signals` (`account_count`, `arr_total`, `impact_score`). All are additive with safe defaults, so existing data is untouched.
 
 ## Project Structure
 

@@ -52,8 +52,8 @@ Ask Claude: **"Use the distill tools to show me my top signals"**
 
 | Tool | Description | Key Parameters |
 |---|---|---|
-| `get_signals` | List signals with optional filtering | `status`, `theme`, `min_strength`, `limit` |
-| `get_signal_detail` | Get full signal details with supporting evidence (raw feedback inputs) | `id` (signal UUID) |
+| `get_signals` | List signals with optional filtering, ranked by impact (accounts and ARR behind the evidence) by default | `status`, `theme`, `min_strength`, `limit`, `sort_by` (`impact`, `revenue`, `accounts`, `strength`) |
+| `get_signal_detail` | Get full signal details with the accounts behind it and its supporting evidence (raw feedback inputs) | `id` (signal UUID) |
 | `get_themes` | Get theme overview with signal counts | `include_signal_counts` |
 | `search_inputs` | Keyword search across raw feedback | `keyword`, `source`, `limit` |
 | `get_synthesis_summary` | Get latest synthesis overview with top signals | `include_digest`, `top_signals` |

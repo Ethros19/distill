@@ -164,7 +164,8 @@ describe('Middleware CSRF integration', () => {
 })
 
 describe('Middleware route coverage', () => {
-  it('requires a session for the signals API', () => {
+  it('requires a session for the accounts and signals APIs', () => {
+    expect(config.matcher).toContain('/api/accounts/:path*')
     expect(config.matcher).toContain('/api/signals/:path*')
   })
 })

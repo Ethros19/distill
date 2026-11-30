@@ -1,6 +1,8 @@
 import { db } from '@/lib/db'
 import { signals, syntheses, inputs, settings } from '@/lib/schema'
 import { eq, and, desc, gte, or, ilike, inArray, count } from 'drizzle-orm'
+import { SIGNAL_SORTS, parseSignalSort, signalOrderBy } from '@/lib/signal-ranking'
+import { getSignalAccounts } from '@/lib/account-impact'
 
 /**
  * Provider-agnostic chat tool.
@@ -164,7 +166,7 @@ export const chatTools: ChatTool[] = [
   {
     name: 'get_signals',
     description:
-      'List signals from the latest synthesis, optionally filtered by status, theme, or minimum strength. Returns full signal records (statement, reasoning, suggested action, evidence IDs, themes, strength, status).',
+      'List signals from the latest synthesis, optionally filtered by status, theme, or minimum strength. Returns full signal records (statement, reasoning, suggested action, evidence IDs, themes, strength, status, plus accountCount, arrTotal and impactScore: how many known customer accounts and how much ARR sit behind the evidence). Sorted by impact unless sort_by says otherwise.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -185,9 +187,16 @@ export const chatTools: ChatTool[] = [
           type: 'integer',
           description: 'Maximum number of signals to return, 1-100 (default 20).',
         },
+        sort_by: {
+          type: 'string',
+          enum: [...SIGNAL_SORTS],
+          description:
+            'Order: impact (default; strength weighted by accounts and ARR), revenue (ARR behind the evidence), accounts (distinct accounts), or strength (supporting inputs).',
+        },
       },
     },
     async execute(input) {
+      const sort = parseSignalSort(asString(input.sort_by))
       const status = asString(input.status)
       const theme = asString(input.theme)
       const minStrength =
@@ -216,7 +225,7 @@ export const chatTools: ChatTool[] = [
         .select()
         .from(signals)
         .where(and(...conditions))
-        .orderBy(desc(signals.strength))
+        .orderBy(...signalOrderBy(sort))
         .limit(limit)
 
       // Theme containment isn't expressible in Drizzle without raw SQL — filter in JS.
@@ -227,6 +236,7 @@ export const chatTools: ChatTool[] = [
       return JSON.stringify({
         synthesisId: latest.id,
         synthesisDate: latest.createdAt,
+        sortedBy: sort,
         signalCount: results.length,
         signals: results,
       })
@@ -260,7 +270,16 @@ export const chatTools: ChatTool[] = [
           ? await db.select().from(inputs).where(inArray(inputs.id, evidenceIds))
           : []
 
-      return JSON.stringify({ ...signal, evidenceInputs })
+      const { accounts, accountNameByInput } = await getSignalAccounts(signal)
+
+      return JSON.stringify({
+        ...signal,
+        accounts,
+        evidenceInputs: evidenceInputs.map((row) => ({
+          ...row,
+          accountName: accountNameByInput.get(row.id) ?? null,
+        })),
+      })
     },
   },
   {

@@ -4,14 +4,17 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { db } from '@/lib/db'
 import { signals, inputs } from '@/lib/schema'
-import { eq, inArray, desc } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { signalStatusBadge, signalStatusLabel, streamBadgeStyle, streamLabel } from '../../components/format-utils'
-import { strengthColor } from '../../components/signal-card'
+import { strengthColor, accountReach } from '../../components/signal-card'
 import { StatusControls } from './components/status-controls'
 import { LinearPushButton } from './components/linear-push-button'
 import { SignalNotes } from './components/signal-notes'
 import { CopyContextButton } from './components/copy-context-button'
 import { isLinearConfigured } from '@/lib/linear'
+import { getSignalAccounts } from '@/lib/account-impact'
+import { formatRevenue } from '@/lib/accounts'
+import { signalOrderBy } from '@/lib/signal-ranking'
 import type { Metadata } from 'next'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -55,12 +58,12 @@ export default async function SignalDetailPage({
 
   const linearConfigured = isLinearConfigured()
 
-  // Find prev/next signals (same synthesis, ordered by strength desc then id)
+  // Find prev/next signals (same synthesis, in the default impact order, then id)
   const siblings = await db
     .select({ id: signals.id })
     .from(signals)
     .where(eq(signals.synthesisId, signal.synthesisId))
-    .orderBy(desc(signals.strength), signals.id)
+    .orderBy(...signalOrderBy('impact'), signals.id)
 
   const currentIdx = siblings.findIndex((s) => s.id === signal.id)
   const prevSignalId = currentIdx > 0 ? siblings[currentIdx - 1].id : null
@@ -76,6 +79,10 @@ export default async function SignalDetailPage({
           .where(inArray(inputs.id, evidenceIds))
       : []
 
+  // Known accounts behind the evidence (empty until accounts are set up)
+  const accountInfo = await getSignalAccounts(signal)
+  const reach = accountReach(signal)
+
   // Build prompt-ready context block
   const contextLines: string[] = [
     `# Signal: ${signal.statement}`,
@@ -83,6 +90,9 @@ export default async function SignalDetailPage({
     `**Strength:** ${signal.strength}/10`,
     `**Status:** ${signalStatusLabel(signal.status)}`,
   ]
+  if (reach) {
+    contextLines.push(`**Accounts:** ${reach}`)
+  }
   if (signal.themes && signal.themes.length > 0) {
     contextLines.push(`**Themes:** ${signal.themes.join(', ')}`)
   }
@@ -100,6 +110,8 @@ export default async function SignalDetailPage({
       contextLines.push(`### Input ${i + 1}${input.source ? ` (${input.source})` : ''}`)
       if (input.stream) contextLines.push(`- Stream: ${streamLabel(input.stream)}`)
       if (input.contributor) contextLines.push(`- Contributor: ${input.contributor}`)
+      const accountName = accountInfo.accountNameByInput.get(input.id)
+      if (accountName) contextLines.push(`- Account: ${accountName}`)
       if (input.type) contextLines.push(`- Type: ${input.type}`)
       contextLines.push('')
       contextLines.push(input.summary ?? input.rawContent)
@@ -224,6 +236,54 @@ export default async function SignalDetailPage({
         <SignalNotes signalId={signal.id} initialNotes={signal.notes} />
       </div>
 
+      {/* Accounts */}
+      {accountInfo.accounts.length > 0 && (
+        <div
+          className="animate-fade-up space-y-2"
+          style={{ animationDelay: '230ms' }}
+        >
+          <h2 className="text-sm font-medium uppercase tracking-wider text-dim">
+            Accounts
+            <span className="ml-2 font-mono text-xs normal-case text-muted">
+              {reach ?? `${accountInfo.accountCount}`}
+            </span>
+          </h2>
+          <div className="overflow-hidden rounded-xl border border-edge bg-panel">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-edge text-left text-[11px] uppercase tracking-wider text-muted">
+                  <th className="px-4 py-2 font-medium">Account</th>
+                  <th className="px-4 py-2 font-medium">Tier</th>
+                  <th className="px-4 py-2 text-right font-medium">ARR</th>
+                  <th className="px-4 py-2 text-right font-medium">Inputs</th>
+                </tr>
+              </thead>
+              <tbody>
+                {accountInfo.accounts.map((account) => (
+                  <tr key={account.accountId} className="border-b border-edge last:border-0">
+                    <td className="px-4 py-2 text-ink">{account.name}</td>
+                    <td className="px-4 py-2 text-dim">{account.tier ?? '—'}</td>
+                    <td className="px-4 py-2 text-right font-mono tabular-nums text-dim">
+                      {formatRevenue(account.arr)}
+                    </td>
+                    <td className="px-4 py-2 text-right font-mono tabular-nums text-dim">
+                      {account.inputCount}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-muted">
+            Impact score {(signal.impactScore ?? signal.strength).toFixed(1)}, from strength {signal.strength}, the
+            number of accounts and their ARR.{' '}
+            <Link href="/dashboard/accounts" className="underline-offset-2 hover:text-ink hover:underline">
+              Manage accounts
+            </Link>
+          </p>
+        </div>
+      )}
+
       {/* Themes */}
       {signal.themes && signal.themes.length > 0 && (
         <div
@@ -321,6 +381,14 @@ export default async function SignalDetailPage({
                   <span>{input.source}</span>
                   <span>&middot;</span>
                   <span>{input.contributor}</span>
+                  {accountInfo.accountNameByInput.get(input.id) && (
+                    <>
+                      <span>&middot;</span>
+                      <span className="font-medium text-dim">
+                        {accountInfo.accountNameByInput.get(input.id)}
+                      </span>
+                    </>
+                  )}
                   <span>&middot;</span>
                   <span>
                     {new Date(input.createdAt).toLocaleDateString('en-US', {

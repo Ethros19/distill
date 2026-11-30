@@ -10,6 +10,7 @@ import {
 } from '@/lib/linear'
 import { structureInput } from '@/lib/structurer'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
+import { resolveAccountLink } from '@/lib/account-impact'
 
 export async function POST(request: NextRequest) {
   try {
@@ -228,6 +229,9 @@ async function ingestLinearContent(params: IngestParams): Promise<string | null>
   })
   if (existing) return null
 
+  // Customer requests carry the customer's name, which can match an account
+  const accountLink = await resolveAccountLink(params.contributor)
+
   const [inserted] = await db
     .insert(inputs)
     .values({
@@ -238,6 +242,7 @@ async function ingestLinearContent(params: IngestParams): Promise<string | null>
       status: 'unprocessed',
       isFeedback: params.isFeedback ?? false,
       notes: params.notes ? `Linear: ${params.notes}` : undefined,
+      ...accountLink,
     })
     .returning()
 

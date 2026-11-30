@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { inputs, signals } from '@/lib/schema'
+import { inputs, signals, accounts } from '@/lib/schema'
 import { STREAM_VALUES, isValidStream } from '@/lib/stream-utils'
+import { refreshSignalImpact, signalIdsForInput, resolveAccountLink } from '@/lib/account-impact'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -18,12 +19,17 @@ export async function PATCH(
     }
 
     const body = await request.json()
-    const { notes, is_feedback, stream } = body as { notes?: string; is_feedback?: boolean; stream?: string | null }
+    const { notes, is_feedback, stream, account_id } = body as {
+      notes?: string
+      is_feedback?: boolean
+      stream?: string | null
+      account_id?: string | null
+    }
 
     // At least one field must be provided
-    if (notes === undefined && is_feedback === undefined && stream === undefined) {
+    if (notes === undefined && is_feedback === undefined && stream === undefined && account_id === undefined) {
       return NextResponse.json(
-        { error: 'At least one of notes, is_feedback, or stream must be provided' },
+        { error: 'At least one of notes, is_feedback, stream, or account_id must be provided' },
         { status: 400 },
       )
     }
@@ -38,10 +44,24 @@ export async function PATCH(
     if (stream !== undefined && stream !== null && !isValidStream(stream)) {
       return NextResponse.json({ error: `stream must be one of: ${STREAM_VALUES.join(', ')} or null` }, { status: 400 })
     }
+    if (
+      account_id !== undefined &&
+      account_id !== null &&
+      account_id !== 'auto' &&
+      (typeof account_id !== 'string' || !UUID_REGEX.test(account_id))
+    ) {
+      return NextResponse.json({ error: 'account_id must be an account UUID, "auto", or null' }, { status: 400 })
+    }
+    if (typeof account_id === 'string' && account_id !== 'auto') {
+      const [account] = await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.id, account_id))
+      if (!account) {
+        return NextResponse.json({ error: 'Account not found' }, { status: 404 })
+      }
+    }
 
     // Check input exists
     const [existing] = await db
-      .select({ id: inputs.id })
+      .select({ id: inputs.id, contributor: inputs.contributor })
       .from(inputs)
       .where(eq(inputs.id, id))
 
@@ -54,12 +74,31 @@ export async function PATCH(
     if (notes !== undefined) updateObj.notes = notes
     if (is_feedback !== undefined) updateObj.isFeedback = is_feedback
     if (stream !== undefined) updateObj.stream = stream
+    if (account_id === 'auto') {
+      // Hand the link back to automatic matching
+      const link = await resolveAccountLink(existing.contributor)
+      updateObj.accountId = link.accountId ?? null
+      updateObj.accountMatchedBy = link.accountMatchedBy ?? null
+    } else if (account_id !== undefined) {
+      // A hand-set link (including "no account") is never overwritten by auto-matching
+      updateObj.accountId = account_id
+      updateObj.accountMatchedBy = 'manual'
+    }
 
     const [updated] = await db
       .update(inputs)
       .set(updateObj)
       .where(eq(inputs.id, id))
       .returning()
+
+    // Re-weight signals that cite this input. Logged, never fails the request.
+    if (account_id !== undefined) {
+      try {
+        await refreshSignalImpact(await signalIdsForInput(id))
+      } catch (err) {
+        console.error('[inputs] signal re-weighting failed:', err instanceof Error ? err.message : err)
+      }
+    }
 
     return NextResponse.json(updated, { status: 200 })
   } catch (error) {

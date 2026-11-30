@@ -3,6 +3,8 @@ import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { signals } from '@/lib/schema'
 import { isLinearConfigured, createLinearIssue } from '@/lib/linear'
+import { getSignalAccounts } from '@/lib/account-impact'
+import { formatRevenue } from '@/lib/accounts'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -56,6 +58,21 @@ export async function POST(
 
     if (signal.themes && signal.themes.length > 0) {
       descriptionParts.push(`## Themes\n\n${signal.themes.join(', ')}`)
+    }
+
+    if (signal.accountCount > 0) {
+      const { accounts: behind, arrTotal } = await getSignalAccounts(signal)
+      if (behind.length > 0) {
+        const shown = behind.slice(0, 10).map((a) => {
+          const detail = [a.arr ? `${formatRevenue(a.arr)} ARR` : null, a.tier].filter(Boolean).join(', ')
+          return `- ${a.name}${detail ? ` (${detail})` : ''}`
+        })
+        if (behind.length > shown.length) shown.push(`- and ${behind.length - shown.length} more`)
+        const total = arrTotal > 0 ? `, ${formatRevenue(arrTotal)} ARR combined` : ''
+        descriptionParts.push(
+          `## Accounts\n\n${behind.length} account${behind.length === 1 ? '' : 's'}${total}\n\n${shown.join('\n')}`,
+        )
+      }
     }
 
     const evidenceCount = signal.evidence?.length ?? 0

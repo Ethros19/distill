@@ -10,17 +10,20 @@ interface StatusFilterTabsProps {
   tabs: { label: string; value: string | null }[]
   activeStatus: string | undefined
   period: string | undefined
+  /** Non-default sort to keep when switching status */
+  sort?: string
 }
 
-function buildHref(status: string | null, period: string | undefined) {
+function buildHref(status: string | null, period: string | undefined, sort?: string) {
   const params = new URLSearchParams()
   if (period) params.set('period', period)
   if (status) params.set('status', status)
+  if (sort) params.set('sort', sort)
   const qs = params.toString()
   return `/dashboard/signals${qs ? `?${qs}` : ''}`
 }
 
-export function StatusFilterTabs({ tabs, activeStatus, period }: StatusFilterTabsProps) {
+export function StatusFilterTabs({ tabs, activeStatus, period, sort }: StatusFilterTabsProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
 
@@ -29,7 +32,7 @@ export function StatusFilterTabs({ tabs, activeStatus, period }: StatusFilterTab
     if (!searchParams.has('status')) {
       const saved = localStorage.getItem(STORAGE_KEY)
       if (saved) {
-        router.replace(buildHref(saved, period))
+        router.replace(buildHref(saved, period, sort))
       }
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -41,7 +44,7 @@ export function StatusFilterTabs({ tabs, activeStatus, period }: StatusFilterTab
         return (
           <Link
             key={tab.label}
-            href={buildHref(tab.value, period)}
+            href={buildHref(tab.value, period, sort)}
             onClick={() => {
               if (tab.value) {
                 localStorage.setItem(STORAGE_KEY, tab.value)

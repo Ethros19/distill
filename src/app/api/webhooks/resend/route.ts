@@ -6,6 +6,7 @@ import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
 import { structureInput } from '@/lib/structurer'
 import { AnthropicProvider } from '@/lib/providers/anthropic'
+import { resolveAccountLink } from '@/lib/account-impact'
 
 export async function POST(request: NextRequest) {
   try {
@@ -107,6 +108,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ status: 'duplicate', existingId: existing.id })
     }
 
+    // Link to a customer account by the sender's email domain
+    const accountLink = await resolveAccountLink(email.from)
+
     // Insert new input record
     const result = await db.insert(inputs).values({
       rawContent: content,
@@ -114,6 +118,7 @@ export async function POST(request: NextRequest) {
       contributor: email.from,
       contentHash,
       status: 'unprocessed',
+      ...accountLink,
     }).returning()
 
     const inputId = result[0].id

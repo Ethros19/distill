@@ -3,6 +3,7 @@ import * as z from 'zod/v4'
 import { eq, and, desc, gte } from 'drizzle-orm'
 import { db } from '../db.js'
 import { signals, syntheses } from '../schema.js'
+import { SIGNAL_SORTS, signalOrderBy } from '../ranking.js'
 
 export function registerGetSignals(server: McpServer) {
   server.registerTool(
@@ -10,7 +11,7 @@ export function registerGetSignals(server: McpServer) {
     {
       title: 'Get Signals',
       description:
-        'List signals from the latest synthesis, optionally filtered by status, theme, or minimum strength score',
+        'List signals from the latest synthesis, optionally filtered by status, theme, or minimum strength score. Each signal includes accountCount, arrTotal and impactScore (the customer accounts and ARR behind its evidence). Sorted by impact unless sort_by says otherwise.',
       inputSchema: z.object({
         status: z
           .enum(['new', 'acknowledged', 'in_progress', 'resolved'])
@@ -32,9 +33,16 @@ export function registerGetSignals(server: McpServer) {
           .optional()
           .default(20)
           .describe('Maximum number of signals to return (default 20)'),
+        sort_by: z
+          .enum(SIGNAL_SORTS)
+          .optional()
+          .default('impact')
+          .describe(
+            'Order: impact (default; strength weighted by accounts and ARR), revenue (ARR behind the evidence), accounts (distinct accounts), or strength (supporting inputs)'
+          ),
       }),
     },
-    async ({ status, theme, min_strength, limit }) => {
+    async ({ status, theme, min_strength, limit, sort_by }) => {
       try {
         // Step 1: Get latest synthesis
         const [latest] = await db
@@ -68,7 +76,7 @@ export function registerGetSignals(server: McpServer) {
           .select()
           .from(signals)
           .where(and(...conditions))
-          .orderBy(desc(signals.strength))
+          .orderBy(...signalOrderBy(sort_by))
           .limit(limit)
 
         // Step 3: Theme filtering in JS (JSONB @> not expressible in Drizzle without raw SQL)
@@ -86,6 +94,7 @@ export function registerGetSignals(server: McpServer) {
                 {
                   synthesisId: latest.id,
                   synthesisDate: latest.createdAt,
+                  sortedBy: sort_by,
                   signalCount: results.length,
                   signals: results,
                 },

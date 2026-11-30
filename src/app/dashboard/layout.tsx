@@ -68,6 +68,9 @@ export default async function DashboardLayout({
             <NavLink href="/dashboard/sources">
               Sources
             </NavLink>
+            <NavLink href="/dashboard/accounts">
+              Accounts
+            </NavLink>
           </nav>
           <div className="flex items-center gap-1">
             <TextSizeControl />
