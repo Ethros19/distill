@@ -143,16 +143,25 @@ export async function DELETE(
     }
 
     if (dependentSignals.length > 0 && force) {
-      // Strip the input UUID from evidence arrays, then delete — use transaction for atomicity
-      await db.transaction(async (tx) => {
-        await tx.execute(
+      // Strip the input UUID from evidence arrays, then delete. neon-http has
+      // no interactive transactions; db.batch runs both as one transaction.
+      await db.batch([
+        db.execute(
           sql`UPDATE signals SET evidence = COALESCE(
             (SELECT jsonb_agg(elem) FROM jsonb_array_elements(evidence) AS elem WHERE elem != to_jsonb(${id}::text)),
             '[]'::jsonb
           ) WHERE evidence::jsonb @> ${JSON.stringify([id])}::jsonb`
-        )
-        await tx.delete(inputs).where(eq(inputs.id, id))
-      })
+        ),
+        db.delete(inputs).where(eq(inputs.id, id)),
+      ])
+
+      // Those signals lost evidence, so their account and ARR weighting may have
+      // changed. Best effort: the delete already happened.
+      try {
+        await refreshSignalImpact(dependentSignals.map((s) => s.id))
+      } catch (error) {
+        console.error('Re-weighting signals after input delete failed:', error instanceof Error ? error.message : error)
+      }
       return NextResponse.json({ success: true, strippedSignals: dependentSignals.length }, { status: 200 })
     }
 
