@@ -102,7 +102,9 @@ The dashboard shows a guided checklist on first login:
 4. **Set up RSS feeds** -- add news sources or seed 24+ curated feeds with one click
 5. **Run your first synthesis** -- let Distill analyze your inputs and surface signals
 
-Each step links to the relevant page. The checklist disappears once everything is set up.
+There's also an optional step, **Forward LinkedIn posts**, which links to the forwarding steps on the Integrations page (see [LinkedIn posts](#linkedin-posts)).
+
+Each step links to the relevant page. The checklist disappears once the five numbered steps are done.
 
 ## Deploy to Vercel
 
@@ -136,6 +138,7 @@ Lets users send feedback via email and receive daily digest summaries.
 |----------|-------------|
 | `RESEND_API_KEY` | [resend.com/api-keys](https://resend.com/api-keys) |
 | `RESEND_WEBHOOK_SECRET` | Resend dashboard > Webhooks > Signing Secret |
+| `INTAKE_EMAIL_ADDRESS` | The address Resend receives on (e.g., `intake@signals.yourdomain.com`). Optional; shown in setup steps so users know where to forward mail |
 | `RESEND_FROM_ADDRESS` | Digest sender address (e.g., `Distill <signals@yourdomain.com>`) |
 | `DIGEST_RECIPIENTS` | Comma-separated emails for the daily digest |
 
@@ -272,7 +275,12 @@ curl -X POST https://your-app.vercel.app/api/intake/paste \
 Distill never fetches LinkedIn: its terms bar automated access, so scrapers break and can get the account restricted. Posts come in two ways instead, with no LinkedIn account, API key or spend:
 
 - **Paste a post:** click **+ Add Source**, paste the post's link (… → *Copy link to post*), then paste the post text when asked. The link dates the post and stops it being added twice.
-- **Forward notifications:** forward LinkedIn's notification emails to your Resend inbound address. Distill tags them as LinkedIn, strips the footer, and links and dates the post.
+- **Forward notifications:** forward LinkedIn's notification emails to your Resend inbound address. Distill tags them as LinkedIn, strips the footer, and links and dates the post. The steps, with your instance's address filled in from `INTAKE_EMAIL_ADDRESS`, are on the Integrations page under **LinkedIn (Email Forwarding)**:
+  1. On LinkedIn, ring the bell on each person's profile and choose **All posts**.
+  2. In **Settings & Privacy › Notifications**, make sure email is on for posts from people you follow.
+  3. In Gmail, **Settings › Forwarding and POP/IMAP › Add a forwarding address**, and enter your intake address. Gmail's confirmation code arrives in Distill under **Inputs**.
+  4. Add a Gmail filter **From: `notifications-noreply@linkedin.com`** › **Forward it to** your intake address. Filtering on that one sender keeps sign-in codes and LinkedIn messages out.
+  5. Optionally forward past notifications by hand to backfill; the filter only catches new mail.
 
 A profile's activity page (`/in/<name>/recent-activity/`) can't be followed directly. See [docs/linkedin.md](docs/linkedin.md) for setup and the options that were ruled out.
 

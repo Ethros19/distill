@@ -38,11 +38,14 @@ curl -X POST https://your-app.vercel.app/api/intake/linkedin \
 
 ## Route 2: forward LinkedIn's notification emails
 
-This needs the Resend email intake (see the README).
+This needs the Resend email intake (see the README). Set `INTAKE_EMAIL_ADDRESS` to the address Resend receives on, and the Integrations page shows these steps under **LinkedIn (Email Forwarding)** with that address filled in. The dashboard's setup checklist links there as the optional step **Forward LinkedIn posts**.
 
-1. On LinkedIn, ring the bell on the profile of each person you want to follow, so you're notified when they post.
-2. In **Settings & Privacy › Notifications**, turn on email for the updates you want (for example *Updates from your network* and posts from people you follow).
-3. In your mail app, add a filter that forwards mail from `@linkedin.com` (for example `notifications-noreply@linkedin.com`) to your Distill inbound address.
+1. On LinkedIn, open the profile of each person you want to follow, click the bell and choose **All posts**.
+2. In **Settings & Privacy › Notifications**, make sure email is on for posts from people you follow.
+3. In Gmail, go to **Settings › Forwarding and POP/IMAP**, click **Add a forwarding address** and enter your Distill intake address.
+4. Gmail sends a confirmation code to that address. It shows up in Distill under **Inputs** as a "Gmail Forwarding Confirmation" email; copy the code into Gmail.
+5. Create a Gmail filter with **From:** `notifications-noreply@linkedin.com` and choose **Forward it to** your intake address. Filtering on that one sender keeps sign-in codes and LinkedIn messages out of Distill.
+6. Optionally, forward past notifications by hand to backfill. The filter only catches new mail.
 
 Distill recognises these emails, whether LinkedIn sent them directly or you forwarded them. It stores them with source `linkedin` and strips LinkedIn's footer and tracking links. When an email links exactly one post, the input gets that post's link and date and is deduplicated against pasted copies.
 
