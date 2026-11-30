@@ -2,14 +2,19 @@ export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
 import { ApiKeyForm } from './api-key-form'
+import { getIntakeAddress, linkedInForwardingSteps } from '@/lib/intake-email'
 
 interface Integration {
   name: string
+  /** Element id, so other pages can link straight to this card. */
+  anchor?: string
   description: string
   status: 'connected' | 'not_configured' | 'planned'
   category: 'delivery' | 'intake' | 'ai' | 'tooling'
   configKeys?: string[]
   setupSteps?: string[]
+  /** Keep the setup steps visible once connected (for steps each user does themselves). */
+  showStepsWhenConnected?: boolean
 }
 
 function getIntegrations(): Integration[] {
@@ -17,6 +22,7 @@ function getIntegrations(): Integration[] {
   const hasLinearWebhook = !!process.env.LINEAR_WEBHOOK_SECRET
   const hasLinearIntake = process.env.LINEAR_INTAKE_ENABLED === 'true' && hasLinear
   const hasResend = !!process.env.RESEND_API_KEY
+  const intakeAddress = getIntakeAddress()
   const hasDigest = !!(process.env.RESEND_API_KEY && process.env.DIGEST_RECIPIENTS)
   const llmProvider = process.env.LLM_PROVIDER || 'anthropic'
   const hasAnthropic = !!process.env.ANTHROPIC_API_KEY
@@ -64,7 +70,9 @@ function getIntegrations(): Integration[] {
     },
     {
       name: 'Resend (Email Intake)',
-      description: 'Receive feedback via email webhook. Inbound emails become inputs.',
+      description: intakeAddress
+        ? `Receive feedback via email webhook. Mail sent to ${intakeAddress} becomes an input.`
+        : 'Receive feedback via email webhook. Inbound emails become inputs.',
       status: hasResend ? 'connected' : 'not_configured',
       category: 'intake',
       configKeys: ['RESEND_API_KEY', 'RESEND_WEBHOOK_SECRET'],
@@ -72,7 +80,20 @@ function getIntegrations(): Integration[] {
         'Add a domain in Resend (e.g., signals.yourdomain.com)',
         `Set up an inbound webhook pointing to ${process.env.NEXT_PUBLIC_APP_URL || 'https://your-app.vercel.app'}/api/webhooks/resend`,
         'Add RESEND_API_KEY and RESEND_WEBHOOK_SECRET as environment variables',
+        'Set INTAKE_EMAIL_ADDRESS to the address mail should go to (e.g., intake@signals.yourdomain.com), so setup steps can show it',
       ],
+    },
+    {
+      name: 'LinkedIn (Email Forwarding)',
+      anchor: 'linkedin',
+      description: intakeAddress
+        ? `Follow people on LinkedIn and forward their post notifications to ${intakeAddress}. Distill tags them as LinkedIn posts, with the post's link and date. Distill never visits LinkedIn itself.`
+        : "Follow people on LinkedIn and forward their post notifications to Distill's intake address. Distill tags them as LinkedIn posts, with the post's link and date. Distill never visits LinkedIn itself.",
+      status: hasResend ? 'connected' : 'not_configured',
+      category: 'intake',
+      configKeys: ['RESEND_API_KEY', 'INTAKE_EMAIL_ADDRESS'],
+      setupSteps: linkedInForwardingSteps(intakeAddress),
+      showStepsWhenConnected: true,
     },
     {
       name: 'Resend (Digest)',
@@ -224,7 +245,8 @@ export default function IntegrationsPage() {
             {group.items.map((integration) => (
               <div
                 key={integration.name}
-                className={`rounded-xl border bg-panel p-4 ${
+                id={integration.anchor}
+                className={`scroll-mt-24 rounded-xl border bg-panel p-4 ${
                   integration.status === 'planned'
                     ? 'border-dashed border-edge-dim'
                     : 'border-edge'
@@ -244,7 +266,8 @@ export default function IntegrationsPage() {
                       {integration.description}
                     </p>
 
-                    {integration.setupSteps && integration.status === 'not_configured' && (
+                    {integration.setupSteps &&
+                      (integration.status === 'not_configured' || integration.showStepsWhenConnected) && (
                       <div className="mt-3 rounded-lg border border-edge-dim bg-canvas p-3">
                         <p className="mb-2 text-xs font-medium text-dim">Setup</p>
                         <ol className="space-y-1.5">
@@ -269,7 +292,7 @@ export default function IntegrationsPage() {
                       </div>
                     )}
 
-                    {integration.status === 'connected' && integration.setupSteps && (
+                    {integration.status === 'connected' && integration.setupSteps && !integration.showStepsWhenConnected && (
                       <p className="mt-2 text-[11px] text-dim">
                         {integration.configKeys?.map((k) => (
                           <code key={k} className="mr-1 rounded bg-sig-low/10 px-1 py-0.5 text-sig-low">

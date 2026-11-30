@@ -364,7 +364,7 @@ export const chatTools: ChatTool[] = [
         keyword: { type: 'string', description: 'Keyword to search for.' },
         source: {
           type: 'string',
-          description: 'Optional source filter (e.g. "email", "paste", "rss").',
+          description: 'Optional source filter (e.g. "email", "paste", "rss", "url", "linkedin").',
         },
         feedback: {
           type: 'string',

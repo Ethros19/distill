@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
 import { structureInput } from '@/lib/structurer'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
+import { classifyLinkedInUrl, linkedInUrlError } from '@/lib/linkedin'
 
 const URL_REGEX = /^https?:\/\/.+/
 
@@ -27,6 +28,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: 'Invalid URL format' },
         { status: 400 },
+      )
+    }
+
+    // Never fetch LinkedIn, directly or through a reader proxy: its terms bar
+    // automated access. Send LinkedIn links to the paste-a-post flow instead.
+    const linkedInKind = classifyLinkedInUrl(url)
+    if (linkedInKind) {
+      return NextResponse.json(
+        {
+          error:
+            linkedInKind === 'post'
+              ? "Distill doesn't fetch LinkedIn pages. Paste the post's text and it will be added as a LinkedIn post."
+              : linkedInUrlError(linkedInKind),
+          linkedin: linkedInKind,
+        },
+        { status: 422 },
       )
     }
 
