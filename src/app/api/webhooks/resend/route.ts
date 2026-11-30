@@ -17,12 +17,16 @@ import {
   nameFromSlug,
 } from '@/lib/linkedin'
 import {
+  MAX_ATTACHED_EMAIL_BYTES,
   MAX_FORWARDED_MESSAGES,
   emailBodyText,
   isAttachedEmail,
   parseAttachedEmail,
   type ForwardedMessage,
 } from '@/lib/forwarded-email'
+
+// A bulk forward downloads and stores up to MAX_FORWARDED_MESSAGES emails.
+export const maxDuration = 60
 
 export async function POST(request: NextRequest) {
   try {
@@ -105,26 +109,36 @@ export async function POST(request: NextRequest) {
 
     // Messages forwarded as .eml attachments (a bulk forward) each become
     // their own input.
-    const attached = await fetchAttachedEmails(resend, emailId)
+    let attachments: AttachedEmailRef[]
+    try {
+      attachments = await listAttachedEmails(resend, emailId)
+    } catch (error) {
+      console.error('Failed to list attachments for', emailId, error)
+      // An empty email is most likely a bulk forward: fail so Resend retries
+      // rather than drop every message in it. An email with a body of its own
+      // is still stored, as it was before attachments were read.
+      if (!emailBody.trim()) {
+        return NextResponse.json({ error: 'Could not read attachments' }, { status: 500 })
+      }
+      attachments = []
+    }
 
+    const results: IngestResult[] = []
     // A bulk forward's own body is empty: store only what it carried.
-    if (attached.length > 0 && !emailBody.trim()) {
-      const results = []
-      for (const message of attached) {
-        results.push(await ingestEmail(message))
-      }
-      return NextResponse.json({ status: 'ok', inputs: results })
+    if (attachments.length === 0 || emailBody.trim()) {
+      results.push(await ingestEmail({ from: email.from, subject: email.subject ?? '', body: emailBody }))
     }
+    if (attachments.length === 0) return NextResponse.json(results[0])
 
-    const result = await ingestEmail({ from: email.from, subject: email.subject ?? '', body: emailBody })
-    if (attached.length > 0) {
-      const results = [result]
-      for (const message of attached) {
-        results.push(await ingestEmail(message))
-      }
-      return NextResponse.json({ status: 'ok', inputs: results })
+    const { results: attachedResults, failed } = await ingestAttachedEmails(attachments)
+    results.push(...attachedResults)
+    if (failed > 0) {
+      // Whatever was stored stays stored; a retry skips it as a duplicate and
+      // picks up the messages that failed to download.
+      console.error(`Email ${emailId}: ${failed} attached email(s) failed to download; asking Resend to retry`)
+      return NextResponse.json({ error: 'Some attached emails could not be read', inputs: results }, { status: 500 })
     }
-    return NextResponse.json(result)
+    return NextResponse.json({ status: 'ok', inputs: results })
   } catch (error) {
     console.error('Webhook handler error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -136,35 +150,96 @@ type IngestResult =
   | { status: 'duplicate'; existingId: string }
   | { status: 'skipped'; reason: string }
 
-/** Download and parse the emails attached to a received email, if any. */
-async function fetchAttachedEmails(resend: Resend, emailId: string): Promise<ForwardedMessage[]> {
-  let attachments: { filename?: string | null; content_type?: string | null; download_url?: string }[] = []
-  try {
-    const listed = await resend.emails.receiving.attachments.list({ emailId })
-    attachments = (listed.data?.data ?? []) as typeof attachments
-  } catch (error) {
-    console.error('Failed to list attachments for', emailId, error)
-    return []
+interface AttachedEmailRef {
+  filename?: string | null
+  content_type?: string | null
+  download_url?: string | null
+  size?: number | null
+}
+
+/** Attached emails read at once; enough to finish quickly, few enough to be gentle. */
+const DOWNLOAD_CONCURRENCY = 5
+/** Pages of attachments read at most (100 each): far more than any real email has. */
+const MAX_ATTACHMENT_PAGES = 10
+
+/**
+ * Every attachment of a received email that is itself an email, up to
+ * MAX_FORWARDED_MESSAGES. Throws when Resend can't list them.
+ */
+async function listAttachedEmails(resend: Resend, emailId: string): Promise<AttachedEmailRef[]> {
+  const emails: AttachedEmailRef[] = []
+  let after: string | undefined
+  for (let page = 0; page < MAX_ATTACHMENT_PAGES; page++) {
+    const listed = await resend.emails.receiving.attachments.list(
+      after ? { emailId, limit: 100, after } : { emailId, limit: 100 },
+    )
+    if (listed.error) throw new Error(`${listed.error.name}: ${listed.error.message}`)
+    const data = listed.data?.data ?? []
+    emails.push(...data.filter(isAttachedEmail))
+    const last = data[data.length - 1]
+    if (!listed.data?.has_more || !last?.id) break
+    after = last.id
   }
 
-  const emails = attachments.filter(isAttachedEmail)
   if (emails.length > MAX_FORWARDED_MESSAGES) {
     console.warn(`Email ${emailId} carries ${emails.length} attached emails; reading the first ${MAX_FORWARDED_MESSAGES}`)
   }
+  return emails.slice(0, MAX_FORWARDED_MESSAGES)
+}
 
-  const messages: ForwardedMessage[] = []
-  for (const attachment of emails.slice(0, MAX_FORWARDED_MESSAGES)) {
-    if (!attachment.download_url?.startsWith('https://')) continue
-    try {
-      const response = await fetch(attachment.download_url, { signal: AbortSignal.timeout(15000) })
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      const message = await parseAttachedEmail(await response.arrayBuffer())
-      if (message) messages.push(message)
-    } catch (error) {
-      console.error('Failed to read attached email', attachment.filename, error)
+/**
+ * Download, parse and store each attached email, a few at a time, storing each
+ * one as soon as it is read. `failed` counts downloads that failed and are
+ * worth retrying; a message that can't be parsed, or is too big, is skipped.
+ */
+async function ingestAttachedEmails(
+  attachments: AttachedEmailRef[],
+): Promise<{ results: IngestResult[]; failed: number }> {
+  const results: IngestResult[] = new Array(attachments.length)
+  let failed = 0
+  let next = 0
+
+  async function worker() {
+    while (next < attachments.length) {
+      const index = next++
+      const attachment = attachments[index]
+      const name = attachment.filename ?? `attachment ${index + 1}`
+
+      if (!attachment.download_url?.startsWith('https://')) {
+        results[index] = { status: 'skipped', reason: `${name}: no download link` }
+        continue
+      }
+      if ((attachment.size ?? 0) > MAX_ATTACHED_EMAIL_BYTES) {
+        console.warn('Skipping attached email over the size limit:', name, attachment.size)
+        results[index] = { status: 'skipped', reason: `${name}: too large` }
+        continue
+      }
+
+      let raw: ArrayBuffer
+      try {
+        const response = await fetch(attachment.download_url, { signal: AbortSignal.timeout(15000) })
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        raw = await response.arrayBuffer()
+      } catch (error) {
+        console.error('Failed to download attached email', name, error)
+        failed++
+        results[index] = { status: 'skipped', reason: `${name}: download failed` }
+        continue
+      }
+
+      let message: ForwardedMessage | null
+      try {
+        message = raw.byteLength > MAX_ATTACHED_EMAIL_BYTES ? null : await parseAttachedEmail(raw)
+      } catch (error) {
+        console.error('Failed to parse attached email', name, error)
+        message = null
+      }
+      results[index] = message ? await ingestEmail(message) : { status: 'skipped', reason: `${name}: unreadable or empty` }
     }
   }
-  return messages
+
+  await Promise.all(Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, attachments.length) }, worker))
+  return { results, failed }
 }
 
 /** Store one email as an input: dedup, insert, then structure in the background. */
@@ -226,19 +301,28 @@ async function ingestEmail(message: ForwardedMessage): Promise<IngestResult> {
     return { status: 'duplicate', existingId: existing.id }
   }
 
-  // Insert new input record
-  const result = await db.insert(inputs).values({
-    rawContent: content,
-    source,
-    contributor,
-    contentHash,
-    status: 'unprocessed',
-    ...(isLinkedIn && {
-      isFeedback: false,
-      feedUrl: linkedInUrl ?? null,
-      publishedAt: linkedInPost?.publishedAt ?? null,
-    }),
-  }).returning()
+  // Insert new input record. Two copies of one message stored at the same
+  // moment (a bulk forward holding a post twice, or a retry racing the first
+  // delivery) collide on the unique content hash: the loser is a duplicate.
+  let result: { id: string }[]
+  try {
+    result = await db.insert(inputs).values({
+      rawContent: content,
+      source,
+      contributor,
+      contentHash,
+      status: 'unprocessed',
+      ...(isLinkedIn && {
+        isFeedback: false,
+        feedUrl: linkedInUrl ?? null,
+        publishedAt: linkedInPost?.publishedAt ?? null,
+      }),
+    }).returning({ id: inputs.id })
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error
+    const winner = await db.query.inputs.findFirst({ where: eq(inputs.contentHash, contentHash) })
+    return { status: 'duplicate', existingId: winner?.id ?? '' }
+  }
 
   const inputId = result[0].id
 
@@ -263,4 +347,13 @@ async function ingestEmail(message: ForwardedMessage): Promise<IngestResult> {
     })
 
   return { id: inputId, status: 'unprocessed' }
+}
+
+/** True for Postgres's unique-violation error, however the driver wraps it. */
+function isUniqueViolation(error: unknown): boolean {
+  for (let e: unknown = error, depth = 0; e && depth < 5; depth++) {
+    if (typeof e === 'object' && (e as { code?: unknown }).code === '23505') return true
+    e = (e as { cause?: unknown }).cause
+  }
+  return false
 }

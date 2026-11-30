@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import crypto from 'crypto'
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -64,6 +65,7 @@ import { POST } from '@/app/api/webhooks/resend/route'
 const POSTED_AT = Date.UTC(2026, 10, 25, 14, 0, 0)
 const ID = ((BigInt(POSTED_AT) << BigInt(22)) + BigInt(77)).toString()
 const CANONICAL = `https://www.linkedin.com/feed/update/urn:li:activity:${ID}/`
+const sha = (text: string) => crypto.createHash('sha256').update(text).digest('hex')
 
 function webhookRequest(from: string, subject: string) {
   return new NextRequest('http://localhost/api/webhooks/resend', {
@@ -247,7 +249,10 @@ describe('POST /api/webhooks/resend with LinkedIn notifications', () => {
     expect(data.status).toBe('ok')
     expect(data.inputs).toHaveLength(2)
 
-    const [newsletter, other] = mockInsertValues.mock.calls.map((c) => c[0])
+    // Attached emails are read a few at a time, so they may be stored in any order.
+    const stored = mockInsertValues.mock.calls.map((c) => c[0])
+    const newsletter = stored.find((v) => v.source === 'linkedin')
+    const other = stored.find((v) => v.source === 'email')
     expect(newsletter).toMatchObject({
       source: 'linkedin',
       contributor: 'Jane Doe',
@@ -262,7 +267,7 @@ describe('POST /api/webhooks/resend with LinkedIn notifications', () => {
     })
   })
 
-  it('keeps going when one attached email cannot be downloaded', async () => {
+  it('stores what it can when one attached email cannot be downloaded, then asks Resend to retry', async () => {
     mockReceivingGet.mockResolvedValue({ data: { text: '' } })
     mockAttachmentsList.mockResolvedValue({
       data: {
@@ -281,9 +286,135 @@ describe('POST /api/webhooks/resend with LinkedIn notifications', () => {
     )
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    await POST(webhookRequest('pat@example.com', 'Fwd'))
+    const res = await POST(webhookRequest('pat@example.com', 'Fwd'))
+    expect(res.status).toBe(500)
     expect(mockInsertValues).toHaveBeenCalledTimes(1)
     expect(mockInsertValues.mock.calls[0][0].rawContent).toBe('Second\n\nStill here.')
+  })
+
+  it('on the retry, skips what was stored and stores the rest', async () => {
+    mockReceivingGet.mockResolvedValue({ data: { text: '' } })
+    mockAttachmentsList.mockResolvedValue({
+      data: {
+        object: 'list',
+        has_more: false,
+        data: [
+          { filename: 'a.eml', content_type: 'message/rfc822', download_url: 'https://cdn.example/a1' },
+          { filename: 'b.eml', content_type: 'message/rfc822', download_url: 'https://cdn.example/a2' },
+        ],
+      },
+    })
+    fetchSpy.mockImplementation(async (url: string) =>
+      new Response(`From: x@example.com\r\nSubject: ${url.endsWith('/a1') ? 'First' : 'Second'}\r\n\r\nBody.`),
+    )
+    // The second message was stored on the first delivery.
+    mockFindFirst.mockImplementation(async (query: unknown) =>
+      JSON.stringify(query).includes(sha('Second\n\nBody.')) ? { id: 'stored-before' } : undefined,
+    )
+
+    const res = await POST(webhookRequest('pat@example.com', 'Fwd'))
+    const data = await res.json()
+    expect(res.status).toBe(200)
+    expect(mockInsertValues).toHaveBeenCalledTimes(1)
+    expect(mockInsertValues.mock.calls[0][0].rawContent).toBe('First\n\nBody.')
+    expect(data.inputs).toEqual([
+      { id: 'new-input-id', status: 'unprocessed' },
+      { status: 'duplicate', existingId: 'stored-before' },
+    ])
+  })
+
+  it('skips an attached email it cannot parse without failing the rest', async () => {
+    mockReceivingGet.mockResolvedValue({ data: { text: '' } })
+    mockAttachmentsList.mockResolvedValue({
+      data: {
+        object: 'list',
+        has_more: false,
+        data: [
+          { filename: 'big.eml', content_type: 'message/rfc822', download_url: 'https://cdn.example/big', size: 50 * 1024 * 1024 },
+          { filename: 'ok.eml', content_type: 'message/rfc822', download_url: 'https://cdn.example/ok' },
+        ],
+      },
+    })
+    fetchSpy.mockImplementation(async () => new Response('From: x@example.com\r\nSubject: Fine\r\n\r\nRead me.'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const res = await POST(webhookRequest('pat@example.com', 'Fwd'))
+    expect(res.status).toBe(200)
+    expect(fetchSpy).toHaveBeenCalledTimes(1) // the oversized one is never downloaded
+    expect(mockInsertValues).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads every page of attachments, 100 at a time, and stops at 50 emails', async () => {
+    const page = (start: number, count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `att_${start + i}`,
+        filename: `m${start + i}.eml`,
+        content_type: 'message/rfc822',
+        download_url: `https://cdn.example/m${start + i}`,
+      }))
+    mockReceivingGet.mockResolvedValue({ data: { text: '' } })
+    mockAttachmentsList
+      .mockResolvedValueOnce({ data: { object: 'list', has_more: true, data: page(0, 30) } })
+      .mockResolvedValueOnce({ data: { object: 'list', has_more: false, data: page(30, 30) } })
+    fetchSpy.mockImplementation(async (url: string) =>
+      new Response(`From: x@example.com\r\nSubject: ${url}\r\n\r\nBody.`),
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const res = await POST(webhookRequest('pat@example.com', 'Fwd'))
+    expect(res.status).toBe(200)
+    expect(mockAttachmentsList).toHaveBeenCalledTimes(2)
+    expect(mockAttachmentsList.mock.calls[0][0]).toEqual({ emailId: 'email_1', limit: 100 })
+    expect(mockAttachmentsList.mock.calls[1][0]).toEqual({ emailId: 'email_1', limit: 100, after: 'att_29' })
+    expect(fetchSpy).toHaveBeenCalledTimes(50)
+    expect(mockInsertValues).toHaveBeenCalledTimes(50)
+  })
+
+  it('asks Resend to retry an empty email whose attachments cannot be listed', async () => {
+    mockReceivingGet.mockResolvedValue({ data: { text: '' } })
+    mockAttachmentsList.mockResolvedValue({ data: null, error: { name: 'rate_limit_exceeded', message: 'Too many requests' } })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await POST(webhookRequest('pat@example.com', 'LinkedIn'))
+    expect(res.status).toBe(500)
+    expect(mockInsertValues).not.toHaveBeenCalled()
+  })
+
+  it('still stores an email with a body of its own when its attachments cannot be listed', async () => {
+    mockReceivingGet.mockResolvedValue({ data: { text: 'The export is broken.' } })
+    mockAttachmentsList.mockRejectedValue(new Error('network down'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await POST(webhookRequest('pat@customer.example', 'Bug'))
+    expect(res.status).toBe(200)
+    expect(mockInsertValues).toHaveBeenCalledTimes(1)
+  })
+
+  it('treats a unique-key clash on insert as a duplicate, not an error', async () => {
+    mockReceivingGet.mockResolvedValue({ data: { text: 'Same message.' } })
+    mockInsertValues.mockImplementationOnce(() => {
+      throw Object.assign(new Error('insert failed'), {
+        cause: Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' }),
+      })
+    })
+    mockFindFirst.mockResolvedValueOnce(undefined).mockResolvedValueOnce({ id: 'winner' })
+
+    const res = await POST(webhookRequest('pat@customer.example', 'Bug'))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ status: 'duplicate', existingId: 'winner' })
+    expect(mockStructureInput).not.toHaveBeenCalled()
+  })
+
+  it('does not treat a LinkedIn employee writing in person as a LinkedIn notification', async () => {
+    mockReceivingGet.mockResolvedValue({
+      data: { text: 'Loved the demo.\n\nUnsubscribe me from nothing, I just wanted to say hi.' },
+    })
+    await POST(webhookRequest('Sam Lee <slee@linkedin.com>', 'Following up'))
+    expect(mockInsertValues.mock.calls[0][0]).toMatchObject({
+      source: 'email',
+      contributor: 'Sam Lee <slee@linkedin.com>',
+      rawContent: 'Following up\n\nLoved the demo.\n\nUnsubscribe me from nothing, I just wanted to say hi.',
+    })
   })
 
   it('stores an HTML-only email as text, not markup', async () => {
