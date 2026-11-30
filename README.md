@@ -1,13 +1,13 @@
 # Distill
 
-Open-source signal intelligence for product teams. Collects feedback from email, paste, URLs, RSS feeds, and Linear, structures it with AI, and synthesizes recurring patterns into actionable signals. Inspired by [WorldMonitor](https://www.worldmonitor.app/).
+Open-source signal intelligence for product teams. Collects feedback from email, paste, URLs, RSS feeds, LinkedIn posts, and Linear, structures it with AI, and synthesizes recurring patterns into actionable signals. Inspired by [WorldMonitor](https://www.worldmonitor.app/).
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FEthros19%2Fdistill&env=DATABASE_URL,AUTH_PASSWORD_HASH,ANTHROPIC_API_KEY&envDescription=Required%20environment%20variables&envLink=https%3A%2F%2Fgithub.com%2FEthros19%2Fdistill%23quick-start&project-name=distill&repository-name=distill)
 
 ## What It Does
 
-1. **Collect** -- feedback arrives via email webhook, paste, article URLs, RSS feeds, or Linear events
+1. **Collect** -- feedback arrives via email webhook, paste, article URLs, RSS feeds, LinkedIn posts, or Linear events
 2. **Structure** -- AI extracts summary, type, themes, urgency, and domain stream from each input
 3. **Synthesize** -- a daily cron clusters recent inputs into signals (recurring patterns backed by evidence)
 4. **Deliver** -- digest email goes out, dashboard shows everything, Linear issues get created, MCP server lets you chat with your data
@@ -266,6 +266,15 @@ curl -X POST https://your-app.vercel.app/api/intake/paste \
     "contributor": "jane@company.com"
   }'
 ```
+
+### LinkedIn posts
+
+Distill never fetches LinkedIn: its terms bar automated access, so scrapers break and can get the account restricted. Posts come in two ways instead, with no LinkedIn account, API key or spend:
+
+- **Paste a post:** click **+ Add Source**, paste the post's link (… → *Copy link to post*), then paste the post text when asked. The link dates the post and stops it being added twice.
+- **Forward notifications:** forward LinkedIn's notification emails to your Resend inbound address. Distill tags them as LinkedIn, strips the footer, and links and dates the post.
+
+A profile's activity page (`/in/<name>/recent-activity/`) can't be followed directly. See [docs/linkedin.md](docs/linkedin.md) for setup and the options that were ruled out.
 
 ### RSS Feeds
 
