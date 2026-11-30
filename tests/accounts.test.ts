@@ -13,6 +13,9 @@ import {
   splitDomainList,
   summarizeSignalImpact,
   validateAccountPayload,
+  validEvidenceIds,
+  isSharedDomain,
+  MAX_ACCOUNT_ARR,
   type AccountLike,
 } from '@/lib/accounts'
 
@@ -84,6 +87,21 @@ describe('matchAccount', () => {
   it('never links shared email providers, even if an account lists one', () => {
     const odd: AccountLike = { id: 'odd', name: 'Odd', domains: ['gmail.com'], arr: 1 }
     expect(matchAccount('someone@gmail.com', [odd])).toBeNull()
+  })
+
+  it('never links through a public suffix or shared host an account somehow lists', () => {
+    const broad: AccountLike = { id: 'broad', name: 'Broad', domains: ['co.uk', 'github.io'], arr: 1 }
+    expect(matchAccount('someone@shop.co.uk', [broad])).toBeNull()
+    expect(matchAccount('dev@someone.github.io', [broad])).toBeNull()
+  })
+
+  it('never matches a placeholder contributor by name', () => {
+    const named: AccountLike[] = [
+      { id: 'li', name: 'LinkedIn', domains: [], arr: 1 },
+      { id: 'lin', name: 'Linear', domains: [], arr: 1 },
+    ]
+    expect(matchAccount('LinkedIn', named)).toBeNull()
+    expect(matchAccount('linear', named)).toBeNull()
   })
 
   it('falls back to an exact, case-insensitive account name', () => {
@@ -236,7 +254,23 @@ describe('parseAccountsCsv', () => {
     const { rows, errors } = parseAccountsCsv(csv)
     expect(rows).toEqual([{ name: 'Acme', domains: ['acme.com'], arr: null, tier: null }])
     expect(errors.map((e) => e.line)).toEqual([2, 3, 3, 3])
-    expect(errors.map((e) => e.message).join(' | ')).toMatch(/Missing account name.*invalid domain.*shared email provider.*lots/)
+    expect(errors.map((e) => e.message).join(' | ')).toMatch(/Missing account name.*invalid domain.*shared domain.*gmail\.com.*lots/)
+  })
+
+  it('skips public suffixes and shared hosts, which would link unrelated senders', () => {
+    const csv = 'name,domains\nBroad,"co.uk, github.io, vercel.app, contoso.onmicrosoft.com, onmicrosoft.com, acme.co.uk"'
+    const { rows, errors } = parseAccountsCsv(csv)
+    expect(rows[0].domains).toEqual(['contoso.onmicrosoft.com', 'acme.co.uk'])
+    expect(errors[0].message).toBe(
+      "Skipped shared domains that can't identify one account: co.uk, github.io, vercel.app, onmicrosoft.com",
+    )
+  })
+
+  it('leaves an implausibly large revenue blank instead of failing the import', () => {
+    const { rows, errors } = parseAccountsCsv('name,arr\nHuge,99999999999999999999\nBig,2000000000000\nFine,1000000000000')
+    expect(rows.map((r) => r.arr)).toEqual([null, null, MAX_ACCOUNT_ARR])
+    expect(errors.map((e) => e.line)).toEqual([2, 3])
+    expect(errors[0].message).toMatch(/too large/)
   })
 
   it('requires a name column', () => {
@@ -267,9 +301,16 @@ describe('validateAccountPayload', () => {
   it('rejects shared email providers and invalid domains', () => {
     const free = validateAccountPayload({ name: 'X', domains: ['gmail.com'] }, false)
     expect(free.ok).toBe(false)
-    if (!free.ok) expect(free.error).toMatch(/shared email provider/)
+    if (!free.ok) expect(free.error).toMatch(/gmail\.com is shared by many organisations/)
     const bad = validateAccountPayload({ name: 'X', domains: ['not a domain'] }, false)
     expect(bad.ok).toBe(false)
+  })
+
+  it('rejects public suffixes and an ARR above the cap', () => {
+    const suffix = validateAccountPayload({ name: 'X', domains: 'acme.com, co.uk' }, false)
+    expect(suffix).toEqual({ ok: false, error: "co.uk is shared by many organisations and can't identify an account" })
+    expect(validateAccountPayload({ arr: MAX_ACCOUNT_ARR + 1 }, true)).toEqual({ ok: false, error: 'arr is too large' })
+    expect(validateAccountPayload({ arr: MAX_ACCOUNT_ARR }, true).ok).toBe(true)
   })
 
   it('clears fields sent as null or empty', () => {
@@ -285,5 +326,26 @@ describe('validateAccountPayload', () => {
     expect(validateAccountPayload({ name: 'X', arr: 'lots' }, false).ok).toBe(false)
     expect(validateAccountPayload({ name: 'X', domains: 5 }, false).ok).toBe(false)
     expect(validateAccountPayload({}, true).ok).toBe(false)
+  })
+})
+
+describe('isSharedDomain', () => {
+  it('flags mailbox providers, public suffixes and hosting platforms, not company domains', () => {
+    for (const d of ['gmail.com', 'yahoo.fr', 'web.de', 'co.uk', 'com.au', 'github.io', 'vercel.app', 'onmicrosoft.com']) {
+      expect(isSharedDomain(d), d).toBe(true)
+    }
+    for (const d of ['acme.com', 'acme.co.uk', 'acme.github.io', 'contoso.onmicrosoft.com', 'eu.acme.com']) {
+      expect(isSharedDomain(d), d).toBe(false)
+    }
+  })
+})
+
+describe('validEvidenceIds', () => {
+  it('keeps UUIDs once, in order, and drops anything a uuid query would reject', () => {
+    const a = '11111111-1111-4111-8111-111111111111'
+    const b = '22222222-2222-4222-8222-222222222222'
+    expect(validEvidenceIds([a, 'id1', b, a, '', 42, null, `${a}x`])).toEqual([a, b])
+    expect(validEvidenceIds(null)).toEqual([])
+    expect(validEvidenceIds('not-an-array')).toEqual([])
   })
 })

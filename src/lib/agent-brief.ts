@@ -8,7 +8,7 @@ import { eq, inArray } from 'drizzle-orm'
 import { db } from './db'
 import { inputs, settings, signals } from './schema'
 import { getSignalAccounts } from './account-impact'
-import { revenueCurrency } from './accounts'
+import { revenueCurrency, validEvidenceIds } from './accounts'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import { MAX_SCOPE_EVIDENCE, SCOPE_EXCERPT_LENGTH } from './llm/agent-brief-prompt'
 import type { ScopeEvidence, ScopeSignalInput } from './llm/types'
@@ -57,7 +57,7 @@ export function appUrl(): string | undefined {
 
 /** Load the signal's accounts and evidence. Account figures are read live, not from the stored totals. */
 export async function loadBriefContext(signal: SignalRow): Promise<BriefContext> {
-  const evidenceIds = (signal.evidence ?? []) as string[]
+  const evidenceIds = validEvidenceIds(signal.evidence)
   const [impact, rows] = await Promise.all([
     getSignalAccounts(signal),
     evidenceIds.length > 0

@@ -7,6 +7,7 @@
 // Database work lives in lib/account-impact.ts.
 // ---------------------------------------------------------------------------
 
+import { getDomain } from 'tldts'
 import type { AccountMatchSource } from './schema'
 
 /** Minimal account shape the matching and weighting helpers need. */
@@ -53,7 +54,70 @@ export const FREE_EMAIL_DOMAINS: ReadonlySet<string> = new Set([
   'hey.com',
   'qq.com',
   '163.com',
+  '126.com',
+  'yahoo.fr',
+  'yahoo.de',
+  'yahoo.es',
+  'yahoo.it',
+  'yahoo.ca',
+  'yahoo.com.au',
+  'yahoo.co.jp',
+  'yahoo.co.in',
+  'hotmail.fr',
+  'hotmail.de',
+  'hotmail.es',
+  'hotmail.it',
+  'live.co.uk',
+  'live.fr',
+  'live.de',
+  'outlook.fr',
+  'outlook.de',
+  'web.de',
+  't-online.de',
+  'gmx.net',
+  'gmx.at',
+  'gmx.ch',
+  'freenet.de',
+  'orange.fr',
+  'wanadoo.fr',
+  'free.fr',
+  'laposte.net',
+  'libero.it',
+  'btinternet.com',
+  'sky.com',
+  'virginmedia.com',
+  'comcast.net',
+  'verizon.net',
+  'att.net',
+  'sbcglobal.net',
+  'cox.net',
+  'mail.ru',
+  'yandex.ru',
+  'naver.com',
+  'tutanota.com',
+  'tuta.io',
 ])
+
+/**
+ * Hosts shared by many unrelated organisations that the public suffix list
+ * doesn't cover. A domain under one of these never identifies an account.
+ */
+const SHARED_HOST_DOMAINS: ReadonlySet<string> = new Set(['onmicrosoft.com', 'mail.onmicrosoft.com'])
+
+/**
+ * True for a domain that many unrelated organisations share, so it can't
+ * stand for one account: mailbox providers, public suffixes like "co.uk", and
+ * hosting platforms like "github.io" or "vercel.app" (their customers get
+ * subdomains, and a stored domain also matches its subdomains).
+ */
+export function isSharedDomain(domain: string): boolean {
+  if (FREE_EMAIL_DOMAINS.has(domain) || SHARED_HOST_DOMAINS.has(domain)) return true
+  // getDomain is null when the whole domain is itself a public suffix
+  return getDomain(domain, { allowPrivateDomains: true }) === null
+}
+
+/** Most domains one account can hold. */
+export const MAX_ACCOUNT_DOMAINS = 20
 
 const DOMAIN_REGEX = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 
@@ -131,6 +195,21 @@ function normalizeName(name: string): string {
  * 2. Exact, case-insensitive account name — used for sources like Linear
  *    customer requests where the contributor is the customer's name.
  */
+/**
+ * Contributor values that intake routes fill in when the real author is
+ * unknown. They name a channel, not a customer, so they never match by name.
+ */
+const PLACEHOLDER_CONTRIBUTORS: ReadonlySet<string> = new Set([
+  'linkedin',
+  'linkedin notification',
+  'linear',
+  'customer',
+  'dashboard',
+  'email',
+  'anonymous',
+  'unknown',
+])
+
 export function matchAccount(
   contributor: string | null | undefined,
   accounts: AccountLike[],
@@ -142,7 +221,7 @@ export function matchAccount(
     let best: { account: AccountLike; length: number } | null = null
     for (const account of accounts) {
       for (const domain of account.domains ?? []) {
-        if (domainMatches(host, domain) && (!best || domain.length > best.length)) {
+        if (domainMatches(host, domain) && (!best || domain.length > best.length) && !isSharedDomain(domain)) {
           best = { account, length: domain.length }
         }
       }
@@ -151,7 +230,7 @@ export function matchAccount(
   }
 
   const name = normalizeName(contributor)
-  if (name) {
+  if (name && !PLACEHOLDER_CONTRIBUTORS.has(name)) {
     const byName = accounts.find((a) => normalizeName(a.name) === name)
     if (byName) return { accountId: byName.id, matchedBy: 'name' }
   }
@@ -258,27 +337,10 @@ export function summarizeSignalImpact(
 // Money
 // ---------------------------------------------------------------------------
 
-/** ISO currency code used to display revenue. Set REVENUE_CURRENCY to change. */
-export function revenueCurrency(): string {
-  const code = (process.env.REVENUE_CURRENCY || 'USD').trim().toUpperCase()
-  return /^[A-Z]{3}$/.test(code) ? code : 'USD'
-}
+export { revenueCurrency, formatRevenue } from './revenue'
 
-/** Compact money string: 120000 → "$120K", 1500000 → "$1.5M". */
-export function formatRevenue(amount: number | null | undefined, currency = revenueCurrency()): string {
-  if (amount === null || amount === undefined || !Number.isFinite(amount)) return '—'
-  try {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency,
-      notation: 'compact',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: amount >= 1_000 ? 1 : 0,
-    }).format(amount)
-  } catch {
-    return `${currency} ${Math.round(amount).toLocaleString('en-US')}`
-  }
-}
+/** Largest ARR accepted for one account (one trillion). Keeps sums well inside bigint and float precision. */
+export const MAX_ACCOUNT_ARR = 1_000_000_000_000
 
 /**
  * Parse a human-entered amount: "$120,000", "120k", "1.2m", "£50K", "75000".
@@ -423,14 +485,14 @@ export function parseAccountsCsv(text: string): AccountCsvResult {
     if (invalid.length > 0) {
       errors.push({ line, message: `Skipped invalid domain${invalid.length > 1 ? 's' : ''}: ${invalid.join(', ')}` })
     }
-    const shared = normalizeDomains(rawDomains).filter((d) => FREE_EMAIL_DOMAINS.has(d))
+    const shared = normalizeDomains(rawDomains).filter(isSharedDomain)
     if (shared.length > 0) {
       errors.push({
         line,
-        message: `Skipped shared email provider${shared.length > 1 ? 's' : ''}: ${shared.join(', ')}`,
+        message: `Skipped shared domain${shared.length > 1 ? 's' : ''} that can't identify one account: ${shared.join(', ')}`,
       })
     }
-    const domains = normalizeDomains(rawDomains).filter((d) => !FREE_EMAIL_DOMAINS.has(d)).slice(0, 20)
+    const domains = normalizeDomains(rawDomains).filter((d) => !isSharedDomain(d)).slice(0, MAX_ACCOUNT_DOMAINS)
 
     let arr: number | null = null
     const rawArr = arrCol === -1 ? '' : (cells[arrCol] ?? '').trim()
@@ -440,6 +502,10 @@ export function parseAccountsCsv(text: string): AccountCsvResult {
         errors.push({ line, message: `Could not read revenue "${rawArr}"` })
       } else if (arrFromMrr) {
         arr = arr * 12
+      }
+      if (arr !== null && arr > MAX_ACCOUNT_ARR) {
+        errors.push({ line, message: `Revenue "${rawArr}" is too large, left blank` })
+        arr = null
       }
     }
 
@@ -508,10 +574,15 @@ export function validateAccountPayload(
     const invalid = list.filter((d) => !normalizeDomain(d))
     if (invalid.length > 0) return { ok: false, error: `Invalid domain: ${invalid.join(', ')}` }
     const domains = normalizeDomains(list)
-    if (domains.length > 20) return { ok: false, error: 'An account can have at most 20 domains' }
-    const free = domains.filter((d) => FREE_EMAIL_DOMAINS.has(d))
-    if (free.length > 0) {
-      return { ok: false, error: `${free.join(', ')} is a shared email provider and can't identify an account` }
+    if (domains.length > MAX_ACCOUNT_DOMAINS) {
+      return { ok: false, error: `An account can have at most ${MAX_ACCOUNT_DOMAINS} domains` }
+    }
+    const shared = domains.filter(isSharedDomain)
+    if (shared.length > 0) {
+      return {
+        ok: false,
+        error: `${shared.join(', ')} ${shared.length > 1 ? 'are' : 'is'} shared by many organisations and can't identify an account`,
+      }
     }
     value.domains = domains
   } else if (raw.domains === null) {
@@ -524,7 +595,7 @@ export function validateAccountPayload(
     } else {
       const arr = parseRevenue(raw.arr as string | number)
       if (arr === null) return { ok: false, error: 'arr must be a non-negative amount' }
-      if (arr > Number.MAX_SAFE_INTEGER) return { ok: false, error: 'arr is too large' }
+      if (arr > MAX_ACCOUNT_ARR) return { ok: false, error: 'arr is too large' }
       value.arr = arr
     }
   }
@@ -544,4 +615,20 @@ export function validateAccountPayload(
   }
 
   return { ok: true, value }
+}
+
+// ---------------------------------------------------------------------------
+// Evidence ids
+// ---------------------------------------------------------------------------
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * A signal's evidence ids that can be looked up. Evidence is whatever ids the
+ * synthesis model returned, and one malformed id would make a uuid query
+ * throw for every signal in it, so anything that isn't a UUID is dropped.
+ */
+export function validEvidenceIds(evidence: unknown): string[] {
+  if (!Array.isArray(evidence)) return []
+  return [...new Set(evidence.filter((id): id is string => typeof id === 'string' && UUID_REGEX.test(id)))]
 }

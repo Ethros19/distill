@@ -62,13 +62,16 @@ import { LLMError, LLMRateLimitError } from '@/lib/llm/errors'
 import type { AgentSpec } from '@/lib/agent-brief-render'
 
 const SIGNAL_ID = '11111111-1111-4111-8111-111111111111'
+const IN_1 = '00000000-0000-4000-8000-000000000001'
+const IN_2 = '00000000-0000-4000-8000-000000000002'
+const IN_3 = '00000000-0000-4000-8000-000000000003'
 
 const baseSignal = {
   id: SIGNAL_ID,
   synthesisId: 'syn-1',
   statement: 'No spending limits causes surprise invoices',
   reasoning: 'Customers were surprised by overage bills.',
-  evidence: ['in-1', 'in-2', 'in-3', 'gone'],
+  evidence: [IN_1, IN_2, IN_3, '00000000-0000-4000-8000-0000000000ff', 'not-a-uuid'],
   suggestedAction: 'Add a budget cap',
   themes: ['billing'],
   strength: 4,
@@ -84,9 +87,9 @@ const baseSignal = {
 }
 
 const inputRows = [
-  { id: 'in-3', type: 'feature_request', source: 'paste', stream: null, summary: 'Asks for alerts', rawContent: 'Please add alerts' },
-  { id: 'in-1', type: 'feature_request', source: 'email', stream: 'product', summary: 'Wants a cap', rawContent: 'We got a bill for 3x our usual spend.' },
-  { id: 'in-2', type: 'complaint', source: 'linear', stream: null, summary: 'Big invoice', rawContent: 'Nobody warned us about the invoice.' },
+  { id: IN_3, type: 'feature_request', source: 'paste', stream: null, summary: 'Asks for alerts', rawContent: 'Please add alerts' },
+  { id: IN_1, type: 'feature_request', source: 'email', stream: 'product', summary: 'Wants a cap', rawContent: 'We got a bill for 3x our usual spend.' },
+  { id: IN_2, type: 'complaint', source: 'linear', stream: null, summary: 'Big invoice', rawContent: 'Nobody warned us about the invoice.' },
 ]
 
 const storedSpec: AgentSpec = {
@@ -97,7 +100,7 @@ const storedSpec: AgentSpec = {
   out_of_scope: [],
   open_questions: [],
   implementation_hints: [],
-  evidence_quotes: [{ input_id: 'in-1', quote: 'We got a bill for 3x our usual spend' }],
+  evidence_quotes: [{ input_id: IN_1, quote: 'We got a bill for 3x our usual spend' }],
 }
 
 function request(method: 'GET' | 'POST') {
@@ -121,8 +124,8 @@ beforeEach(() => {
       { accountId: 'a2', name: 'Globex', arr: 120_000, tier: null, inputCount: 1 },
     ],
     accountNameByInput: new Map([
-      ['in-1', 'Acme Corp'],
-      ['in-2', 'Globex'],
+      [IN_1, 'Acme Corp'],
+      [IN_2, 'Globex'],
     ]),
   })
   mockScopeSignal.mockResolvedValue(storedSpec)
@@ -137,11 +140,16 @@ describe('loadBriefContext', () => {
   it('keeps evidence order, attributes accounts, and sends the biggest accounts to the model first', async () => {
     const ctx = await loadBriefContext(baseSignal)
 
-    expect(ctx.evidence.map((e) => e.id)).toEqual(['in-1', 'in-2', 'in-3'])
+    expect(ctx.evidence.map((e) => e.id)).toEqual([IN_1, IN_2, IN_3])
     expect(ctx.evidence.map((e) => e.accountName)).toEqual(['Acme Corp', 'Globex', null])
-    expect(ctx.scopeEvidence.map((e) => e.id)).toEqual(['in-1', 'in-2', 'in-3'])
+    expect(ctx.scopeEvidence.map((e) => e.id)).toEqual([IN_1, IN_2, IN_3])
     expect(ctx.scopeEvidence[0].excerpt).toBe('We got a bill for 3x our usual spend.')
-    expect(ctx.signal).toMatchObject({ accountCount: 2, arrTotal: 270_000, evidence: baseSignal.evidence })
+    // The malformed id is dropped before any lookup; the deleted input's id stays counted
+    expect(ctx.signal).toMatchObject({
+      accountCount: 2,
+      arrTotal: 270_000,
+      evidence: [IN_1, IN_2, IN_3, '00000000-0000-4000-8000-0000000000ff'],
+    })
     expect(ctx.accounts[0]).toEqual({ name: 'Acme Corp', arr: 150_000, tier: 'Enterprise', inputCount: 1 })
     // No contributor field anywhere in what is sent on
     expect(JSON.stringify(ctx)).not.toContain('contributor')

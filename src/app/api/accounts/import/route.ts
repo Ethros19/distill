@@ -2,11 +2,22 @@ import { NextRequest, NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { accounts } from '@/lib/schema'
-import { accountNameKey, parseAccountsCsv } from '@/lib/accounts'
+import type { BatchItem } from 'drizzle-orm/batch'
+import { MAX_ACCOUNT_DOMAINS, accountNameKey, parseAccountsCsv } from '@/lib/accounts'
 import { syncAccountWeighting } from '@/lib/account-impact'
 
 const MAX_CSV_BYTES = 1_000_000
 const MAX_ROWS = 5_000
+/** New accounts per multi-row INSERT */
+const INSERT_CHUNK = 500
+/** Statements per db.batch request */
+const BATCH_CHUNK = 100
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
+  return out
+}
 
 /**
  * POST /api/accounts/import  { csv: string }
@@ -49,9 +60,10 @@ export async function POST(request: NextRequest) {
     for (const a of existing) for (const d of a.domains ?? []) domainOwner.set(d, accountNameKey(a.name))
 
     const warnings: { name: string; message: string }[] = []
-    let created = 0
-    let updated = 0
+    const inserts: (typeof accounts.$inferInsert)[] = []
+    const updates: { id: string; set: Partial<typeof accounts.$inferInsert> }[] = []
 
+    // Work out every change first, then write them in a few round trips
     for (const row of rows) {
       const key = accountNameKey(row.name)
       const match = byName.get(key)
@@ -67,23 +79,39 @@ export async function POST(request: NextRequest) {
       }
 
       if (match) {
-        const merged = [...new Set([...(match.domains ?? []), ...domains])]
+        let merged = [...new Set([...(match.domains ?? []), ...domains])]
+        if (merged.length > MAX_ACCOUNT_DOMAINS) {
+          const dropped = merged.slice(MAX_ACCOUNT_DOMAINS)
+          merged = merged.slice(0, MAX_ACCOUNT_DOMAINS)
+          warnings.push({
+            name: row.name,
+            message: `An account can have at most ${MAX_ACCOUNT_DOMAINS} domains; skipped ${dropped.join(', ')}`,
+          })
+        }
         const set: Partial<typeof accounts.$inferInsert> = { domains: merged, updatedAt: new Date() }
         if (row.arr !== null) set.arr = row.arr
         if (row.tier !== null) set.tier = row.tier
-        await db.update(accounts).set(set).where(eq(accounts.id, match.id))
-        match.domains = merged
-        updated++
+        updates.push({ id: match.id, set })
+        for (const d of merged) domainOwner.set(d, key)
       } else {
-        const [inserted] = await db
-          .insert(accounts)
-          .values({ name: row.name, domains, arr: row.arr, tier: row.tier })
-          .returning({ id: accounts.id, name: accounts.name, domains: accounts.domains })
-        byName.set(key, inserted)
-        created++
+        inserts.push({ name: row.name, domains, arr: row.arr, tier: row.tier })
+        for (const d of domains) domainOwner.set(d, key)
       }
-      for (const d of domains) domainOwner.set(d, key)
     }
+
+    // neon-http has no interactive transactions. db.batch sends many
+    // statements in one request and runs them as one transaction, so each
+    // chunk lands whole. A failed import can simply be run again: rows are
+    // matched by name, so nothing is created twice.
+    const statements: BatchItem<'pg'>[] = [
+      ...chunk(inserts, INSERT_CHUNK).map((values) => db.insert(accounts).values(values)),
+      ...updates.map(({ id, set }) => db.update(accounts).set(set).where(eq(accounts.id, id))),
+    ]
+    for (const group of chunk(statements, BATCH_CHUNK)) {
+      await db.batch(group as [BatchItem<'pg'>, ...BatchItem<'pg'>[]])
+    }
+    const created = inserts.length
+    const updated = updates.length
 
     // Link existing feedback to the new/updated accounts and re-weight signals
     const sync = await syncAccountWeighting()

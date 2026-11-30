@@ -17,6 +17,7 @@ import {
   accountNameKey,
   matchAccount,
   summarizeSignalImpact,
+  validEvidenceIds,
   type AccountLike,
   type SignalAccountSummary,
   type SignalImpact,
@@ -57,12 +58,16 @@ export async function resolveAccountLink(
  * match changed are updated in batches (one UPDATE per target account).
  * Returns the number of inputs whose link changed.
  */
+/** Input source written by the RSS feed poller */
+const FEED_SOURCE = 'rss'
+
 export async function relinkInputsToAccounts(): Promise<number> {
   const all = await loadAccounts()
 
   const candidates = await db
     .select({
       id: inputs.id,
+      source: inputs.source,
       contributor: inputs.contributor,
       accountId: inputs.accountId,
       accountMatchedBy: inputs.accountMatchedBy,
@@ -73,7 +78,9 @@ export async function relinkInputsToAccounts(): Promise<number> {
   // Group changed inputs by their new link so each group is one UPDATE
   const groups = new Map<string, { accountId: string | null; matchedBy: AccountMatchSource | null; ids: string[] }>()
   for (const row of candidates) {
-    const match = matchAccount(row.contributor, all)
+    // Feed items are third-party publications named after their feed, not
+    // feedback from a customer, so they never link automatically
+    const match = row.source === FEED_SOURCE ? null : matchAccount(row.contributor, all)
     const nextId = match?.accountId ?? null
     const nextBy = match?.matchedBy ?? null
     if (nextId === row.accountId && nextBy === (row.accountMatchedBy ?? null)) continue
@@ -120,7 +127,7 @@ export async function refreshSignalImpact(signalIds?: string[]): Promise<number>
 
   if (signalRows.length === 0) return 0
 
-  const evidenceIds = [...new Set(signalRows.flatMap((s) => (s.evidence ?? []) as string[]))]
+  const evidenceIds = [...new Set(signalRows.flatMap((s) => validEvidenceIds(s.evidence)))]
   const inputAccount = new Map<string, string | null>()
   for (let i = 0; i < evidenceIds.length; i += 500) {
     const chunk = evidenceIds.slice(i, i + 500)
@@ -135,7 +142,7 @@ export async function refreshSignalImpact(signalIds?: string[]): Promise<number>
 
   let updated = 0
   for (const signal of signalRows) {
-    const evidenceInputs = ((signal.evidence ?? []) as string[]).map((id) => ({
+    const evidenceInputs = validEvidenceIds(signal.evidence).map((id) => ({
       accountId: inputAccount.get(id) ?? null,
     }))
     const impact = summarizeSignalImpact(signal.strength, evidenceInputs, accountsById)
@@ -176,7 +183,7 @@ export async function getSignalAccounts(signal: {
   strength: number
   evidence: string[] | null
 }): Promise<SignalImpact & { accountNameByInput: Map<string, string> }> {
-  const evidenceIds = (signal.evidence ?? []) as string[]
+  const evidenceIds = validEvidenceIds(signal.evidence)
   const empty = {
     ...summarizeSignalImpact(signal.strength, [], new Map()),
     accountNameByInput: new Map<string, string>(),

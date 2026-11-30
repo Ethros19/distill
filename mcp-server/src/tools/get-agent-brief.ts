@@ -4,6 +4,7 @@ import { eq, inArray } from 'drizzle-orm'
 import { db } from '../db.js'
 import { signals, inputs, accounts } from '../schema.js'
 import { renderAgentBrief, renderAgentPrompt } from '../agent-brief-render.js'
+import { validEvidenceIds } from '../evidence.js'
 
 function currency(): string {
   const code = (process.env.REVENUE_CURRENCY || 'USD').trim().toUpperCase()
@@ -42,7 +43,7 @@ export function registerGetAgentBrief(server: McpServer) {
           }
         }
 
-        const evidenceIds = (signal.evidence ?? []) as string[]
+        const evidenceIds = validEvidenceIds(signal.evidence)
         const evidenceInputs =
           evidenceIds.length > 0
             ? await db

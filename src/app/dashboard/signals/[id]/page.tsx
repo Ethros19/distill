@@ -15,7 +15,7 @@ import { AgentHandoffPanel } from './components/agent-handoff-panel'
 import { loadBriefContext, renderBriefPayload } from '@/lib/agent-brief'
 import { isLinearConfigured } from '@/lib/linear'
 import { getSignalAccounts } from '@/lib/account-impact'
-import { formatRevenue } from '@/lib/accounts'
+import { formatRevenue, validEvidenceIds } from '@/lib/accounts'
 import { signalOrderBy } from '@/lib/signal-ranking'
 import type { Metadata } from 'next'
 
@@ -72,7 +72,7 @@ export default async function SignalDetailPage({
   const nextSignalId = currentIdx < siblings.length - 1 ? siblings[currentIdx + 1].id : null
 
   // Resolve evidence inputs
-  const evidenceIds = signal.evidence ?? []
+  const evidenceIds = validEvidenceIds(signal.evidence)
   const evidenceInputs =
     evidenceIds.length > 0
       ? await db

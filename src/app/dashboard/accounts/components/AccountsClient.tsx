@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { formatRevenue } from '@/lib/accounts'
+import { formatRevenue } from '@/lib/revenue'
 import { AccountFormModal, type AccountRowData } from './AccountFormModal'
 import { ImportAccountsModal } from './ImportAccountsModal'
 

@@ -3,6 +3,7 @@ import * as z from 'zod/v4'
 import { eq, inArray } from 'drizzle-orm'
 import { db } from '../db.js'
 import { signals, inputs, accounts } from '../schema.js'
+import { validEvidenceIds } from '../evidence.js'
 
 export function registerGetSignalDetail(server: McpServer) {
   server.registerTool(
@@ -36,7 +37,7 @@ export function registerGetSignalDetail(server: McpServer) {
         }
 
         // Step 2: Resolve evidence inputs (two-query pattern)
-        const evidenceIds = (signal.evidence ?? []) as string[]
+        const evidenceIds = validEvidenceIds(signal.evidence)
         const evidenceInputs =
           evidenceIds.length > 0
             ? await db

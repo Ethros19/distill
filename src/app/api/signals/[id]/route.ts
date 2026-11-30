@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { signals, inputs, SIGNAL_STATUSES } from '@/lib/schema'
+import { validEvidenceIds } from '@/lib/accounts'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -26,7 +27,7 @@ export async function GET(
     }
 
     // Resolve evidence: parse jsonb string array and fetch full input records
-    const evidenceIds = (signal.evidence ?? []) as string[]
+    const evidenceIds = validEvidenceIds(signal.evidence)
     let evidenceInputs: (typeof inputs.$inferSelect)[] = []
 
     if (evidenceIds.length > 0) {

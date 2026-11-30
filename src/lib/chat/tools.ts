@@ -3,6 +3,7 @@ import { signals, syntheses, inputs, settings } from '@/lib/schema'
 import { eq, and, desc, gte, or, ilike, inArray, count } from 'drizzle-orm'
 import { SIGNAL_SORTS, parseSignalSort, signalOrderBy } from '@/lib/signal-ranking'
 import { getSignalAccounts } from '@/lib/account-impact'
+import { validEvidenceIds } from '@/lib/accounts'
 import { loadBriefContext, renderBriefPayload } from '@/lib/agent-brief'
 
 /**
@@ -265,7 +266,7 @@ export const chatTools: ChatTool[] = [
         return JSON.stringify({ error: `Signal not found with id: ${id}` })
       }
 
-      const evidenceIds = signal.evidence ?? []
+      const evidenceIds = validEvidenceIds(signal.evidence)
       const evidenceInputs =
         evidenceIds.length > 0
           ? await db.select().from(inputs).where(inArray(inputs.id, evidenceIds))

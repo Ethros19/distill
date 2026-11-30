@@ -4,7 +4,7 @@ import { SignalStatusDropdown } from './signal-status-dropdown'
 import { CopyContextButton } from '../signals/[id]/components/copy-context-button'
 import { InlineNotes } from './inline-notes'
 import { signalStatusLabel } from './format-utils'
-import { formatRevenue } from '@/lib/accounts'
+import { formatRevenue } from '@/lib/revenue'
 
 export function strengthColor(strength: number): string {
   if (strength >= 5) return 'border-l-sig-high'
