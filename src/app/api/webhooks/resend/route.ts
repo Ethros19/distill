@@ -86,6 +86,7 @@ export async function POST(request: NextRequest) {
       from: string
       to: string[]
       subject?: string
+      email_id?: string
       message_id?: string
       id?: string
     } | undefined
@@ -94,34 +95,48 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ status: 'ignored' })
     }
 
+    // Resend's email.received event names the received email's id `email_id`;
+    // that id is what the Received Emails API takes. `message_id` is the
+    // email's Message-ID header, which the API rejects, so it is never used.
+    // (`id` is kept as a fallback for older payloads.)
+    const emailId = email.email_id || email.id || null
+
     // Fetch full email body from Resend Received Emails API
     // (webhook payload only contains metadata, not the body)
-    const emailId = email.id || email.message_id || (event.id as string)
     let emailBody = ''
-
-    try {
-      const fullEmail = await resend.emails.receiving.get(emailId)
-      const data = fullEmail.data as { text?: string | null; html?: string | null } | null
-      emailBody = data ? emailBodyText(data) : ''
-    } catch (error) {
-      console.error('Failed to fetch email body from Resend API:', error)
-      // Continue with subject-only content — cron can retry structuring later
+    if (emailId) {
+      try {
+        const fullEmail = await resend.emails.receiving.get(emailId)
+        // The SDK reports API errors in the result instead of throwing
+        if (fullEmail.error) {
+          console.error(`Failed to fetch email ${emailId} from Resend: ${fullEmail.error.name}: ${fullEmail.error.message}`)
+        }
+        const data = fullEmail.data as { text?: string | null; html?: string | null } | null
+        emailBody = data ? emailBodyText(data) : ''
+      } catch (error) {
+        console.error('Failed to fetch email body from Resend API:', error)
+        // Continue with subject-only content — cron can retry structuring later
+      }
+    } else {
+      console.error('email.received event has no email_id; storing the subject only', email.message_id ?? '')
     }
 
     // Messages forwarded as .eml attachments (a bulk forward) each become
-    // their own input.
-    let attachments: AttachedEmailRef[]
-    try {
-      attachments = await listAttachedEmails(resend, emailId)
-    } catch (error) {
-      console.error('Failed to list attachments for', emailId, error)
-      // An empty email is most likely a bulk forward: fail so Resend retries
-      // rather than drop every message in it. An email with a body of its own
-      // is still stored, as it was before attachments were read.
-      if (!emailBody.trim()) {
-        return NextResponse.json({ error: 'Could not read attachments' }, { status: 500 })
+    // their own input. Without an id there is nothing to list, and a retry
+    // would carry no id either, so the subject alone is stored.
+    let attachments: AttachedEmailRef[] = []
+    if (emailId) {
+      try {
+        attachments = await listAttachedEmails(resend, emailId)
+      } catch (error) {
+        console.error('Failed to list attachments for', emailId, error)
+        // An empty email is most likely a bulk forward: fail so Resend retries
+        // rather than drop every message in it. An email with a body of its own
+        // is still stored, as it was before attachments were read.
+        if (!emailBody.trim()) {
+          return NextResponse.json({ error: 'Could not read attachments' }, { status: 500 })
+        }
       }
-      attachments = []
     }
 
     const results: IngestResult[] = []

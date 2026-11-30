@@ -72,7 +72,13 @@ const ID = ((BigInt(POSTED_AT) << BigInt(22)) + BigInt(77)).toString()
 const CANONICAL = `https://www.linkedin.com/feed/update/urn:li:activity:${ID}/`
 const sha = (text: string) => crypto.createHash('sha256').update(text).digest('hex')
 
-function webhookRequest(from: string, subject: string) {
+/** Resend's id for a received email (what its Received Emails API takes) */
+const EMAIL_ID = '89aaf3d3-0ede-4d6e-b287-d70e9bb6fd39'
+/** The email's own Message-ID header, which Resend's API rejects */
+const MESSAGE_ID = '<CAF1234abcd@mail.example.com>'
+
+/** An email.received event shaped the way Resend sends it */
+function webhookRequest(from: string, subject: string, data: Record<string, unknown> = {}) {
   return new NextRequest('http://localhost/api/webhooks/resend', {
     method: 'POST',
     headers: {
@@ -82,7 +88,17 @@ function webhookRequest(from: string, subject: string) {
     },
     body: JSON.stringify({
       type: 'email.received',
-      data: { id: 'email_1', from, to: ['intake@example.com'], subject },
+      created_at: '2026-11-30T13:48:35.268Z',
+      data: {
+        email_id: EMAIL_ID,
+        created_at: '2026-11-30T13:48:35.268Z',
+        from,
+        to: ['intake@example.com'],
+        subject,
+        message_id: MESSAGE_ID,
+        attachments: [],
+        ...data,
+      },
     }),
   })
 }
@@ -379,8 +395,8 @@ describe('POST /api/webhooks/resend with LinkedIn notifications', () => {
     const res = await POST(webhookRequest('pat@example.com', 'Fwd'))
     expect(res.status).toBe(200)
     expect(mockAttachmentsList).toHaveBeenCalledTimes(2)
-    expect(mockAttachmentsList.mock.calls[0][0]).toEqual({ emailId: 'email_1', limit: 100 })
-    expect(mockAttachmentsList.mock.calls[1][0]).toEqual({ emailId: 'email_1', limit: 100, after: 'att_29' })
+    expect(mockAttachmentsList.mock.calls[0][0]).toEqual({ emailId: EMAIL_ID, limit: 100 })
+    expect(mockAttachmentsList.mock.calls[1][0]).toEqual({ emailId: EMAIL_ID, limit: 100, after: 'att_29' })
     expect(fetchSpy).toHaveBeenCalledTimes(50)
     expect(mockInsertValues).toHaveBeenCalledTimes(50)
   })
@@ -436,5 +452,66 @@ describe('POST /api/webhooks/resend with LinkedIn notifications', () => {
     mockReceivingGet.mockResolvedValue({ data: { text: '', html: '<html><head><style>p{}</style></head><body><p>The export</p><p>is broken.</p></body></html>' } })
     await POST(webhookRequest('pat@customer.example', 'Bug'))
     expect(mockInsertValues.mock.calls[0][0].rawContent).toBe('Bug\n\nThe export\nis broken.')
+  })
+})
+
+describe('POST /api/webhooks/resend email id', () => {
+  it("fetches the body and lists attachments by Resend's email_id, never the Message-ID header", async () => {
+    mockReceivingGet.mockResolvedValue({ data: { text: 'The export button is broken.' } })
+
+    const res = await POST(webhookRequest('pat@example.com', 'Export bug'))
+    expect(res.status).toBe(200)
+    expect(mockReceivingGet).toHaveBeenCalledWith(EMAIL_ID)
+    expect(mockAttachmentsList).toHaveBeenCalledWith({ emailId: EMAIL_ID, limit: 100 })
+    expect(JSON.stringify([mockReceivingGet.mock.calls, mockAttachmentsList.mock.calls])).not.toContain(MESSAGE_ID)
+    expect(mockInsertValues.mock.calls[0][0].rawContent).toBe('Export bug\n\nThe export button is broken.')
+  })
+
+  it('stores a bulk forward with only attached emails once the email_id is read', async () => {
+    mockReceivingGet.mockResolvedValue({ data: { text: '' } })
+    mockAttachmentsList.mockResolvedValue({
+      data: {
+        object: 'list',
+        has_more: false,
+        data: [{ filename: 'a.eml', content_type: 'message/rfc822', download_url: 'https://cdn.example/a1' }],
+      },
+    })
+    fetchSpy.mockImplementation(async () => new Response('From: x@example.com\r\nSubject: Inside\r\n\r\nForwarded body.'))
+
+    const res = await POST(webhookRequest('pat@example.com', 'Fwd: bundle'))
+    expect(res.status).toBe(200)
+    expect(mockAttachmentsList).toHaveBeenCalledWith({ emailId: EMAIL_ID, limit: 100 })
+    expect(mockInsertValues).toHaveBeenCalledTimes(1)
+    expect(mockInsertValues.mock.calls[0][0].rawContent).toBe('Inside\n\nForwarded body.')
+  })
+
+  it("logs Resend's error when the body can't be fetched, instead of dropping it silently", async () => {
+    // The SDK returns API errors in the result rather than throwing
+    mockReceivingGet.mockResolvedValue({ data: null, error: { name: 'not_found', message: 'Email not found' } })
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await POST(webhookRequest('pat@example.com', 'Subject only'))
+    expect(res.status).toBe(200)
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('not_found: Email not found'))
+    expect(mockInsertValues.mock.calls[0][0].rawContent).toBe('Subject only')
+  })
+
+  it('still reads an older payload that names the id `id`', async () => {
+    mockReceivingGet.mockResolvedValue({ data: { text: 'Body.' } })
+
+    const res = await POST(webhookRequest('pat@example.com', 'Old shape', { email_id: undefined, id: EMAIL_ID }))
+    expect(res.status).toBe(200)
+    expect(mockReceivingGet).toHaveBeenCalledWith(EMAIL_ID)
+  })
+
+  it('stores the subject without calling Resend when the event carries no email id', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await POST(webhookRequest('pat@example.com', 'No id', { email_id: undefined }))
+    expect(res.status).toBe(200)
+    expect(mockReceivingGet).not.toHaveBeenCalled()
+    expect(mockAttachmentsList).not.toHaveBeenCalled()
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('no email_id'), MESSAGE_ID)
+    expect(mockInsertValues.mock.calls[0][0].rawContent).toBe('No id')
   })
 })
