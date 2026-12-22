@@ -183,6 +183,13 @@ export function EmailSettings({
                 <option value="serif">Classic (serif)</option>
               </select>
             </Field>
+            <Field label="Background">
+              <select value={look.background} onChange={(e) => setLook({ background: e.target.value as EmailDesign['look']['background'] })} className={FIELD}>
+                <option value="warm">Warm</option>
+                <option value="cool">Cool grey</option>
+                <option value="white">White</option>
+              </select>
+            </Field>
           </div>
           <Check label="Show your logo" checked={look.logo} onChange={(next) => setLook({ logo: next })} />
           {logo !== 'ready' && (
@@ -217,11 +224,8 @@ export function EmailSettings({
               <Check label="Also this week" checked={newsletter.also} onChange={(also) => setNewsletter({ also })} />
             </Card>
             <Card title="Your own words">
-              <Field label="Opening message" hint="Shown every week, above the stories.">
+              <Field label="Opening message" hint="Shown every week under the headline, with a line between it and that week's introduction.">
                 <textarea rows={3} maxLength={1000} value={newsletter.welcome} onChange={(e) => setNewsletter({ welcome: e.target.value })} className={FIELD} />
-              </Field>
-              <Field label="Closing message">
-                <textarea rows={3} maxLength={1000} value={newsletter.closing} onChange={(e) => setNewsletter({ closing: e.target.value })} className={FIELD} />
               </Field>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Button text">
@@ -231,6 +235,9 @@ export function EmailSettings({
                   <input value={newsletter.buttonUrl} onChange={(e) => setNewsletter({ buttonUrl: e.target.value })} placeholder="yourcompany.com/demo" className={FIELD} />
                 </Field>
               </div>
+              <Field label="Closing message">
+                <textarea rows={3} maxLength={1000} value={newsletter.closing} onChange={(e) => setNewsletter({ closing: e.target.value })} className={FIELD} />
+              </Field>
             </Card>
             <Card title="Social links, address and footer">
               <div className="grid gap-3 sm:grid-cols-2">

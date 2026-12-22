@@ -106,8 +106,18 @@ describe('renderNewsletter', () => {
     expect(html).not.toContain('email-logo')
     expect(html).not.toContain('instagram.png')
     // Yellow can't be read as text on white, or under white text
-    expect(html).not.toContain('color:#ffee00;text-decoration')
-    expect(html).toContain('background:#ffee00;color:#111111')
+    expect(html).not.toMatch(/[^-]color:#ffee00/)
+    expect(html).toContain('background:#ffee00')
+    expect(html).toContain('background:#141414;color:#ffffff')
+  })
+
+  it('puts a line between the opening message and the introduction, and each story in its own panel', () => {
+    const plain = renderNewsletter(newsletter, design(), brand)
+    const html = renderNewsletter(newsletter, design({ newsletter: { welcome: 'Every week' } }), brand)
+    const between = html.slice(html.indexOf('Every week'), html.indexOf('Hello.'))
+    expect(between).toContain('border-top:1px solid')
+    expect(plain.slice(0, plain.indexOf('Hello.'))).not.toContain('border-top:1px solid')
+    expect(plain.match(/class="panel"/g)).toHaveLength(3)
   })
 
   it('leaves out what is turned off, and a button without a link', () => {

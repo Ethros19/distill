@@ -28,6 +28,7 @@ export const EmailDesignSchema = z.object({
     .object({
       color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Choose a colour').default('#4f46e5'),
       font: z.enum(['sans', 'serif']).default('sans'),
+      background: z.enum(['warm', 'cool', 'white']).default('warm'),
       logo: on,
     })
     .prefault({}),
