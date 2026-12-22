@@ -1,3 +1,4 @@
+import type { ExplainErrorInput } from './explain-prompt'
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from './types'
 
 export interface LLMProvider {
@@ -12,4 +13,7 @@ export interface LLMProvider {
 
   /** Scope one signal into a task brief a coding agent can pick up */
   scopeSignal(input: ScopeSignalInput): Promise<AgentSpec>
+
+  /** Explain a connection error in plain English with a suggested fix (source doctor) */
+  explainError(input: ExplainErrorInput): Promise<string>
 }

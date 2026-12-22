@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { EXPLAIN_SYSTEM_PROMPT, buildExplainUserPrompt, type ExplainErrorInput } from '../llm/explain-prompt'
 import type { LLMProvider } from '../llm/provider'
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
 import { StructuredInputSchema, SynthesisResultSchema } from '../llm/types'
@@ -299,6 +300,30 @@ Rules:
         error instanceof Error ? error.message : 'Unknown error while drafting the agent brief',
         'anthropic',
         'scopeSignal',
+        error,
+      )
+    }
+  }
+
+  async explainError(input: ExplainErrorInput): Promise<string> {
+    try {
+      const response = await this.client.messages.create({
+        model: STRUCTURE_MODEL,
+        max_tokens: 300,
+        system: EXPLAIN_SYSTEM_PROMPT,
+        messages: [{ role: 'user', content: buildExplainUserPrompt(input) }],
+      })
+      const textBlock = response.content.find((block) => block.type === 'text')
+      if (!textBlock || textBlock.type !== 'text') {
+        throw new LLMError('No text response from Anthropic', 'anthropic', 'explainError')
+      }
+      return textBlock.text.trim()
+    } catch (error) {
+      if (error instanceof LLMError) throw error
+      throw new LLMError(
+        error instanceof Error ? error.message : 'Unknown error explaining error',
+        'anthropic',
+        'explainError',
         error,
       )
     }

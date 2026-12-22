@@ -1,4 +1,5 @@
 import OpenAI from 'openai'
+import { EXPLAIN_SYSTEM_PROMPT, buildExplainUserPrompt, type ExplainErrorInput } from '../llm/explain-prompt'
 import type { LLMProvider } from '../llm/provider'
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
 import { StructuredInputSchema, SynthesisResultSchema } from '../llm/types'
@@ -323,6 +324,30 @@ Write in clear, direct prose. Use markdown formatting (bold for emphasis, not he
         error instanceof Error ? error.message : 'Unknown error while drafting the agent brief',
         'openai',
         'scopeSignal',
+        error,
+      )
+    }
+  }
+
+  async explainError(input: ExplainErrorInput): Promise<string> {
+    try {
+      const response = await this.client.chat.completions.create({
+        model: STRUCTURE_MODEL,
+        max_tokens: 300,
+        messages: [
+          { role: 'system', content: EXPLAIN_SYSTEM_PROMPT },
+          { role: 'user', content: buildExplainUserPrompt(input) },
+        ],
+      })
+      const content = response.choices[0]?.message?.content
+      if (!content) throw new LLMError('No content in OpenAI response', 'openai', 'explainError')
+      return content.trim()
+    } catch (error) {
+      if (error instanceof LLMError) throw error
+      throw new LLMError(
+        error instanceof Error ? error.message : 'Unknown error explaining error',
+        'openai',
+        'explainError',
         error,
       )
     }

@@ -1,4 +1,5 @@
 import type { LLMProvider } from '../llm/provider'
+import type { ExplainErrorInput } from '../llm/explain-prompt'
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
 import { finalizeAgentSpec } from '../llm/agent-brief-prompt'
 
@@ -50,5 +51,9 @@ export class MockProvider implements LLMProvider {
       },
       input,
     )
+  }
+
+  async explainError(input: ExplainErrorInput): Promise<string> {
+    return `Mock explanation for ${input.source}: ${input.error.slice(0, 80)}`
   }
 }

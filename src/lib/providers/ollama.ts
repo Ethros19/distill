@@ -1,4 +1,5 @@
 import type { LLMProvider } from '../llm/provider'
+import { EXPLAIN_SYSTEM_PROMPT, buildExplainUserPrompt, type ExplainErrorInput } from '../llm/explain-prompt'
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
 import { StructuredInputSchema, SynthesisResultSchema } from '../llm/types'
 import { LLMError } from '../llm/errors'
@@ -296,6 +297,38 @@ Write in clear, direct prose. Use markdown formatting (bold for emphasis, not he
         error instanceof Error ? error.message : 'Unknown error while drafting the agent brief',
         'ollama',
         'scopeSignal',
+        error,
+      )
+    }
+  }
+
+  async explainError(input: ExplainErrorInput): Promise<string> {
+    try {
+      const response = await fetch(`${this.baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: STRUCTURE_MODEL,
+          stream: false,
+          messages: [
+            { role: 'system', content: EXPLAIN_SYSTEM_PROMPT },
+            { role: 'user', content: buildExplainUserPrompt(input) },
+          ],
+        }),
+      })
+      if (!response.ok) {
+        throw new LLMError(`Ollama returned ${response.status}: ${response.statusText}`, 'ollama', 'explainError')
+      }
+      const data = (await response.json()) as { message?: { content?: string } }
+      const content = data.message?.content
+      if (!content) throw new LLMError('No content in Ollama response', 'ollama', 'explainError')
+      return content.trim()
+    } catch (error) {
+      if (error instanceof LLMError) throw error
+      throw new LLMError(
+        error instanceof Error ? error.message : 'Unknown error explaining error',
+        'ollama',
+        'explainError',
         error,
       )
     }

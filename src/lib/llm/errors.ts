@@ -1,5 +1,5 @@
 /** The provider call that failed */
-export type LLMOperation = 'structure' | 'synthesize' | 'generateNarrative' | 'scopeSignal'
+export type LLMOperation = 'structure' | 'synthesize' | 'generateNarrative' | 'scopeSignal' | 'explainError'
 
 export class LLMError extends Error {
   constructor(
