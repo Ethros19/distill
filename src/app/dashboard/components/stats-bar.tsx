@@ -29,7 +29,7 @@ export function StatsBar({ stats }: { stats: StatItem[] }) {
           <Link
             key={stat.label}
             href={href}
-            className={`flex flex-1 items-center justify-center gap-2 py-3 transition-colors ${
+            className={`flex min-w-0 flex-1 flex-col items-center justify-center py-2 sm:flex-row sm:gap-2 sm:py-3 transition-colors ${
               i > 0 ? 'border-l border-edge-dim' : ''
             } ${isActive ? 'bg-accent-wash' : 'hover:bg-panel-alt'}`}
           >
@@ -41,7 +41,7 @@ export function StatsBar({ stats }: { stats: StatItem[] }) {
               {stat.value}
             </span>
             <span
-              className={`text-xs ${isActive ? 'text-accent' : 'text-dim'}`}
+              className={`whitespace-nowrap text-[11px] sm:text-xs ${isActive ? 'text-accent' : 'text-dim'}`}
             >
               {stat.label}
             </span>

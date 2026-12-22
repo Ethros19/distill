@@ -138,7 +138,7 @@ export default async function InputsPage({
       </Suspense>
 
       {/* Status filter tabs */}
-      <div className="flex gap-1 rounded-lg bg-panel-alt p-1">
+      <div className="flex flex-wrap gap-1 rounded-lg bg-panel-alt p-1">
         {tabs.map((tab) => {
           const active = validStatus === tab.value
           return (

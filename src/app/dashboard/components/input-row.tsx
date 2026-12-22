@@ -219,8 +219,8 @@ export function InputRow({
 
   return (
     <li className={`py-3 first:pt-0 last:pb-0 ${!isFeedback ? 'border-l-2 border-sig-mid/30 pl-3' : ''}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+        <div className="min-w-0 sm:flex-1">
           <button
             onClick={() => setExpanded(!expanded)}
             className={`text-left text-sm ${isFeedback ? 'text-ink' : 'text-muted'} ${expanded ? '' : 'truncate'} w-full`}
@@ -300,7 +300,7 @@ export function InputRow({
             <p className="mt-1 text-xs text-sig-high">{error}</p>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap">
           {input.status === 'processed' && (
             <button
               onClick={handleToggleFeedback}

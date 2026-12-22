@@ -25,7 +25,7 @@ export function SignalSortTabs({ sorts, activeSort, defaultSort }: SignalSortTab
   return (
     <div className="flex items-center gap-2">
       <span className="text-[11px] uppercase tracking-wider text-muted">Sort</span>
-      <div className="flex gap-1 rounded-lg bg-panel-alt p-1">
+      <div className="flex flex-wrap gap-1 rounded-lg bg-panel-alt p-1">
         {sorts.map((sort) => {
           const active = sort.value === activeSort
           return (

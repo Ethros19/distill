@@ -38,7 +38,7 @@ export function StatusFilterTabs({ tabs, activeStatus, period, sort }: StatusFil
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="flex gap-1 rounded-lg bg-panel-alt p-1">
+    <div className="flex flex-wrap gap-1 rounded-lg bg-panel-alt p-1">
       {tabs.map((tab) => {
         const active = activeStatus === (tab.value ?? undefined)
         return (
