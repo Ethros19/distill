@@ -16,6 +16,7 @@ import { getLastReport } from '@/lib/source-doctor/run'
 import { ConnectionCard } from '../components/connection-card'
 import { SourcesClient } from './components/SourcesClient'
 import { SourceDoctor } from './components/SourceDoctor'
+import { SuggestedSources } from './components/SuggestedSources'
 import { GranolaFoldersEditor } from './components/GranolaFoldersEditor'
 import { GranolaSyncButton } from './components/GranolaSyncButton'
 
@@ -150,6 +151,7 @@ export default async function SourcesPage() {
       })}
 
       <Section id="feeds" title="Feeds" blurb="RSS and Atom feeds for industry and market context, polled daily.">
+        <SuggestedSources />
         <SourcesClient feeds={feeds} activeStreamCount={activeStreams.size} />
       </Section>
 

@@ -1,5 +1,6 @@
 import OpenAI from 'openai'
 import { EXPLAIN_SYSTEM_PROMPT, buildExplainUserPrompt, type ExplainErrorInput } from '../llm/explain-prompt'
+import { SUGGEST_SYSTEM_PROMPT, buildSuggestUserPrompt, parseSuggestions, type SourceSuggestion, type SuggestSourcesInput } from '../llm/suggest-prompt'
 import type { LLMProvider } from '../llm/provider'
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
 import { StructuredInputSchema, SynthesisResultSchema } from '../llm/types'
@@ -348,6 +349,28 @@ Write in clear, direct prose. Use markdown formatting (bold for emphasis, not he
         error instanceof Error ? error.message : 'Unknown error explaining error',
         'openai',
         'explainError',
+        error,
+      )
+    }
+  }
+
+  /** From the model's own knowledge: no web search here, so expect fewer to pass the checks */
+  async suggestSources(input: SuggestSourcesInput): Promise<SourceSuggestion[]> {
+    try {
+      const response = await this.client.chat.completions.create({
+        model: SYNTHESIZE_MODEL,
+        messages: [
+          { role: 'system', content: SUGGEST_SYSTEM_PROMPT },
+          { role: 'user', content: buildSuggestUserPrompt(input) },
+        ],
+      })
+      return parseSuggestions(response.choices[0]?.message?.content ?? '')
+    } catch (error) {
+      if (error instanceof LLMError) throw error
+      throw new LLMError(
+        error instanceof Error ? error.message : 'Unknown error suggesting sources',
+        'openai',
+        'suggestSources',
         error,
       )
     }

@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { EXPLAIN_SYSTEM_PROMPT, buildExplainUserPrompt, type ExplainErrorInput } from '../llm/explain-prompt'
+import { SUGGEST_SYSTEM_PROMPT, buildSuggestUserPrompt, parseSuggestions, type SourceSuggestion, type SuggestSourcesInput } from '../llm/suggest-prompt'
 import type { LLMProvider } from '../llm/provider'
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
 import { StructuredInputSchema, SynthesisResultSchema } from '../llm/types'
@@ -14,6 +15,8 @@ const SCOPE_MODEL = process.env.ANTHROPIC_SCOPE_MODEL || SYNTHESIZE_MODEL
 
 // Claude 5.x models think adaptively by default, and thinking counts toward
 // max_tokens, so limits leave room for it on top of the expected text.
+
+const MAX_SEARCH_TURNS = 4
 
 const STRUCTURE_SYSTEM_PROMPT = `You are a product feedback analyst. Given raw feedback content, its source channel, and contributor, extract structured fields.
 
@@ -329,6 +332,42 @@ Rules:
         error instanceof Error ? error.message : 'Unknown error explaining error',
         'anthropic',
         'explainError',
+        error,
+      )
+    }
+  }
+
+  /** Searches the web, so suggestions reflect what is publishing now */
+  async suggestSources(input: SuggestSourcesInput): Promise<SourceSuggestion[]> {
+    try {
+      const messages: Anthropic.MessageParam[] = [{ role: 'user', content: buildSuggestUserPrompt(input) }]
+      let text = ''
+      let container: string | undefined
+      for (let turn = 0; turn < MAX_SEARCH_TURNS; turn++) {
+        const response = await this.client.messages
+          .stream({
+            model: SYNTHESIZE_MODEL,
+            max_tokens: 16000,
+            output_config: { effort: 'low' },
+            system: SUGGEST_SYSTEM_PROMPT,
+            tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 6 }],
+            messages,
+            ...(container ? { container } : {}),
+          })
+          .finalMessage()
+        text += response.content.map((block) => (block.type === 'text' ? block.text : '')).join('')
+        if (response.stop_reason !== 'pause_turn') return parseSuggestions(text)
+        // A long search pauses: send the turn back unchanged to continue it
+        messages.push({ role: 'assistant', content: response.content })
+        container = response.container?.id ?? container
+      }
+      throw new LLMError('The search took too long', 'anthropic', 'suggestSources')
+    } catch (error) {
+      if (error instanceof LLMError) throw error
+      throw new LLMError(
+        error instanceof Error ? error.message : 'Unknown error suggesting sources',
+        'anthropic',
+        'suggestSources',
         error,
       )
     }

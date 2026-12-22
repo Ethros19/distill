@@ -1,4 +1,5 @@
 import type { ExplainErrorInput } from './explain-prompt'
+import type { SourceSuggestion, SuggestSourcesInput } from './suggest-prompt'
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from './types'
 
 export interface LLMProvider {
@@ -16,4 +17,7 @@ export interface LLMProvider {
 
   /** Explain a connection error in plain English with a suggested fix (source doctor) */
   explainError(input: ExplainErrorInput): Promise<string>
+
+  /** Suggest new sources to follow. Unverified: callers must check each one */
+  suggestSources(input: SuggestSourcesInput): Promise<SourceSuggestion[]>
 }
