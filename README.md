@@ -152,7 +152,7 @@ Connect Distill to Linear for issue tracking, two-way status sync, and using Lin
 
 | Variable | How to get it |
 |----------|---------------|
-| `LINEAR_API_KEY` | Linear > Settings > API > Personal API keys |
+| `LINEAR_API_KEY` | Linear > Settings > Account > Security & Access |
 | `LINEAR_TEAM_ID` | Team UUID from URL in Linear team settings |
 
 **Two-way sync** — when an issue status changes in Linear, the linked signal updates automatically in Distill (e.g., issue marked "Done" → signal resolves).
@@ -161,7 +161,7 @@ Connect Distill to Linear for issue tracking, two-way status sync, and using Lin
 
 To enable sync and intake:
 
-1. In Linear, go to Settings > API > Webhooks > New webhook
+1. In Linear, go to Settings > Administration > API > New webhook (admins only)
 2. Set URL to `https://your-app.vercel.app/api/webhooks/linear`
 3. Subscribe to: Issues, Comments, Customer requests, Project updates, Initiative updates, Documents
 4. Copy the signing secret, then save these on the Integrations page or as env vars:

@@ -51,9 +51,9 @@ async function getIntegrations(): Promise<Integration[]> {
       status: linear.configured ? 'connected' : 'not_configured',
       category: 'delivery',
       setupSteps: [
-        'In Linear \u2192 Settings \u2192 API \u2192 Personal API keys, create a key and paste it below',
+        'In Linear \u2192 Settings \u2192 Account \u2192 Security & Access, create a personal API key and paste it below',
         'Find your team ID in Linear \u2192 Settings \u2192 Teams \u2192 your team (the UUID in the URL)',
-        `For two-way sync, add a webhook in Linear \u2192 Settings \u2192 API pointing to ${appUrl}/api/webhooks/linear, and paste its signing secret`,
+        `For two-way sync, add a webhook in Linear \u2192 Settings \u2192 Administration \u2192 API (admins only) pointing to ${appUrl}/api/webhooks/linear, and paste its signing secret`,
         'Subscribe it to: Issues, Comments, Customer requests, Project updates, Initiative updates, Documents',
       ],
       fields: [

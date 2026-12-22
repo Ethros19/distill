@@ -596,7 +596,7 @@ async function checkLinearDelivery(apiKey: string | null, base: Pick<Finding, 's
           id: 'linear:no-webhook',
           severity: 'error',
           title: 'No Linear webhook sends activity to Distill',
-          detail: `In Linear → Settings → API → Webhooks, add ${appUrl() ?? 'https://<your-app>'}/api/webhooks/linear, then paste its signing secret on the Integrations page.`,
+          detail: `In Linear → Settings → Administration → API, add ${appUrl() ?? 'https://<your-app>'}/api/webhooks/linear, then paste its signing secret on the Integrations page.`,
         }]
       }
       if (!ours.some((w) => w.enabled)) {
@@ -605,7 +605,7 @@ async function checkLinearDelivery(apiKey: string | null, base: Pick<Finding, 's
           id: 'linear:webhook-disabled',
           severity: 'error',
           title: 'The Linear webhook is switched off, so nothing new is imported',
-          detail: 'Linear switches a webhook off when deliveries keep failing. Turn it back on in Linear → Settings → API → Webhooks.',
+          detail: 'Linear switches a webhook off when deliveries keep failing. Turn it back on in Linear → Settings → Administration → API.',
         }]
       }
     }
@@ -620,7 +620,7 @@ async function checkLinearDelivery(apiKey: string | null, base: Pick<Finding, 's
     severity: 'warning',
     title: `Nothing has arrived from Linear for ${Math.floor((Date.now() - last.getTime()) / DAY)} days`,
     detail:
-      'Imports come through a webhook, separate from the API key. In Linear → Settings → API → Webhooks, check that the one for Distill is on, and that its signing secret matches the one on the Integrations page.',
+      'Imports come through a webhook, separate from the API key. In Linear → Settings → Administration → API, check that the one for Distill is on, and that its signing secret matches the one on the Integrations page.',
   }]
 }
 
@@ -656,7 +656,7 @@ export async function checkLinear(): Promise<Finding[]> {
         id: 'linear:key-rejected',
         severity: 'error',
         title: 'Linear rejected the API key',
-        detail: 'Create a new personal API key in Linear → Settings → API and paste it on the Integrations page, under Linear.',
+        detail: 'Create a new personal API key in Linear → Settings → Account → Security & Access and paste it on the Integrations page, under Linear.',
       })
     } else if (!body.data?.team) {
       findings.push({
