@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { eq, or } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
-import { structureInput } from '@/lib/structurer'
-import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
+import { structureLater } from '@/lib/structure-later'
 import { resolveAccountLink } from '@/lib/account-impact'
 import {
   buildLinkedInPostContent,
@@ -26,6 +25,9 @@ const MAX_AUTHOR_LENGTH = 200
  * Distill never fetches the post: LinkedIn's terms bar automated access to its
  * pages. The link is only parsed, to dedup the post, date it and cite it.
  */
+/** Leaves room to structure the input after responding */
+export const maxDuration = 60
+
 export async function POST(request: NextRequest) {
   try {
     let body: Record<string, unknown>
@@ -114,26 +116,7 @@ export async function POST(request: NextRequest) {
       })
       .returning()
 
-    const provider = await getLLMProviderAsync()
-    structureInput(content, 'linkedin', contributor, provider)
-      .then(async (structured) => {
-        await db
-          .update(inputs)
-          .set({
-            summary: structured.summary,
-            type: structured.type,
-            themes: structured.themes,
-            urgency: structured.urgency,
-            confidence: structured.confidence,
-            isFeedback: structured.is_feedback,
-            stream: structured.stream ?? null,
-            status: 'processed',
-          })
-          .where(eq(inputs.id, inserted.id))
-      })
-      .catch((error) => {
-        console.error('Structuring failed for LinkedIn input', inserted.id, error)
-      })
+    structureLater([{ id: inserted.id, content, source: 'linkedin', contributor }])
 
     return NextResponse.json(
       {

@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { pollAllDueFeeds } from '@/lib/feed-poller'
 
+/** New items are structured after responding, and a busy morning brings a lot of them */
+export const maxDuration = 300
+
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {

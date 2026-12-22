@@ -2,8 +2,7 @@ import crypto from 'crypto'
 import { eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { feedSources, inputs, type FeedSource } from '@/lib/schema'
-import { structureInput } from '@/lib/structurer'
-import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
+import { structureLater } from '@/lib/structure-later'
 import { getStreams } from '@/lib/stream-config'
 import { categoryToStream } from '@/lib/stream-utils'
 import { FEED_TIMEOUT_MS, fetchFeed } from '@/lib/feed-fetch'
@@ -91,29 +90,15 @@ export async function pollFeed(feedSource: FeedSource): Promise<number> {
   const inserted = await db.insert(inputs).values(toInsert).returning({ id: inputs.id, rawContent: inputs.rawContent })
   newCount = inserted.length
 
-  // Fire async structuring for all new items (non-blocking)
-  const provider = await getLLMProviderAsync()
-  for (const row of inserted) {
-    structureInput(row.rawContent, 'rss', feedSource.name, provider)
-      .then(async (structured) => {
-        await db
-          .update(inputs)
-          .set({
-            summary: structured.summary,
-            type: structured.type,
-            themes: structured.themes,
-            urgency: structured.urgency,
-            confidence: structured.confidence,
-            isFeedback: structured.is_feedback,
-            ...(feedStream ? {} : { stream: structured.stream ?? null }),
-            status: 'processed',
-          })
-          .where(eq(inputs.id, row.id))
-      })
-      .catch((error) => {
-        console.error(`Feed structuring failed for input ${row.id}:`, error)
-      })
-  }
+  structureLater(
+    inserted.map((row) => ({
+      id: row.id,
+      content: row.rawContent,
+      source: 'rss',
+      contributor: feedSource.name,
+      keepStream: Boolean(feedStream),
+    })),
+  )
 
   return newCount
 }

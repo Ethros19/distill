@@ -4,9 +4,8 @@ import { Resend } from 'resend'
 import { eq, or } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
-import { structureInput } from '@/lib/structurer'
+import { structureLater } from '@/lib/structure-later'
 import { getEmailConfig } from '@/lib/integration-config'
-import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import { resolveAccountLink } from '@/lib/account-impact'
 import {
   cleanLinkedInEmailBody,
@@ -351,25 +350,7 @@ async function ingestEmail(message: ForwardedMessage): Promise<IngestResult> {
 
   const inputId = result[0].id
 
-  // Fire async structuring — does NOT block webhook response
-  getLLMProviderAsync()
-    .then((provider) => structureInput(content, source, contributor, provider))
-    .then(async (structured) => {
-      await db.update(inputs).set({
-        summary: structured.summary,
-        type: structured.type,
-        themes: structured.themes,
-        urgency: structured.urgency,
-        confidence: structured.confidence,
-        isFeedback: structured.is_feedback,
-        stream: structured.stream ?? null,
-        status: 'processed',
-      }).where(eq(inputs.id, inputId))
-    })
-    .catch((error) => {
-      // Log but don't affect webhook response — cron catches stragglers
-      console.error('Structuring failed for input', inputId, error)
-    })
+  structureLater([{ id: inputId, content, source, contributor }])
 
   return { id: inputId, status: 'unprocessed' }
 }

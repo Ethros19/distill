@@ -48,6 +48,11 @@ vi.mock('resend', () => ({
   },
 }))
 
+// Outside a real request `after` throws, so run its work straight away
+vi.mock('next/server', async (original) => ({
+  ...(await original<typeof import('next/server')>()),
+  after: (work: () => Promise<void>) => void work(),
+}))
 vi.mock('@/lib/structurer', () => ({
   structureInput: (...args: unknown[]) => mockStructureInput(...args),
 }))

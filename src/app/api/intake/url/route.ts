@@ -3,11 +3,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
-import { structureInput } from '@/lib/structurer'
-import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
+import { structureLater } from '@/lib/structure-later'
 import { classifyLinkedInUrl, linkedInUrlError } from '@/lib/linkedin'
 
 const URL_REGEX = /^https?:\/\/.+/
+
+/** Leaves room to structure the input after responding */
+export const maxDuration = 60
 
 export async function POST(request: NextRequest) {
   try {
@@ -106,27 +108,7 @@ export async function POST(request: NextRequest) {
       })
       .returning()
 
-    // Async structuring
-    const provider = await getLLMProviderAsync()
-    structureInput(content, 'url', contributor || 'dashboard', provider)
-      .then(async (structured) => {
-        await db
-          .update(inputs)
-          .set({
-            summary: structured.summary,
-            type: structured.type,
-            themes: structured.themes,
-            urgency: structured.urgency,
-            confidence: structured.confidence,
-            isFeedback: structured.is_feedback,
-            stream: structured.stream ?? null,
-            status: 'processed',
-          })
-          .where(eq(inputs.id, inserted.id))
-      })
-      .catch((error) => {
-        console.error('Structuring failed for URL input', inserted.id, error)
-      })
+    structureLater([{ id: inserted.id, content, source: 'url', contributor: contributor || 'dashboard' }])
 
     return NextResponse.json(
       { id: inserted.id, title: title || cleanUrl, status: 'unprocessed' },

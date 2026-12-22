@@ -8,9 +8,11 @@ import {
   mapLinearStateToSignalStatus,
 } from '@/lib/linear'
 import { getLinearConfig } from '@/lib/integration-config'
-import { structureInput } from '@/lib/structurer'
-import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
+import { structureLater } from '@/lib/structure-later'
 import { resolveAccountLink } from '@/lib/account-impact'
+
+/** Leaves room to structure the input after responding */
+export const maxDuration = 60
 
 export async function POST(request: NextRequest) {
   try {
@@ -247,26 +249,7 @@ async function ingestLinearContent(params: IngestParams): Promise<string | null>
     })
     .returning()
 
-  getLLMProviderAsync()
-    .then((provider) => structureInput(params.content, params.source, params.contributor, provider))
-    .then(async (structured) => {
-      await db
-        .update(inputs)
-        .set({
-          summary: structured.summary,
-          type: structured.type,
-          themes: structured.themes,
-          urgency: structured.urgency,
-          confidence: structured.confidence,
-          isFeedback: structured.is_feedback,
-          stream: structured.stream ?? null,
-          status: 'processed',
-        })
-        .where(eq(inputs.id, inserted.id))
-    })
-    .catch((error) => {
-      console.error(`Structuring failed for ${params.source} input`, inserted.id, error)
-    })
+  structureLater([{ id: inserted.id, content: params.content, source: params.source, contributor: params.contributor }])
 
   return inserted.id
 }
