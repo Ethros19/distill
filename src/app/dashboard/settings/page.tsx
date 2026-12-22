@@ -4,16 +4,18 @@ import { db } from '@/lib/db'
 import { settings } from '@/lib/schema'
 import { eq, inArray } from 'drizzle-orm'
 import { getStreams } from '@/lib/stream-config'
+import { getWebsiteScan } from '@/lib/website-scan'
 import { ProductContextEditor } from './product-context-editor'
 import { StreamEditor } from './stream-editor'
 import { BrandingEditor } from './branding-editor'
 import Link from 'next/link'
 
 export default async function SettingsPage() {
-  const [brandingRows, [row], streams] = await Promise.all([
+  const [brandingRows, [row], streams, scan] = await Promise.all([
     db.select().from(settings).where(inArray(settings.key, ['company_name', 'company_logo_url'])),
     db.select().from(settings).where(eq(settings.key, 'product_context')),
     getStreams(),
+    getWebsiteScan(),
   ])
   const brandingMap = Object.fromEntries(brandingRows.map((r) => [r.key, r.value]))
 
@@ -60,16 +62,21 @@ export default async function SettingsPage() {
         </div>
       </div>
 
-      <div className="rounded-xl border border-edge bg-panel p-6">
+      <div id="product-context" className="scroll-mt-28 rounded-xl border border-edge bg-panel p-6">
         <h3 className="text-sm font-medium uppercase tracking-wider text-dim">
           Product Context
         </h3>
         <p className="mt-1 text-xs text-muted">
-          Describe your product&apos;s current features so synthesis can distinguish between
-          what&apos;s already built and what&apos;s genuinely missing. Use plain text or markdown.
+          What your company makes, and what is built or still to come. Distill uses it to judge which
+          news matters to you. Keep it in step with your website, or edit it by hand.
         </p>
         <div className="mt-4">
-          <ProductContextEditor initialValue={row?.value ?? ''} />
+          <ProductContextEditor
+            initialValue={row?.value ?? ''}
+            initialUpdatedAt={row?.updatedAt?.toISOString() ?? null}
+            initialWebsite={scan.website}
+            initialScan={scan.state}
+          />
         </div>
       </div>
     </div>

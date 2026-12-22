@@ -1,9 +1,11 @@
 export const dynamic = 'force-dynamic'
 
+import Link from 'next/link'
 import { db } from '@/lib/db'
 import { syntheses, signals, inputs } from '@/lib/schema'
 import { eq, desc, and, gt, count, notInArray, sql } from 'drizzle-orm'
 import { WORK_SOURCES } from '@/lib/source-roles'
+import { getWebsiteScan } from '@/lib/website-scan'
 import { getEmailConfig } from '@/lib/integration-config'
 import { DashboardIntelligence } from './components/dashboard-intelligence'
 import { SetupChecklist, getSetupStatus, isSetupComplete } from './components/setup-checklist'
@@ -12,7 +14,7 @@ import { SynthesisHeader } from './components/synthesis-header'
 import { formatRelativeTime } from './components/synthesis-header'
 
 export default async function DashboardPage() {
-  const [[latest], [{ value: unprocessedCount }], [{ value: synthesisCount }], setupStatus] = await Promise.all([
+  const [[latest], [{ value: unprocessedCount }], [{ value: synthesisCount }], setupStatus, websiteScan] = await Promise.all([
     db
       .select()
       .from(syntheses)
@@ -26,6 +28,7 @@ export default async function DashboardPage() {
       .select({ value: count() })
       .from(syntheses),
     getSetupStatus(),
+    getWebsiteScan(),
   ])
 
   const highStrength = latest
@@ -65,6 +68,16 @@ export default async function DashboardPage() {
           </p>
         </div>
       </div>
+
+      {websiteScan.state?.proposal && (
+        <Link
+          href="/dashboard/settings#product-context"
+          className="block rounded-xl border border-accent/40 bg-accent-wash px-5 py-3 text-sm text-ink hover:border-accent"
+        >
+          Your website says something new about your product.{' '}
+          <span className="font-medium text-accent">Review the update &rarr;</span>
+        </Link>
+      )}
 
       {/* Hero: Synthesis Narrative */}
       <div className="animate-fade-up" style={{ animationDelay: setupComplete ? '60ms' : '140ms' }}>

@@ -316,6 +316,7 @@ Configured in `vercel.json`. Requires `CRON_SECRET` env var.
 |-----|----------|--------------|
 | `/api/cron/daily` | 6:30am UTC daily | Retries structuring for failed/unprocessed inputs, cleans expired sessions |
 | `/api/cron/synthesis` | 7:00am UTC Mondays | Polls RSS feeds, runs synthesis on recent inputs, generates narrative, sends digest email |
+| `/api/cron/website` | 6:00am UTC Sundays | Reads the company website and, if it changed, proposes a new product description to approve in Settings |
 
 Edit `vercel.json` to change the schedule. Manual synthesis is available via the dashboard button or `POST /api/synthesis`.
 
