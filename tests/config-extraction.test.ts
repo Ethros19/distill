@@ -13,6 +13,7 @@ const { mockMessagesCreate, mockEmailsSend, mockPut } = vi.hoisted(() => ({
 vi.mock('@anthropic-ai/sdk', () => ({
   default: class {
     messages = { create: mockMessagesCreate }
+    beta = { messages: { stream: (body: unknown) => ({ finalMessage: () => mockMessagesCreate(body) }) } }
     static RateLimitError = class extends Error {}
     static APIError = class extends Error {}
   },
@@ -103,8 +104,22 @@ describe('Anthropic provider model configuration', () => {
     ])
 
     expect(mockMessagesCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ model: 'claude-sonnet-5-6' }),
+      expect.objectContaining({ model: 'claude-opus-5-6', fallbacks: [{ model: 'claude-opus-4-8' }] }),
     )
+  })
+
+  it('uses the model chosen in the app over the env var', async () => {
+    process.env.ANTHROPIC_SYNTHESIZE_MODEL = 'claude-sonnet-custom'
+    mockMessagesCreate.mockResolvedValue({ content: [{ type: 'text', text: '{"signals":[]}' }] })
+    const { AnthropicProvider } = await import('@/lib/providers/anthropic')
+    await new AnthropicProvider('test-key', { synthesizeModel: 'claude-fable-5-2' }).synthesize([])
+    expect(mockMessagesCreate).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-fable-5-2' }))
+  })
+
+  it.each([['refusal', 'declined'], ['max_tokens', 'ran out of room']])('explains a %s stop', async (stop_reason, words) => {
+    mockMessagesCreate.mockResolvedValue({ stop_reason, content: [] })
+    const { AnthropicProvider } = await import('@/lib/providers/anthropic')
+    await expect(new AnthropicProvider('test-key').synthesize([])).rejects.toThrow(words)
   })
 
   it('uses custom synthesize model from ANTHROPIC_SYNTHESIZE_MODEL env var', async () => {

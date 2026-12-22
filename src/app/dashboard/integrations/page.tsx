@@ -46,7 +46,7 @@ async function getIntegrations(): Promise<Integration[]> {
     {
       name: 'Linear',
       anchor: 'linear',
-      description: `Create Linear issues from signals. With a webhook, closing an issue resolves its signal${linear.configured && !linear.webhookSecret ? ' (no webhook secret yet, so this part is off)' : ''}.`,
+      description: `Shows Linear work that already covers a signal, and creates issues from signals. With a webhook, closing an issue resolves its signal${linear.configured && !linear.webhookSecret ? ' (no webhook secret yet, so this part is off)' : ''}.`,
       problem: openProblem(report, 'work'),
       status: linear.configured ? 'connected' : 'not_configured',
       category: 'delivery',
@@ -176,7 +176,7 @@ export default async function IntegrationsPage() {
 
           {group.category === 'ai' && (
             <div className="mb-2">
-              <ApiKeyForm envProvider={process.env.LLM_PROVIDER || 'anthropic'} />
+              <ApiKeyForm envProvider={process.env.LLM_PROVIDER || 'anthropic'} envModel={process.env.ANTHROPIC_SYNTHESIZE_MODEL || undefined} />
             </div>
           )}
 

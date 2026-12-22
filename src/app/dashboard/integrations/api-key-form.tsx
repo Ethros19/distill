@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { DEFAULT_SYNTHESIZE_MODEL, SYNTHESIZE_MODELS } from '@/lib/llm/synthesize-models'
 
 const PROVIDERS = [
   { value: 'anthropic', label: 'Anthropic Claude', keyField: 'api_key_anthropic', placeholder: 'sk-ant-...' },
@@ -8,7 +9,9 @@ const PROVIDERS = [
   { value: 'ollama', label: 'Ollama', keyField: 'ollama_base_url', placeholder: 'http://localhost:11434' },
 ] as const
 
-export function ApiKeyForm({ envProvider, onSaved }: { envProvider: string; onSaved?: () => void }) {
+export function ApiKeyForm({ envProvider, envModel = DEFAULT_SYNTHESIZE_MODEL, onSaved }: { envProvider: string; envModel?: string; onSaved?: () => void }) {
+  const [model, setModel] = useState(envModel)
+  const [modelChanged, setModelChanged] = useState(false)
   const [provider, setProvider] = useState(envProvider)
   const [keys, setKeys] = useState<Record<string, string>>({})
   const [keysSet, setKeysSet] = useState<Record<string, boolean>>({})
@@ -22,6 +25,7 @@ export function ApiKeyForm({ envProvider, onSaved }: { envProvider: string; onSa
       .then((r) => r.json())
       .then((data) => {
         if (data.llm_provider) setProvider(data.llm_provider)
+        if (data.synthesize_model) setModel(data.synthesize_model)
         const keyState: Record<string, string> = {}
         const setState: Record<string, boolean> = {}
         for (const p of PROVIDERS) {
@@ -42,6 +46,7 @@ export function ApiKeyForm({ envProvider, onSaved }: { envProvider: string; onSa
     setSaved(false)
 
     const body: Record<string, string> = { llm_provider: provider }
+    if (provider === 'anthropic' && modelChanged) body.synthesize_model = model
     const active = PROVIDERS.find((p) => p.value === provider)
     if (active && keys[active.keyField]) {
       body[active.keyField] = keys[active.keyField]
@@ -144,6 +149,35 @@ export function ApiKeyForm({ envProvider, onSaved }: { envProvider: string; onSa
                   : 'Get from platform.openai.com/api-keys'}
               </p>
             )}
+          </div>
+        )}
+
+        {provider === 'anthropic' && (
+          <div>
+            <span className="mb-1.5 block text-xs font-medium text-dim">Model for finding signals</span>
+            <div className="flex gap-2" role="group" aria-label="Model for finding signals">
+              {SYNTHESIZE_MODELS.map((m) => (
+                <button
+                  key={m.value}
+                  type="button"
+                  aria-pressed={model === m.value}
+                  onClick={() => {
+                    setModel(m.value)
+                    setModelChanged(true)
+                  }}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    model === m.value
+                      ? 'border-accent bg-accent/10 text-accent'
+                      : 'border-edge-dim text-dim hover:border-edge hover:text-ink'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted">
+              {SYNTHESIZE_MODELS.find((m) => m.value === model)?.hint ?? `Set to ${model} on the server.`}
+            </p>
           </div>
         )}
 

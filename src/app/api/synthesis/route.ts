@@ -5,6 +5,8 @@ import { runSynthesis } from '@/lib/synthesis'
 import { LLMOverloadedError, LLMRateLimitError } from '@/lib/llm/errors'
 import { eq, desc } from 'drizzle-orm'
 
+export const maxDuration = 300
+
 export async function GET() {
   const [latest] = await db
     .select()

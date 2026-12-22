@@ -201,7 +201,7 @@ Default is Anthropic. Switch by setting `LLM_PROVIDER`:
 
 | Provider | `LLM_PROVIDER` | Required Env Var | Structure Model | Synthesis Model |
 |----------|----------------|------------------|-----------------|-----------------|
-| **Anthropic** (default) | `anthropic` | `ANTHROPIC_API_KEY` | Claude Haiku 4.5 | Claude Sonnet 4.6 / Opus 4.6 |
+| **Anthropic** (default) | `anthropic` | `ANTHROPIC_API_KEY` | Claude Haiku 5.5 | Claude Opus 5.6, or Fable 5.2 (choose under Integrations) |
 | **OpenAI** | `openai` | `OPENAI_API_KEY` | GPT-4o Mini | GPT-4o |
 | **Ollama** | `ollama` | `OLLAMA_BASE_URL` | Llama 3.2 | Llama 3.2 |
 

@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { settings } from '@/lib/schema'
 import { eq, inArray } from 'drizzle-orm'
 import { PLAIN_INTEGRATION_KEYS, invalidSetting } from '@/lib/integration-config'
+import { SYNTHESIZE_MODELS } from '@/lib/llm/synthesize-models'
 import { recheckSource } from '@/lib/source-doctor/run'
 import { openProblem, type SourceType } from '@/lib/source-doctor/types'
 import {
@@ -17,7 +18,7 @@ import {
 } from '@/lib/secrets'
 
 /** Plain configuration values (not credentials) */
-const PLAIN_KEYS = ['llm_provider', 'ollama_base_url', ...PLAIN_INTEGRATION_KEYS] as const
+const PLAIN_KEYS = ['llm_provider', 'synthesize_model', 'ollama_base_url', ...PLAIN_INTEGRATION_KEYS] as const
 
 /** Which source to check again when a setting changes */
 function sourceOf(key: string): SourceType | null {
@@ -88,6 +89,10 @@ export async function PUT(request: NextRequest) {
 
     const problem = invalidSetting(key, value.trim())
     if (problem) return NextResponse.json({ error: problem }, { status: 422 })
+
+    if (key === 'synthesize_model' && value && !SYNTHESIZE_MODELS.some((m) => m.value === value)) {
+      return NextResponse.json({ error: 'Choose one of the listed models.' }, { status: 422 })
+    }
 
     updates.push({ key, value: value.trim() })
   }

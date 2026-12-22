@@ -49,7 +49,12 @@ export async function getLLMProviderAsync(): Promise<LLMProvider> {
     case 'anthropic': {
       const apiKey = (await getSecretSetting('api_key_anthropic')) || process.env.ANTHROPIC_API_KEY
       if (!apiKey) throw new Error('Anthropic API key not configured. Set it in Integrations or as ANTHROPIC_API_KEY env var.')
-      return new AnthropicProvider(apiKey)
+      const modelRow = await db
+        .select()
+        .from(settings)
+        .where(eq(settings.key, 'synthesize_model'))
+        .then((r) => r[0])
+      return new AnthropicProvider(apiKey, { synthesizeModel: modelRow?.value })
     }
     case 'openai': {
       const apiKey = (await getSecretSetting('api_key_openai')) || process.env.OPENAI_API_KEY

@@ -6,13 +6,18 @@ import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal,
 import { StructuredInputSchema, SynthesisResultSchema } from '../llm/types'
 import { buildStructureSystemPrompt } from '../llm/structure-prompt'
 import { SYNTHESIZE_SYSTEM_PROMPT, buildSynthesizeUserPrompt } from '../llm/synthesize-prompt'
+import { DEFAULT_SYNTHESIZE_MODEL } from '../llm/synthesize-models'
 import { LLMError, LLMRateLimitError, LLMOverloadedError } from '../llm/errors'
 import { SCOPE_SYSTEM_PROMPT, buildScopeUserPrompt, finalizeAgentSpec } from '../llm/agent-brief-prompt'
 
 const STRUCTURE_MODEL = process.env.ANTHROPIC_STRUCTURE_MODEL || 'claude-haiku-5-5'
-const SYNTHESIZE_MODEL = process.env.ANTHROPIC_SYNTHESIZE_MODEL || 'claude-sonnet-5-6'
 const NARRATIVE_MODEL = process.env.ANTHROPIC_NARRATIVE_MODEL || 'claude-opus-5-6'
-const SCOPE_MODEL = process.env.ANTHROPIC_SCOPE_MODEL || SYNTHESIZE_MODEL
+/** Drafting and matching, where quality matters but the work is routine */
+const SCOPE_MODEL = process.env.ANTHROPIC_SCOPE_MODEL || 'claude-sonnet-5-6'
+
+/** Models that take a server-side fallback when a safety check declines a request */
+const FALLBACK_BETA = 'server-side-fallback-2026-07-01'
+const canFallBack = (model: string) => /^claude-(fable|opus)-5/.test(model)
 
 // Claude 5.x models think adaptively by default, and thinking counts toward
 // max_tokens, so limits leave room for it on top of the expected text.
@@ -27,8 +32,11 @@ function stripCodeBlock(text: string): string {
 export class AnthropicProvider implements LLMProvider {
   private client: Anthropic
 
-  constructor(apiKey: string) {
+  private synthesizeModel: string
+
+  constructor(apiKey: string, options: { synthesizeModel?: string } = {}) {
     this.client = new Anthropic({ apiKey })
+    this.synthesizeModel = options.synthesizeModel || process.env.ANTHROPIC_SYNTHESIZE_MODEL || DEFAULT_SYNTHESIZE_MODEL
   }
 
   async structure(input: RawInput): Promise<StructuredInput> {
@@ -74,17 +82,26 @@ export class AnthropicProvider implements LLMProvider {
     try {
       const userContent = buildSynthesizeUserPrompt(inputs, priorSignals, productContext, industryInputs)
 
-      const response = await this.client.messages.create({
-        model: SYNTHESIZE_MODEL,
-        max_tokens: 16000,
-        system: SYNTHESIZE_SYSTEM_PROMPT,
-        messages: [
-          {
-            role: 'user',
-            content: userContent,
-          },
-        ],
-      })
+      // Streamed because the strongest models can take minutes
+      const response = await this.client.beta.messages
+        .stream({
+          model: this.synthesizeModel,
+          max_tokens: 40000,
+          output_config: { effort: 'high' },
+          system: SYNTHESIZE_SYSTEM_PROMPT,
+          messages: [{ role: 'user', content: userContent }],
+          ...(canFallBack(this.synthesizeModel)
+            ? { betas: [FALLBACK_BETA], fallbacks: [{ model: 'claude-opus-4-8' }] }
+            : {}),
+        })
+        .finalMessage()
+
+      if (response.stop_reason === 'refusal') {
+        throw new LLMError('The AI model declined to read this week\u2019s inputs. Pick another model under Integrations and run it again.', 'anthropic', 'synthesize')
+      }
+      if (response.stop_reason === 'max_tokens') {
+        throw new LLMError('The AI model ran out of room before finishing the signals. Run it again.', 'anthropic', 'synthesize')
+      }
 
       const textBlock = response.content.find((block) => block.type === 'text')
       if (!textBlock || textBlock.type !== 'text') {
@@ -223,7 +240,7 @@ Rules:
   async generateText(input: GenerateTextInput): Promise<string> {
     try {
       const response = await this.client.messages.create({
-        model: input.quality === 'best' ? SYNTHESIZE_MODEL : STRUCTURE_MODEL,
+        model: input.quality === 'best' ? SCOPE_MODEL : STRUCTURE_MODEL,
         max_tokens: 8000,
         output_config: { effort: 'low' },
         system: input.system,
@@ -277,7 +294,7 @@ Rules:
       for (let turn = 0; turn < MAX_SEARCH_TURNS; turn++) {
         const response = await this.client.messages
           .stream({
-            model: SYNTHESIZE_MODEL,
+            model: SCOPE_MODEL,
             max_tokens: 16000,
             output_config: { effort: 'low' },
             system: SUGGEST_SYSTEM_PROMPT,
