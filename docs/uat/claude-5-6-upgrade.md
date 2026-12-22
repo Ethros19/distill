@@ -14,7 +14,7 @@ Covers commit `0e0b901` (defaults moved to Claude Sonnet 5.6, Opus 5.6 and Haiku
 
 ## Last run
 
-**2026-12-22, all 27 automated checks passed** on a throwaway Neon branch of production data (11,951 inputs).
+**2026-12-22: signed off.** All 27 automated checks passed on a throwaway Neon branch of production data (11,951 inputs), and all 9 manual browser checks (M1–M9) passed on production.
 
 Run highlights:
 - Pasted feedback was structured as `bug_report`, urgency 3, themes `excel export, budget, line-item notes, data loss`, stream `product`. A verification-code email was classified as not-feedback.
