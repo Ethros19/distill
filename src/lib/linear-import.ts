@@ -119,6 +119,11 @@ async function fetchPage(kind: LinearKind, since: Date, cursor: string | null) {
   const page = body.data?.[kind]
   if (page) return page
 
+  // Some plans don't include every kind of item (e.g. customer requests). Nothing to import, so move on.
+  if (body.errors?.some((e) => e.extensions?.code === 'FORBIDDEN' && /not available in this workspace/i.test(e.message))) {
+    return { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
+  }
+
   console.error('[linear-import]', kind, res.status, JSON.stringify(body.errors ?? null))
   const codes = body.errors?.map((e) => `${e.message} ${e.extensions?.code}`).join(' ') ?? ''
   if (res.status === 401 || /authentication/i.test(codes)) {

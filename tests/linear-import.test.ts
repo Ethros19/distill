@@ -90,6 +90,18 @@ describe('importLinearPage', () => {
     await expect(importLinearPage('issues', since, null)).rejects.toThrow(text)
   })
 
+  it('moves on when the Linear plan does not include a kind of item', async () => {
+    fetchMock.mockResolvedValue({
+      status: 200,
+      json: async () => ({ data: null, errors: [{ message: 'Customer requests are not available in this workspace.', extensions: { code: 'FORBIDDEN' } }] }),
+    })
+    expect(await importLinearPage('customerNeeds', since, null)).toEqual({
+      imported: 0,
+      skipped: 0,
+      next: { kind: 'projectUpdates', cursor: null },
+    })
+  })
+
   it('asks for archived items too', () => {
     for (const kind of LINEAR_KINDS) expect(buildQuery(kind)).toContain('includeArchived: true')
   })
