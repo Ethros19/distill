@@ -45,6 +45,10 @@ export interface Brand {
 
 /** Stands in for each person's own link until the email is sent */
 export const UNSUBSCRIBE = '%%UNSUBSCRIBE%%'
+/** Stands in for each reader's first name until the newsletter is sent */
+export const FIRST_NAME = '%%FIRST_NAME%%'
+/** For a reader whose name isn't known: "Hello there!" */
+export const NO_NAME = 'there'
 
 const FONTS = {
   sans: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
@@ -146,6 +150,12 @@ ${footer}
 </html>`
 }
 
+/** The newsletter greets people by name, so a greeting that was written into the text goes */
+function withoutGreeting(text: string): string {
+  const rest = text.replace(/^\s*(?:hello|hi|hey)(?: (?:there|everyone|everybody|all|readers|friends))?\s*[!,.]\s+(?=\S)/i, '')
+  return rest === text ? text : rest.charAt(0).toUpperCase() + rest.slice(1)
+}
+
 const h1 = (text: string) => `<h1 class="title" style="margin:0 0 14px;font-size:34px;line-height:1.18;letter-spacing:-0.01em;color:${INK};">${esc(text)}</h1>`
 const unsubscribe = `<a href="${UNSUBSCRIBE}" style="color:${QUIET};text-decoration:underline;">Unsubscribe</a> from this weekly email.`
 
@@ -169,7 +179,7 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links }: 
       h1(newsletter.headline) +
         // The same words every week, kept apart from what is new
         (set.welcome.trim() ? k.typed(set.welcome, `font-size:18px;color:${INK};`) + k.line : '') +
-        k.p(esc(newsletter.intro)),
+        k.p(`Hello ${FIRST_NAME}! ${esc(withoutGreeting(newsletter.intro))}`),
     ),
     ...newsletter.items
       .slice(0, set.stories)

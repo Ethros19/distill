@@ -153,7 +153,7 @@ The synthesis also considers:
 ## Digest Email
 
 There are two weekly emails. **Email settings** in the settings menu controls what they include and how they look, shows a live preview, and sends test copies. They are:
-- **Newsletter:** the week's market news, written for customers and followers. It is made from the news alone, never from calls, signals or company plans. A week without market news has no newsletter. It is never sent by itself: admins get an email when the draft is ready, then read it and send or schedule it under **Settings menu > Newsletter**. Its readers are a list in Resend. Add or remove them on the Newsletter page or in Resend, which also handles unsubscribing.
+- **Newsletter:** the week's market news, written for customers and followers. It is made from the news alone, never from calls, signals or company plans. A week without market news has no newsletter. It is never sent by itself: admins get an email when the draft is ready, then read it and send or schedule it under **Settings menu > Newsletter**. Its readers are a list in Resend. Add or remove them on the Newsletter page or in Resend, which also handles unsubscribing. Each reader is greeted by first name, or with "Hello there!" if there isn't one.
 - **Signals:** internal only, for people an Account Admin chooses on the **Users** page. It goes out by itself each week. The full overview with what calls and feedback add, then every signal with its strength, accounts and suggested action.
 
 ---

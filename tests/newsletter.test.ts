@@ -3,7 +3,7 @@ import { fakeResend } from './helpers/fake-resend'
 
 const { store, letter } = vi.hoisted(() => ({
   store: new Map<string, string>(),
-  letter: { subject: 'Weekly: H', html: '<p>Hi {{{contact.email}}}</p><a href="%%UNSUBSCRIBE%%">Unsubscribe</a>', fromName: 'Acme', replyTo: 'hi@acme.example' },
+  letter: { subject: 'Weekly: H', html: '<p>Hello %%FIRST_NAME%%! {{{contact.email}}}</p><a href="%%UNSUBSCRIBE%%">Unsubscribe</a>', fromName: 'Acme', replyTo: 'hi@acme.example' },
 }))
 
 vi.mock('drizzle-orm', async (original) => ({ ...(await original<object>()), inArray: (_column: unknown, values: string[]) => values }))
@@ -22,12 +22,13 @@ vi.mock('@/lib/integration-config', () => ({ getEmailConfig: async () => ({ apiK
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }) }))
 vi.mock('@/lib/weekly-email', () => ({ buildLetters: vi.fn(), getEmailDesign: async () => ({ newsletter: { name: 'The Weekly' } }) }))
 
-import { addReaders, approveDraft, chooseList, getReview, prepareNewsletter, removeReader } from '@/lib/newsletter'
+import { addReaders, approveDraft, chooseList, getReview, prepareNewsletter, removeReader, renameReader } from '@/lib/newsletter'
 import type { Synthesis } from '@/lib/schema'
 
 let resend: ReturnType<typeof fakeResend>
 const run = (id = 'run-1') => ({ id }) as Synthesis
-const READERS = ['news@acme.example', 'both@acme.example']
+const at = (...emails: string[]) => emails.map((email) => ({ email }))
+const READERS = at('news@acme.example', 'both@acme.example')
 const prepare = (id?: string) => prepareNewsletter(run(id), letter, 'https://distill.example')
 const version = async () => (await getReview()).draft!.version
 
@@ -56,7 +57,9 @@ describe('after the weekly run', () => {
     expect(draft).not.toHaveProperty('send', true)
     // Resend's own unsubscribe link, and nothing else it would fill in
     expect(draft.html).toContain('href="{{{RESEND_UNSUBSCRIBE_URL}}}"')
-    expect(draft.html).not.toContain('{{{contact')
+    expect(draft.html).toContain('Hello {{{contact.first_name|there}}}!')
+    expect(draft.html).not.toContain('{{{contact.email')
+    expect((await getReview()).draft!.html).toContain('Hello there!')
     expect(resend.state.topics[0]).toMatchObject({ name: 'The Weekly', visibility: 'public', default_subscription: 'opt_in' })
   })
 
@@ -146,10 +149,24 @@ describe('the list', () => {
   const on = () => resend.state.contacts.filter((c) => c.segments.includes(resend.state.segments[0].id)).map((c) => c.email)
 
   it('is made on first use, and takes each person once', async () => {
-    await addReaders(['A@acme.example', 'a@acme.example', 'b@acme.example'])
-    await addReaders(['a@acme.example'])
+    await addReaders(at('A@acme.example', 'a@acme.example', 'b@acme.example'))
+    await addReaders(at('a@acme.example'))
     expect(resend.state.segments).toHaveLength(1)
     expect(on()).toEqual(['a@acme.example', 'b@acme.example'])
+  })
+
+  it('keeps names, and changes nothing else about the person', async () => {
+    await addReaders([{ email: 'miles@x.example', firstName: 'Miles', lastName: 'Lee' }])
+    resend.state.contacts[0].unsubscribed = true
+    // Added again without a name
+    await addReaders(at('miles@x.example'))
+    expect(resend.state.contacts[0]).toMatchObject({ first_name: 'Miles', last_name: 'Lee', unsubscribed: true })
+    // Added again with one
+    await addReaders([{ email: 'miles@x.example', firstName: 'Myles', lastName: '' }])
+    expect(resend.state.contacts[0]).toMatchObject({ first_name: 'Myles', last_name: 'Lee', unsubscribed: true })
+    await renameReader({ email: 'Miles@x.example', firstName: 'Miles', lastName: '' })
+    expect((await getReview()).readers).toEqual([{ email: 'miles@x.example', firstName: 'Miles', lastName: '', unsubscribed: true }])
+    await expect(renameReader({ email: 'gone@x.example', firstName: 'G' })).rejects.toThrow('no longer in Resend')
   })
 
   it('takes someone off without touching the other lists they are on', async () => {
@@ -164,10 +181,10 @@ describe('the list', () => {
   it('never signs someone up again who unsubscribed in Resend', async () => {
     await addReaders(READERS)
     resend.state.contacts[0].unsubscribed = true
-    await addReaders(['news@acme.example'])
+    await addReaders(at('news@acme.example'))
     expect((await getReview()).readers).toEqual([
-      { email: 'both@acme.example', name: '', unsubscribed: false },
-      { email: 'news@acme.example', name: '', unsubscribed: true },
+      { email: 'both@acme.example', firstName: '', lastName: '', unsubscribed: false },
+      { email: 'news@acme.example', firstName: '', lastName: '', unsubscribed: true },
     ])
   })
 

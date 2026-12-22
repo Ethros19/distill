@@ -11,13 +11,144 @@ const SECONDARY = 'rounded-lg border border-edge px-4 py-2 text-sm font-medium t
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
+type Reader = Review['readers'][number]
+type Run = (body: object, done: string) => Promise<boolean>
+
+const nameOf = (r: Reader) => [r.firstName, r.lastName].filter(Boolean).join(' ')
+
+function NameFields({ first, last, setFirst, setLast }: { first: string; last: string; setFirst: (v: string) => void; setLast: (v: string) => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <label className="block text-xs font-medium text-dim">
+        First name
+        <input value={first} onChange={(e) => setFirst(e.target.value)} maxLength={100} className={`${FIELD} mt-1 block w-full font-normal`} />
+      </label>
+      <label className="block text-xs font-medium text-dim">
+        Last name
+        <input value={last} onChange={(e) => setLast(e.target.value)} maxLength={100} className={`${FIELD} mt-1 block w-full font-normal`} />
+      </label>
+    </div>
+  )
+}
+
+function AddReaders({ busy, run }: { busy: boolean; run: Run }) {
+  const [several, setSeveral] = useState(false)
+  const [first, setFirst] = useState('')
+  const [last, setLast] = useState('')
+  const [email, setEmail] = useState('')
+  const [list, setList] = useState('')
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault()
+    const readers = several ? list.split(/[\s,;]+/).filter(Boolean).map((address) => ({ email: address })) : [{ email, firstName: first, lastName: last }]
+    if (!(await run({ action: 'add', readers }, `Added ${several ? people(readers.length) : first.trim() || email.trim()}.`))) return
+    setFirst('')
+    setLast('')
+    setEmail('')
+    setList('')
+  }
+
+  return (
+    <form onSubmit={add} className="space-y-3">
+      {several ? (
+        <label className="block text-xs font-medium text-dim">
+          Email addresses
+          <textarea
+            rows={3}
+            value={list}
+            onChange={(e) => setList(e.target.value)}
+            placeholder="name@company.com, other@company.com"
+            className={`${FIELD} mt-1 block w-full font-normal`}
+          />
+        </label>
+      ) : (
+        <>
+          <NameFields first={first} last={last} setFirst={setFirst} setLast={setLast} />
+          <label className="block text-xs font-medium text-dim">
+            Email
+            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={`${FIELD} mt-1 block w-full font-normal`} />
+          </label>
+        </>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={busy || !(several ? list : email).trim()} className={SECONDARY}>Add</button>
+        <button type="button" onClick={() => setSeveral(!several)} className="text-sm text-accent hover:text-ink">
+          {several ? 'Add one person' : 'Add several at once'}
+        </button>
+      </div>
+      {several && (
+        <p className="text-xs text-muted">
+          Up to 50 at a time, without names. For a longer list, or to include names,{' '}
+          <a href="https://resend.com/audience" target="_blank" rel="noreferrer" className="text-accent hover:text-ink">import it in Resend</a>.
+        </p>
+      )}
+    </form>
+  )
+}
+
+function ReaderRow({ reader, busy, run }: { reader: Reader; busy: boolean; run: Run }) {
+  const { email, unsubscribed } = reader
+  const name = nameOf(reader)
+  const [editing, setEditing] = useState(false)
+  const [first, setFirst] = useState('')
+  const [last, setLast] = useState('')
+
+  if (editing) {
+    return (
+      <li className="py-3">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (await run({ action: 'rename', reader: { email, firstName: first, lastName: last } }, `Saved the name for ${email}.`)) setEditing(false)
+          }}
+          className="space-y-2"
+        >
+          <p className="truncate text-xs text-muted">{email}</p>
+          <NameFields first={first} last={last} setFirst={setFirst} setLast={setLast} />
+          <div className="flex gap-2">
+            <button type="submit" disabled={busy} className={SECONDARY}>Save name</button>
+            <button type="button" onClick={() => setEditing(false)} className="px-2 text-sm text-dim hover:text-ink">Cancel</button>
+          </div>
+        </form>
+      </li>
+    )
+  }
+
+  const LINK = 'py-1 text-xs text-muted disabled:opacity-50'
+  return (
+    <li className="flex items-center justify-between gap-3 py-2">
+      <div className="min-w-0">
+        <p className="truncate text-sm text-ink">{name || email}</p>
+        {name && <p className="truncate text-xs text-muted">{email}</p>}
+        {unsubscribed && <p className="text-xs text-muted">Unsubscribed</p>}
+      </div>
+      <div className="flex shrink-0 items-center gap-3">
+        <button
+          onClick={() => {
+            setFirst(reader.firstName)
+            setLast(reader.lastName)
+            setEditing(true)
+          }}
+          disabled={busy}
+          aria-label={`${name ? 'Edit' : 'Add'} name for ${email}`}
+          className={`${LINK} hover:text-ink`}
+        >
+          {name ? 'Edit' : 'Add name'}
+        </button>
+        <button onClick={() => run({ action: 'remove', email }, `Removed ${email}.`)} disabled={busy} aria-label={`Remove ${email}`} className={`${LINK} hover:text-sig-high`}>
+          Remove
+        </button>
+      </div>
+    </li>
+  )
+}
+
 export function NewsletterReview({ review }: { review: Review }) {
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
   const [working, setWorking] = useState(false)
   const [step, setStep] = useState<'send' | 'schedule' | 'refresh' | null>(null)
   const [at, setAt] = useState('')
-  const [adding, setAdding] = useState('')
   const [filter, setFilter] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -49,7 +180,7 @@ export function NewsletterReview({ review }: { review: Review }) {
   }
 
   const search = filter.trim().toLowerCase()
-  const shown = review.readers.filter((r) => `${r.name} ${r.email}`.toLowerCase().includes(search))
+  const shown = review.readers.filter((r) => `${nameOf(r)} ${r.email}`.toLowerCase().includes(search))
 
   const makeDraft = () => run({ action: 'draft' }, 'The draft is ready to review.')
 
@@ -149,29 +280,7 @@ export function NewsletterReview({ review }: { review: Review }) {
 
         <section className="space-y-3 rounded-xl border border-edge bg-panel p-5">
           <h3 className="text-sm font-medium text-ink">Readers{review.readers.length > 0 ? ` (${review.readers.length})` : ''}</h3>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault()
-              const emails = adding.split(/[\s,;]+/).filter(Boolean)
-              if (await run({ action: 'add', emails }, `Added ${people(emails.length)}.`)) setAdding('')
-            }}
-            className="space-y-2"
-          >
-            <label className="block text-xs font-medium text-dim">
-              Add people
-              <textarea
-                rows={2}
-                value={adding}
-                onChange={(e) => setAdding(e.target.value)}
-                placeholder="name@company.com, other@company.com"
-                className={`${FIELD} mt-1 block w-full font-normal`}
-              />
-            </label>
-            <div className="flex flex-wrap items-center gap-3">
-              <button type="submit" disabled={busy || !adding.trim()} className={SECONDARY}>Add</button>
-              <a href="https://resend.com/audience" target="_blank" rel="noreferrer" className="text-sm text-accent hover:text-ink">Import a long list in Resend</a>
-            </div>
-          </form>
+          <AddReaders busy={busy} run={run} />
           {review.readers.length > 10 && (
             <input aria-label="Search readers" placeholder="Search readers" value={filter} onChange={(e) => setFilter(e.target.value)} className={`${FIELD} w-full`} />
           )}
@@ -179,24 +288,8 @@ export function NewsletterReview({ review }: { review: Review }) {
             <p className="text-sm text-dim">Nobody is on the list yet.</p>
           ) : (
             <ul className="max-h-80 divide-y divide-edge-dim overflow-y-auto">
-              {shown.slice(0, 200).map(({ email, name, unsubscribed: left }) => (
-                <li key={email} className="flex items-center justify-between gap-3 py-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm text-ink">{name || email}</p>
-                    {name && <p className="truncate text-xs text-muted">{email}</p>}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {left && <span className="text-xs text-muted">Unsubscribed</span>}
-                    <button
-                      onClick={() => run({ action: 'remove', email }, `Removed ${email}.`)}
-                      disabled={busy}
-                      aria-label={`Remove ${email}`}
-                      className="rounded-lg px-2 py-1 text-xs text-muted hover:text-sig-high disabled:opacity-50"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </li>
+              {shown.slice(0, 200).map((reader) => (
+                <ReaderRow key={reader.email} reader={reader} busy={busy} run={run} />
               ))}
             </ul>
           )}
@@ -222,6 +315,7 @@ export function NewsletterReview({ review }: { review: Review }) {
         <div className="border-b border-edge px-4 py-3">
           <p className="text-sm font-medium text-ink">{draft?.subject || 'Preview'}</p>
           {draft && <p className="text-xs text-muted">From {draft.from}</p>}
+          {draft?.html && <p className="mt-1 text-xs text-muted">Each reader is greeted by first name. Anyone without one gets &ldquo;Hello there!&rdquo;</p>}
         </div>
         {draft?.html ? (
           <iframe title="Newsletter preview" sandbox="" srcDoc={draft.html} className="block h-[75vh] w-full bg-white" />

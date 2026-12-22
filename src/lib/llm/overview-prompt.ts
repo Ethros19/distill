@@ -54,7 +54,7 @@ export const NEWSLETTER_SYSTEM_PROMPT = `You write a company's weekly newsletter
 - what: what happened, in 1-3 sentences, crediting who reported it. Every fact must be in the story you were given. Add none.
 - why: what it means for people in this industry, in 1-2 sentences. Mark your own inference with words like "likely".
 - headline: a short subject line for the week.
-- intro: one or two sentences that open the newsletter.
+- intro: one or two sentences that open the newsletter. Don't greet the reader: "Hello" and their name are added in front.
 - This will be published. Never mention the company's plans, product, customers, sales or strategy, and never sell. Speak to the reader as "you".
 
 Write short, plain, friendly sentences. No jargon, no hype, no markdown.

@@ -18,9 +18,10 @@ const AddSchema = z.object({
 })
 
 /** They are added to Distill either way, so a problem in Resend is only reported */
-async function toNewsletter(email: string): Promise<{ newsletterError?: string }> {
+async function toNewsletter(email: string, name: string): Promise<{ newsletterError?: string }> {
   try {
-    await addReaders([email])
+    const [firstName, ...rest] = name.trim().split(/\s+/)
+    await addReaders([{ email, firstName, lastName: rest.join(' ') }])
     return {}
   } catch (error) {
     console.error('[people] not added to the newsletter:', error)
@@ -41,7 +42,7 @@ export async function POST(request: NextRequest) {
     const listed = (await listSubscribers()).some((s) => s.active && s.email === email.trim().toLowerCase())
     if (listed) return NextResponse.json({ error: 'That person already gets the Signals email.' }, { status: 409 })
     await subscribe(email, name)
-    return NextResponse.json({ added: true, ...(newsletter ? await toNewsletter(email) : {}) }, { status: 201 })
+    return NextResponse.json({ added: true, ...(newsletter ? await toNewsletter(email, name) : {}) }, { status: 201 })
   }
 
   try {
@@ -52,7 +53,7 @@ export async function POST(request: NextRequest) {
     console.error('[people] add failed:', error)
     return NextResponse.json({ error: "Couldn't add them. Try again." }, { status: 500 })
   }
-  const extra = newsletter ? await toNewsletter(email) : {}
+  const extra = newsletter ? await toNewsletter(email, name) : {}
 
   try {
     const { companyName } = await getWorkspaceProfile()

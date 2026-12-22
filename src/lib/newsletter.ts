@@ -5,7 +5,7 @@ import { appUrl } from './app-url'
 import { authUsers, members } from './auth-schema'
 import { getWorkspaceProfile } from './company-config'
 import { db } from './db'
-import { UNSUBSCRIBE } from './digest'
+import { FIRST_NAME, NO_NAME, UNSUBSCRIBE } from './digest'
 import { named, sendNotice } from './email'
 import { getEmailConfig } from './integration-config'
 import { settings, syntheses, type Synthesis } from './schema'
@@ -112,17 +112,36 @@ async function listContacts(resend: Resend, segmentId: string): Promise<Contact[
   }
 }
 
+export interface NewReader {
+  email: string
+  firstName?: string
+  lastName?: string
+}
+
 /** Never says anything about their subscription: someone who unsubscribed in Resend stays unsubscribed */
-async function addContact(resend: Resend, segmentId: string, email: string): Promise<void> {
-  if (await find(() => resend.contacts.segments.add({ email, segmentId }))) return
-  await call(() => resend.contacts.create({ email, segments: [{ id: segmentId }] }))
+async function addContact(resend: Resend, segmentId: string, { email, firstName, lastName }: NewReader): Promise<void> {
+  // A name left blank keeps the one Resend may already have
+  const name = { firstName: firstName || undefined, lastName: lastName || undefined }
+  if (await find(() => resend.contacts.segments.add({ email, segmentId }))) {
+    if (name.firstName || name.lastName) await call(() => resend.contacts.update({ email, ...name }))
+    return
+  }
+  await call(() => resend.contacts.create({ email, ...name, segments: [{ id: segmentId }] }))
 }
 
 /** Puts people on the list, making the list first if there isn't one */
-export async function addReaders(emails: string[]): Promise<void> {
+export async function addReaders(readers: NewReader[]): Promise<void> {
   const { resend } = await connect()
   const segmentId = await ensureSegment(resend)
-  for (const email of new Set(emails.map((e) => e.trim().toLowerCase()))) await addContact(resend, segmentId, email)
+  const unique = new Map(readers.map((r) => [r.email.trim().toLowerCase(), r]))
+  for (const [email, reader] of unique) await addContact(resend, segmentId, { ...reader, email })
+}
+
+/** Changes a reader's name in Resend. Blank clears it. */
+export async function renameReader({ email, firstName, lastName }: NewReader): Promise<void> {
+  const { resend } = await connect()
+  const found = await find(() => resend.contacts.update({ email: email.trim().toLowerCase(), firstName: firstName || null, lastName: lastName || null }))
+  if (!found) throw new NewsletterError('That person is no longer in Resend. Reload the page.')
 }
 
 /** Takes someone off this list. They stay in Resend, on any other list they are on. */
@@ -154,7 +173,7 @@ async function saveDraft(run: Synthesis, letter: Letter): Promise<{ readers: num
     topicId,
     from: named(from, letter.fromName),
     subject: plain(letter.subject),
-    html: plain(letter.html).replaceAll(UNSUBSCRIBE, '{{{RESEND_UNSUBSCRIBE_URL}}}'),
+    html: plain(letter.html).replaceAll(UNSUBSCRIBE, '{{{RESEND_UNSUBSCRIBE_URL}}}').replaceAll(FIRST_NAME, `{{{contact.first_name|${NO_NAME}}}}`),
     replyTo: letter.replyTo ? [letter.replyTo] : [],
   }
 
@@ -224,7 +243,7 @@ export interface Review {
   lists: { id: string; name: string }[]
   listId: string | null
   /** Everyone on the list, by address */
-  readers: { email: string; name: string; unsubscribed: boolean }[]
+  readers: { email: string; firstName: string; lastName: string; unsubscribed: boolean }[]
   draft: {
     id: string
     subject: string
@@ -259,13 +278,17 @@ export async function getReview(): Promise<Review> {
     lists: segments.data.map(({ id, name }) => ({ id, name })),
     listId,
     readers: contacts
-      .map((c) => ({ email: c.email, name: [c.first_name, c.last_name].filter(Boolean).join(' '), unsubscribed: c.unsubscribed }))
+      .map((c) => ({ email: c.email, firstName: c.first_name ?? '', lastName: c.last_name ?? '', unsubscribed: c.unsubscribed }))
       .sort((a, b) => a.email.localeCompare(b.email)),
     draft: broadcast && {
       id: broadcast.id,
       subject: broadcast.subject ?? '',
       from: broadcast.from ?? '',
-      html: broadcast.html?.replace(/\{\{\{\s*RESEND_UNSUBSCRIBE_URL\s*\}\}\}/g, '#') ?? null,
+      // As someone without a name would see it
+      html:
+        broadcast.html
+          ?.replace(/\{\{\{\s*RESEND_UNSUBSCRIBE_URL\s*\}\}\}/g, '#')
+          .replace(/\{\{\{\s*contact\.first_name\s*(?:\|([^{}]*))?\}\}\}/g, (_, fallback) => fallback ?? '') ?? null,
       status: broadcast.status,
       scheduledAt: broadcast.scheduled_at,
       sentAt: broadcast.sent_at,

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
-import { UNSUBSCRIBE, renderNewsletter, renderSignals, type DigestSignal, type NewsletterContent, type SignalsContent } from '@/lib/digest'
+import { FIRST_NAME, UNSUBSCRIBE, renderNewsletter, renderSignals, type DigestSignal, type NewsletterContent, type SignalsContent } from '@/lib/digest'
 import { EmailDesignSchema, SOCIALS, readDesign } from '@/lib/email-design'
 
 const periodStart = new Date('2026-03-17T09:00:00Z')
@@ -89,6 +89,17 @@ describe('renderNewsletter', () => {
     expect(html).toContain('href="https://news.example/a_(b)?x=1&amp;y=2"')
     expect(html).toContain(brand.logoUrl)
     expect(html).not.toMatch(/signal|internal|Distill/)
+  })
+
+  it.each([
+    ['Hello! This week we look at prices.', 'This week we look at prices.'],
+    ['Hi there, this week is short.', 'This week is short.'],
+    ['Prices rose. Hello again!', 'Prices rose. Hello again!'],
+    ['Hiring slowed, and prices rose.', 'Hiring slowed, and prices rose.'],
+    ['Hello.', 'Hello.'],
+  ])('greets by name once: %s', (intro, rest) => {
+    const html = renderNewsletter({ ...newsletter, newsletter: { ...newsletter.newsletter, intro } }, design(), brand)
+    expect(html).toContain(`>Hello ${FIRST_NAME}! ${rest}</p>`)
   })
 
   it('adds what the company typed, safely', () => {

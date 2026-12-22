@@ -1,6 +1,6 @@
 import { Resend } from 'resend'
 import { appUrl } from './app-url'
-import { UNSUBSCRIBE, esc } from './digest'
+import { FIRST_NAME, NO_NAME, UNSUBSCRIBE, esc } from './digest'
 import { getEmailConfig } from './integration-config'
 import { listSubscribers } from './subscribers'
 import type { Letter } from './weekly-email'
@@ -55,7 +55,7 @@ async function deliver(emails: Outgoing[], base: string): Promise<SendResult> {
           from: named(from, letter.fromName),
           to,
           subject: letter.subject,
-          html: letter.html.replaceAll(UNSUBSCRIBE, () => unsubscribe?.page ?? `${base}/unsubscribe`),
+          html: letter.html.replaceAll(FIRST_NAME, NO_NAME).replaceAll(UNSUBSCRIBE, () => unsubscribe?.page ?? `${base}/unsubscribe`),
           ...(letter.replyTo ? { replyTo: letter.replyTo } : {}),
           ...(unsubscribe
             ? { headers: { 'List-Unsubscribe': `<${unsubscribe.oneClick}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } }

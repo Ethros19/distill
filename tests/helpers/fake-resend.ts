@@ -6,7 +6,7 @@ export interface FakeBroadcast {
   sent_at: string | null
   [field: string]: unknown
 }
-type Contact = { id: string; email: string; first_name?: string; unsubscribed: boolean; segments: string[] }
+type Contact = { id: string; email: string; first_name?: string | null; last_name?: string | null; unsubscribed: boolean; segments: string[] }
 
 export function fakeResend() {
   let next = 1
@@ -63,8 +63,13 @@ export function fakeResend() {
         contact.segments = method === 'DELETE' ? contact.segments.filter((s) => s !== subKey) : [...new Set([...contact.segments, subKey])]
         return ok({ id: contact.id })
       }
+      if (method === 'PATCH') {
+        if (!contact) return missing
+        for (const [field, value] of Object.entries(body)) if (value !== undefined) Object.assign(contact, { [field]: value })
+        return ok({ id: contact.id })
+      }
       if (method === 'POST') {
-        state.contacts.push({ id: id('contact'), email: body.email, unsubscribed: body.unsubscribed ?? false, segments: body.segments.map((s: { id: string }) => s.id) })
+        state.contacts.push({ id: id('contact'), email: body.email, first_name: body.first_name, last_name: body.last_name, unsubscribed: body.unsubscribed ?? false, segments: body.segments.map((s: { id: string }) => s.id) })
         return ok({ id: state.contacts.at(-1)!.id })
       }
       const segment = kind === 'segments' ? key : (searchParams.get('segment_id') ?? searchParams.get('segmentId'))

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { UNSUBSCRIBE } from '@/lib/digest'
+import { FIRST_NAME, NO_NAME, UNSUBSCRIBE } from '@/lib/digest'
 import { EDITIONS } from '@/lib/editions'
 import { EmailDesignSchema } from '@/lib/email-design'
 import { buildLatest } from '@/lib/weekly-email'
@@ -15,5 +15,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message, field: path.slice(1).join('.') }, { status: 422 })
   }
   const { subject, html, fromName, sample } = await buildLatest(parsed.data.edition, parsed.data.design, request.nextUrl.origin)
-  return NextResponse.json({ subject, fromName: fromName ?? null, sample, html: html.replaceAll(UNSUBSCRIBE, '#') })
+  return NextResponse.json({ subject, fromName: fromName ?? null, sample, html: html.replaceAll(FIRST_NAME, NO_NAME).replaceAll(UNSUBSCRIBE, '#') })
 }

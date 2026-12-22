@@ -14,7 +14,7 @@ vi.mock('@/lib/subscribers', () => ({ listSubscribers: () => subscribers() }))
 import { UNSUBSCRIBE } from '@/lib/digest'
 import { sendDigestEmail, sendTestEmail } from '@/lib/email'
 
-const newsletter = { subject: 'News', html: `<body>Public ${UNSUBSCRIBE}</body>`, replyTo: 'hi@acme.example', fromName: 'Acme "Inc" <x>' }
+const newsletter = { subject: 'News', html: `<body>Hello %%FIRST_NAME%%! Public ${UNSUBSCRIBE}</body>`, replyTo: 'hi@acme.example', fromName: 'Acme "Inc" <x>' }
 const digest = {
   signals: { subject: 'Signals', html: `<body>Private ${UNSUBSCRIBE}</body>` },
   origin: 'https://distill.example',
@@ -108,5 +108,6 @@ describe('sendTestEmail', () => {
     expect(sent.map((m: { subject: string }) => m.subject)).toEqual(['[Test] News', '[Test] Signals'])
     expect(sent[0]).toMatchObject({ from: '"Acme Inc x" <signals@acme.example>', replyTo: 'hi@acme.example' })
     expect(sent[0].html).not.toContain(UNSUBSCRIBE)
+    expect(sent[0].html).toContain('Hello there! Public')
   })
 })
