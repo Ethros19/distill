@@ -7,7 +7,6 @@ import { getStreams } from '@/lib/stream-config'
 import { ProductContextEditor } from './product-context-editor'
 import { StreamEditor } from './stream-editor'
 import { BrandingEditor } from './branding-editor'
-import { GranolaFoldersEditor } from './granola-folders-editor'
 import Link from 'next/link'
 
 export default async function SettingsPage() {
@@ -55,19 +54,6 @@ export default async function SettingsPage() {
         </p>
         <div className="mt-4">
           <StreamEditor initialStreams={streams} />
-        </div>
-      </div>
-
-      <div id="granola" className="scroll-mt-24 rounded-xl border border-edge bg-panel p-6">
-        <h3 className="text-sm font-medium uppercase tracking-wider text-dim">
-          Granola Call Notes
-        </h3>
-        <p className="mt-1 text-xs text-muted">
-          Choose which Granola folders feed call notes into Distill. Notes in a folder&apos;s
-          subfolders are included. Keep internal meetings out so synthesis hears your customers.
-        </p>
-        <div className="mt-4">
-          <GranolaFoldersEditor />
         </div>
       </div>
 

@@ -137,7 +137,7 @@ export function GranolaFoldersEditor() {
         setStatus(json.error ?? 'Save failed')
       } else {
         setInitial(new Set(selected))
-        setStatus('Saved. New folders import past notes on the next sync.')
+        setStatus('Saved. Newly switched-on folders import their last 14 days on the next sync.')
       }
     } catch {
       setStatus('Save failed')

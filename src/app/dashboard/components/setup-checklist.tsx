@@ -120,7 +120,7 @@ export function getSetupSteps(intakeAddress: string | null): SetupStep[] {
         ? `Get people's LinkedIn posts by email and forward them to ${intakeAddress}. Distill never visits LinkedIn itself.`
         : "Get people's LinkedIn posts by email and forward them to your Distill intake address. Distill never visits LinkedIn itself.",
       action: 'See steps',
-      href: '/dashboard/integrations#linkedin',
+      href: '/dashboard/sources#linkedin',
       optional: true,
     },
     {

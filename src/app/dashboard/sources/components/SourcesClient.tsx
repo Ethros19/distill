@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import Link from 'next/link'
 import type { FeedSource } from '@/lib/schema'
 import { SourceRow } from './SourceRow'
 import { SourcesToolbar } from './SourcesToolbar'
@@ -38,18 +37,12 @@ export function SourcesClient({ feeds, activeStreamCount }: { feeds: FeedWithCou
 
   return (
     <>
-      {/* Header */}
-      <div className="space-y-1">
-      <div className="flex items-center justify-between">
-        <div className="flex items-baseline gap-3">
-          <h2 className="font-display text-xl tracking-tight text-ink">
-            Sources
-          </h2>
-          <span className="rounded bg-edge px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted">
-            Data
-          </span>
+      {/* Section header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-baseline gap-3">
           <span className="text-sm text-muted">
-            {feeds.length} {feeds.length === 1 ? 'source' : 'sources'}
+            {feeds.length} {feeds.length === 1 ? 'feed' : 'feeds'} &middot; {activeStreamCount}{' '}
+            {activeStreamCount === 1 ? 'stream' : 'streams'} with active coverage
           </span>
           <div className="flex items-center gap-2 text-xs">
             {healthCounts.healthy > 0 && (
@@ -72,19 +65,7 @@ export function SourcesClient({ feeds, activeStreamCount }: { feeds: FeedWithCou
             )}
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <Link
-            href="/dashboard/inputs"
-            className="text-sm text-accent transition-colors hover:text-ink"
-          >
-            View Inputs &rarr;
-          </Link>
-          <SourcesToolbar feedCount={feeds.length} onAddClick={handleAdd} />
-        </div>
-      </div>
-      <p className="text-sm text-dim">
-        Feed source management &mdash; {activeStreamCount} {activeStreamCount === 1 ? 'stream' : 'streams'} with active coverage
-      </p>
+        <SourcesToolbar feedCount={feeds.length} onAddClick={handleAdd} />
       </div>
 
       {/* Feed list */}

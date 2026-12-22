@@ -19,7 +19,8 @@ import {
   isSetupComplete,
   type SetupStatus,
 } from '@/app/dashboard/components/setup-checklist'
-import IntegrationsPage from '@/app/dashboard/integrations/page'
+import { getSourceConnections } from '@/lib/source-connections'
+import { ConnectionCard } from '@/app/dashboard/components/connection-card'
 
 const ADDRESS = 'intake@signals.example.com'
 
@@ -109,7 +110,7 @@ describe('setup checklist LinkedIn step', () => {
     expect(step).toMatchObject({
       optional: true,
       number: null,
-      href: '/dashboard/integrations#linkedin',
+      href: '/dashboard/sources#linkedin',
     })
     expect(step?.description).toContain(ADDRESS)
   })
@@ -136,7 +137,7 @@ describe('setup checklist LinkedIn step', () => {
     expect(html).toContain('Forward LinkedIn posts')
     expect(html).toContain('Optional')
     expect(html).toContain(ADDRESS)
-    expect(html).toContain('href="/dashboard/integrations#linkedin"')
+    expect(html).toContain('href="/dashboard/sources#linkedin"')
     expect(html).toContain('>3/5<')
   })
 
@@ -166,11 +167,16 @@ describe('setup checklist LinkedIn step', () => {
 // Integrations page
 // ---------------------------------------------------------------------------
 
-describe('Integrations page LinkedIn card', () => {
+async function renderLinkedInCard(): Promise<string> {
+  const card = (await getSourceConnections()).find((c) => c.id === 'linkedin')!
+  return renderToStaticMarkup(createElement(ConnectionCard, { ...card, anchor: card.id }))
+}
+
+describe('Sources page LinkedIn card', () => {
   it('shows the forwarding steps with the configured address, even once Resend is connected', async () => {
     vi.stubEnv('RESEND_API_KEY', 're_test')
     vi.stubEnv('INTAKE_EMAIL_ADDRESS', ADDRESS)
-    const html = renderToStaticMarkup(await IntegrationsPage())
+    const html = await renderLinkedInCard()
 
     expect(html).toContain('id="linkedin"')
     expect(html).toContain('LinkedIn (Email Forwarding)')
@@ -181,7 +187,7 @@ describe('Integrations page LinkedIn card', () => {
   it('names the variable to set when no address is configured', async () => {
     vi.stubEnv('RESEND_API_KEY', '')
     vi.stubEnv('INTAKE_EMAIL_ADDRESS', '')
-    const html = renderToStaticMarkup(await IntegrationsPage())
+    const html = await renderLinkedInCard()
     expect(html).toContain('LinkedIn (Email Forwarding)')
     expect(html).toContain('set INTAKE_EMAIL_ADDRESS')
   })

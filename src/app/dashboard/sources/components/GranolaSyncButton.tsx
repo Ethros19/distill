@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
 interface SyncResult {
@@ -14,6 +14,7 @@ interface SyncResult {
 export function GranolaSyncButton() {
   const [state, setState] = useState<'idle' | 'syncing'>('idle')
   const [message, setMessage] = useState<string | null>(null)
+  const router = useRouter()
 
   async function sync() {
     setState('syncing')
@@ -26,13 +27,14 @@ export function GranolaSyncButton() {
       } else {
         const r = data as SyncResult
         if (r.folders === 0) {
-          setMessage('No folders selected yet. Choose them in Settings.')
+          setMessage('No folders selected yet. Switch some on below.')
           return
         }
         const parts = [`${r.imported} new call${r.imported === 1 ? '' : 's'} imported`]
         if (r.errors.length) parts.push(`${r.errors.length} failed`)
         if (r.more) parts.push('more waiting, sync again')
         setMessage(parts.join(' · '))
+        router.refresh()
       }
     } catch {
       setMessage('Sync failed')
@@ -51,9 +53,6 @@ export function GranolaSyncButton() {
       >
         {state === 'syncing' ? 'Syncing…' : 'Sync now'}
       </button>
-      <Link href="/dashboard/settings#granola" className="text-xs font-medium text-accent hover:text-ink">
-        Choose folders
-      </Link>
       {message && <span className="text-xs text-muted">{message}</span>}
     </div>
   )
