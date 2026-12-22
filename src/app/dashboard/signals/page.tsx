@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { syntheses, signals, SIGNAL_STATUSES } from '@/lib/schema'
 import { eq, desc, gte, lt, and, or, ilike, getTableColumns } from 'drizzle-orm'
 import Link from 'next/link'
+import { Can } from '../components/can'
 import { SignalCard } from '../components/signal-card'
 import { periodLabels, startOfPeriod, endOfPeriod } from '../lib/periods'
 import { signalStatusLabel } from '../components/format-utils'
@@ -149,9 +150,11 @@ export default async function SignalsPage({
               <p className="mt-2 text-xs text-muted">
                 {weightedCount} of {signalRows.length} signal{signalRows.length === 1 ? '' : 's'} trace back to known
                 accounts.{' '}
-                <Link href="/dashboard/accounts" className="underline-offset-2 hover:text-ink hover:underline">
-                  Manage accounts
-                </Link>
+                <Can role="contentAdmin">
+                  <Link href="/dashboard/accounts" className="underline-offset-2 hover:text-ink hover:underline">
+                    Manage accounts
+                  </Link>
+                </Can>
               </p>
             )}
           </div>

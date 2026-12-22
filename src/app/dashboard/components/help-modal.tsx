@@ -1,5 +1,6 @@
 'use client'
 
+import { Can } from './can'
 import { useState, useEffect, useRef } from 'react'
 
 const STORAGE_KEY = 'distill-help-seen'
@@ -103,8 +104,10 @@ function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
             <div>
               <p className="font-medium text-ink">Run a synthesis</p>
               <p className="mt-0.5">
-                Hit <span className="font-medium text-ink">Run Synthesis</span> to let
-                Distill analyze your inputs and surface patterns.
+                <Can role="contentAdmin" fallback="Distill analyzes everything each week and surfaces patterns.">
+                  Hit <span className="font-medium text-ink">Run Synthesis</span> to let
+                  Distill analyze your inputs and surface patterns.
+                </Can>
               </p>
             </div>
           </li>
@@ -115,8 +118,10 @@ function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
             <div>
               <p className="font-medium text-ink">Review signals</p>
               <p className="mt-0.5">
-                Signals are ranked by strength. Triage them with status
-                filters&mdash;accept, reject, or mark for later.
+                Signals are ranked by strength.{' '}
+                <Can role="contentAdmin" fallback="Open one to see the evidence behind it.">
+                  Triage them with status filters&mdash;accept, reject, or mark for later.
+                </Can>
               </p>
             </div>
           </li>

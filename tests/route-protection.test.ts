@@ -2,11 +2,11 @@ import { readdirSync } from 'fs'
 import path from 'path'
 import { describe, it, expect, vi } from 'vitest'
 
-vi.mock('@/lib/auth', () => ({ validateSession: vi.fn() }))
+vi.mock('@/lib/auth', () => ({ getAccess: vi.fn() }))
 import { config } from '@/middleware'
 
 /** Routes that check a caller themselves (cron secret, webhook signature) or are public by design */
-const OWN_CHECKS = ['/api/health', '/api/cron/', '/api/webhooks/', '/api/admin/clear-syntheses']
+const OWN_CHECKS = ['/api/health', '/api/cron/', '/api/webhooks/', '/api/admin/clear-syntheses', '/api/unsubscribe']
 
 const api = path.join(__dirname, '../src/app/api')
 const routes = readdirSync(api, { recursive: true })

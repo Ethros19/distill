@@ -68,9 +68,9 @@ async function getIntegrations(): Promise<Integration[]> {
       name: 'Email (Resend)',
       anchor: 'email',
       description:
-        email.recipients.length > 0 && !email.from
-          ? "Receives feedback by email. The digest can't be sent yet: it needs a sender address."
-          : 'Receives feedback by email, and sends the digest when a scheduled synthesis runs.',
+        email.from
+          ? 'Receives feedback by email, and sends sign-in codes and the weekly email. Choose who gets the weekly email on the People page.'
+          : "Receives feedback by email. Sign-in codes and the weekly email can't be sent yet: they need a sender address.",
       problem: openProblem(report, 'email'),
       status: email.apiKey && email.webhookSecret ? 'connected' : 'not_configured',
       category: 'delivery',
@@ -82,8 +82,7 @@ async function getIntegrations(): Promise<Integration[]> {
         { key: 'api_key_resend', label: 'API key', kind: 'secret', placeholder: 're_...' },
         { key: 'webhook_secret_resend', label: 'Webhook signing secret', kind: 'secret', placeholder: 'whsec_...' },
         { key: 'intake_email_address', label: 'Intake address', kind: 'text', placeholder: email.intakeAddress ?? 'intake@signals.yourdomain.com' },
-        { key: 'digest_from_address', label: 'Digest sender', kind: 'text', placeholder: email.from ?? 'Distill <signals@yourdomain.com>', hint: 'Must be on a domain verified in Resend.' },
-        { key: 'digest_recipients', label: 'Digest recipients', kind: 'text', placeholder: email.recipients.join(', ') || 'you@company.com, team@company.com', hint: 'Separate addresses with commas.' },
+        { key: 'digest_from_address', label: 'Sender address', kind: 'text', placeholder: email.from ?? 'Distill <signals@yourdomain.com>', hint: 'Must be on a domain verified in Resend.' },
       ],
     },
     {

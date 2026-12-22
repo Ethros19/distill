@@ -9,6 +9,7 @@ import { signalStatusBadge, signalStatusLabel } from '../../components/format-ut
 import { getStreams } from '@/lib/stream-config'
 import { labelFromStreams, streamBadgeStyle } from '@/lib/stream-utils'
 import { strengthColor, accountReach } from '../../components/signal-card'
+import { Can } from '../../components/can'
 import { StatusControls } from './components/status-controls'
 import { LinearPushButton } from './components/linear-push-button'
 import { SignalNotes } from './components/signal-notes'
@@ -203,23 +204,25 @@ export default async function SignalDetailPage({
             </div>
           </div>
 
-          {/* Status controls */}
-          <div className="mt-4">
-            <StatusControls
-              signalId={signal.id}
-              currentStatus={signal.status}
-            />
-          </div>
-
-          {/* Linear integration */}
-          {linearConfigured && (
-            <div className="mt-3 border-t border-edge pt-3">
-              <LinearPushButton
+          <Can role="contentAdmin">
+            {/* Status controls */}
+            <div className="mt-4">
+              <StatusControls
                 signalId={signal.id}
-                existingUrl={signal.linearIssueUrl}
+                currentStatus={signal.status}
               />
             </div>
-          )}
+
+            {/* Linear integration */}
+            {linearConfigured && (
+              <div className="mt-3 border-t border-edge pt-3">
+                <LinearPushButton
+                  signalId={signal.id}
+                  existingUrl={signal.linearIssueUrl}
+                />
+              </div>
+            )}
+          </Can>
         </div>
       </div>
 
@@ -270,22 +273,24 @@ export default async function SignalDetailPage({
         </div>
       )}
 
-      {/* Agent handoff */}
-      <div
-        className="animate-fade-up space-y-2"
-        style={{ animationDelay: '170ms' }}
-      >
-        <h2 className="text-sm font-medium uppercase tracking-wider text-dim">
-          Hand off to a coding agent
-        </h2>
-        {/* Keyed so moving to the next signal doesn't keep this one's brief in state */}
-        <AgentHandoffPanel
-          key={signal.id}
-          signalId={signal.id}
-          initial={briefPayload}
-          linearPending={linearConfigured && !signal.linearIssueUrl}
-        />
-      </div>
+      <Can role="contentAdmin">
+        {/* Agent handoff */}
+        <div
+          className="animate-fade-up space-y-2"
+          style={{ animationDelay: '170ms' }}
+        >
+          <h2 className="text-sm font-medium uppercase tracking-wider text-dim">
+            Hand off to a coding agent
+          </h2>
+          {/* Keyed so moving to the next signal doesn't keep this one's brief in state */}
+          <AgentHandoffPanel
+            key={signal.id}
+            signalId={signal.id}
+            initial={briefPayload}
+            linearPending={linearConfigured && !signal.linearIssueUrl}
+          />
+        </div>
+      </Can>
 
       {/* Notes */}
       <div
@@ -295,7 +300,9 @@ export default async function SignalDetailPage({
         <h2 className="text-sm font-medium uppercase tracking-wider text-dim">
           Notes
         </h2>
-        <SignalNotes signalId={signal.id} initialNotes={signal.notes} />
+        <Can role="contentAdmin" fallback={<p className="whitespace-pre-wrap text-sm text-dim">{signal.notes || 'No notes yet.'}</p>}>
+          <SignalNotes signalId={signal.id} initialNotes={signal.notes} />
+        </Can>
       </div>
 
       {/* Accounts */}
@@ -339,9 +346,11 @@ export default async function SignalDetailPage({
           <p className="text-xs text-muted">
             Impact score {(signal.impactScore ?? signal.strength).toFixed(1)}, from strength {signal.strength}, the
             number of accounts and their ARR.{' '}
-            <Link href="/dashboard/accounts" className="underline-offset-2 hover:text-ink hover:underline">
-              Manage accounts
-            </Link>
+            <Can role="contentAdmin">
+              <Link href="/dashboard/accounts" className="underline-offset-2 hover:text-ink hover:underline">
+                Manage accounts
+              </Link>
+            </Can>
           </p>
         </div>
       )}

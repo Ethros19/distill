@@ -2,7 +2,12 @@ import { Suspense } from 'react'
 import { db } from '@/lib/db'
 import { settings } from '@/lib/schema'
 import { inArray } from 'drizzle-orm'
-import { LogoutButton } from './components/logout-button'
+import { headers } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { getAccess } from '@/lib/auth'
+import { hasRole } from '@/lib/permissions'
+import { listSubscribers } from '@/lib/subscribers'
+import { AccountMenu } from './components/account-menu'
 import { HelpButton } from './components/help-modal'
 import { ThemeSwitcher } from './components/theme-switcher'
 import { SettingsDropdown } from './components/settings-dropdown'
@@ -17,13 +22,17 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode
 }) {
-  const [brandingRows, streams] = await Promise.all([
+  const [access, subscribers, brandingRows, streams] = await Promise.all([
+    getAccess(await headers()),
+    listSubscribers(),
     db
       .select()
       .from(settings)
       .where(inArray(settings.key, ['company_name', 'company_logo_url'])),
     getStreams(),
   ])
+  if (!access) redirect('/login')
+  const managesContent = hasRole(access.role, 'contentAdmin')
   const branding = Object.fromEntries(brandingRows.map((r) => [r.key, r.value]))
   const companyName = branding.company_name || process.env.COMPANY_NAME || ''
   const companyLogoUrl = branding.company_logo_url || ''
@@ -70,24 +79,33 @@ export default async function DashboardLayout({
             <NavLink href="/dashboard/inputs">
               Inputs
             </NavLink>
-            <NavLink href="/dashboard/sources">
-              Sources
-            </NavLink>
-            <NavLink href="/dashboard/accounts">
-              Accounts
-            </NavLink>
+            {managesContent && (
+              <>
+                <NavLink href="/dashboard/sources">
+                  Sources
+                </NavLink>
+                <NavLink href="/dashboard/accounts">
+                  Accounts
+                </NavLink>
+              </>
+            )}
           </nav>
           <div className="flex items-center gap-1">
             <TextSizeControl />
             <HelpButton />
             <ThemeSwitcher />
-            <SettingsDropdown />
-            <LogoutButton />
+            {managesContent && <SettingsDropdown isAccountAdmin={hasRole(access.role, 'accountAdmin')} />}
+            <AccountMenu
+              name={access.name}
+              email={access.email}
+              role={access.role}
+              weeklyEmail={subscribers.some((s) => s.active && s.email === access.email)}
+            />
           </div>
         </div>
       </header>
       <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-8">
-        <WorkspaceProvider streams={streams} companyName={companyName}>
+        <WorkspaceProvider streams={streams} companyName={companyName} role={access.role}>
           {children}
         </WorkspaceProvider>
       </main>

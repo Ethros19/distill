@@ -5,7 +5,6 @@ import { structureInput } from '@/lib/structurer'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import { desc, eq } from 'drizzle-orm'
 import { cleanExpiredSessions } from '@/lib/auth'
-import { cleanOldAttempts } from '@/lib/rate-limit'
 
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization')
@@ -63,9 +62,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Cleanup: expired sessions and old login attempts
+    // Cleanup: expired sessions and sign-in codes
     await cleanExpiredSessions()
-    await cleanOldAttempts()
 
     return NextResponse.json(results)
   } catch (error) {

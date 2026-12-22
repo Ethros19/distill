@@ -1,4 +1,5 @@
 import { LINEAR_SOURCES } from '@/lib/source-roles'
+import { appUrl } from '@/lib/app-url'
 import { getEmailConfig, getLinearConfig } from '@/lib/integration-config'
 import { and, count, eq, inArray, lt, max, min } from 'drizzle-orm'
 import { db } from '@/lib/db'
@@ -24,12 +25,6 @@ const MAX_FEED_PROBES = 15
 
 function message(error: unknown): string {
   return redact(error instanceof Error ? error.message : String(error))
-}
-
-function appUrl(): string | null {
-  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, '')
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-  return null
 }
 
 function ago(date: Date): string {
@@ -450,17 +445,17 @@ interface ResendWebhook {
 }
 
 export async function checkEmail(): Promise<Finding[]> {
-  const { apiKey, webhookSecret, from, recipients } = await getEmailConfig()
+  const { apiKey, webhookSecret, from } = await getEmailConfig()
   if (!apiKey) return []
   const base = { sourceType: 'email' as const, sourceName: 'Email (Resend)', href: '/dashboard/integrations#email' }
   const findings: Finding[] = []
 
-  if (recipients.length > 0 && !from) {
+  if (!from) {
     findings.push({
       ...base,
       id: 'email:no-sender',
       severity: 'error',
-      title: "The digest email can't be sent: no sender address is set",
+      title: "Sign-in codes and the weekly email can't be sent: no sender address is set",
       detail: 'On the Integrations page, under Email, add an address on a domain you have verified in Resend.',
     })
   }

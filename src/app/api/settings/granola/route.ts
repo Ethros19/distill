@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { getAccess } from '@/lib/auth'
+import { hasRole } from '@/lib/permissions'
 import {
   FOLDER_ID_PATTERN,
   getGranolaApiKey,
@@ -62,6 +64,10 @@ export async function PUT(request: NextRequest) {
   const result: Record<string, unknown> = {}
 
   if (body.apiKey !== undefined) {
+    const access = await getAccess(request.headers)
+    if (!hasRole(access?.role, 'accountAdmin')) {
+      return NextResponse.json({ error: 'Only an Account Admin can change the Granola key.' }, { status: 403 })
+    }
     const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : ''
     if (!/^grn_[A-Za-z0-9_-]{8,}$/.test(apiKey)) {
       return NextResponse.json({ error: 'That does not look like a Granola API key (grn_…)' }, { status: 422 })

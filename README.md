@@ -3,7 +3,7 @@
 Open-source signal intelligence for product teams. Collects feedback from email, paste, URLs, RSS feeds, LinkedIn posts, and Linear, structures it with AI, and synthesizes recurring patterns into actionable signals. Inspired by [WorldMonitor](https://www.worldmonitor.app/).
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FEthros19%2Fdistill&env=DATABASE_URL,AUTH_PASSWORD_HASH,ANTHROPIC_API_KEY&envDescription=Required%20environment%20variables&envLink=https%3A%2F%2Fgithub.com%2FEthros19%2Fdistill%23quick-start&project-name=distill&repository-name=distill)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FEthros19%2Fdistill&env=DATABASE_URL,BETTER_AUTH_SECRET,ADMIN_EMAIL,ANTHROPIC_API_KEY&envDescription=Required%20environment%20variables&envLink=https%3A%2F%2Fgithub.com%2FEthros19%2Fdistill%23quick-start&project-name=distill&repository-name=distill)
 
 ## What It Does
 
@@ -68,20 +68,16 @@ npm install
 cp .env.example .env.local
 ```
 
-Set these two required variables:
+Set these required variables:
 
 | Variable | How to get it |
 |----------|---------------|
 | `DATABASE_URL` | [neon.tech](https://neon.tech) > your project > Connection Details |
 | `ANTHROPIC_API_KEY` | [console.anthropic.com](https://console.anthropic.com) |
+| `BETTER_AUTH_SECRET` | Run `openssl rand -base64 32` |
+| `ADMIN_EMAIL` | Your email address. It becomes the first Account Admin |
 
-Then generate a login password:
-
-```bash
-npx tsx scripts/hash-password.ts your-password
-```
-
-Copy the hash into `AUTH_PASSWORD_HASH` in `.env.local`. That's it -- everything else is optional.
+Everything else is optional.
 
 ### 3. Push database schema and run
 
@@ -90,7 +86,7 @@ npx drizzle-kit push
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and log in with your password.
+Open [http://localhost:3000](http://localhost:3000) and enter your email. Without email set up, the 6-digit code is printed in the terminal.
 
 ### 4. Follow the setup checklist
 
@@ -116,11 +112,29 @@ Add env vars in the Vercel dashboard (Settings > Environment Variables) or via C
 
 ```bash
 npx vercel env add DATABASE_URL
-npx vercel env add AUTH_PASSWORD_HASH
+npx vercel env add BETTER_AUTH_SECRET
+npx vercel env add ADMIN_EMAIL
 npx vercel env add ANTHROPIC_API_KEY
 ```
 
 Vercel auto-detects Next.js and reads `vercel.json` for cron schedules. For cron jobs to work, also add `CRON_SECRET` (run `openssl rand -hex 32` to generate one).
+
+## People and roles
+
+People sign in with a one-time code sent to their email. There are no passwords. Sign-in runs on [Better Auth](https://better-auth.com), inside your own database.
+
+| Role | Can do |
+|------|--------|
+| Account Admin | Everything, including people, integrations and keys |
+| Content Admin | Manage signals, sources, streams, accounts and settings, and run synthesis |
+| User | Read the dashboard, chat, and add feedback |
+| Email only | Nothing in the app. They just get the weekly email |
+
+An Account Admin adds people under Settings menu > People, and chooses who gets the weekly email. Anyone who signs in can switch their own on or off from their account menu, and every email has an unsubscribe link. There are two versions, chosen per person: **Newsletter** is market news written for outside readers, and **Signals** is internal and includes calls, customer names and revenue. Permissions live in `src/lib/permissions.ts`.
+
+A deployed copy needs a Resend API key and a verified sender address to email codes (see below). Until then, print one with `npx tsx --env-file=.env.local scripts/sign-in-code.ts you@company.com`, using the deployed copy's `DATABASE_URL` and `BETTER_AUTH_SECRET`, and choose **I already have a code** on the sign-in page.
+
+**Upgrading from the shared password:** set `BETTER_AUTH_SECRET` and `ADMIN_EMAIL`, run `npx drizzle-kit push`, then deploy. `AUTH_PASSWORD_HASH` is no longer used. Existing digest recipients (`DIGEST_RECIPIENTS` or the old setting) are copied to the People page once, on the Signals version they already get.
 
 ## Optional Integrations
 
@@ -142,7 +156,6 @@ Lets users send feedback via email and sends the synthesis digest.
 | `RESEND_WEBHOOK_SECRET` | Resend dashboard > Webhooks > Signing Secret |
 | `INTAKE_EMAIL_ADDRESS` | The address Resend receives on (e.g., `intake@signals.yourdomain.com`). Optional; shown in setup steps so users know where to forward mail |
 | `RESEND_FROM_ADDRESS` | Digest sender address (e.g., `Distill <signals@yourdomain.com>`), on a domain verified in Resend. Required to send the digest |
-| `DIGEST_RECIPIENTS` | Comma-separated emails for the digest |
 
 ### Linear integration
 
@@ -231,7 +244,7 @@ Rank signals by who is asking, not just how often. On `/dashboard/accounts`, add
 
 - **Linking.** Feedback from an email, paste or Linear contributor at one of an account's domains (or a subdomain) is linked to that account. Linear customer requests also match on the customer's name. Shared providers like gmail.com never identify an account. You can override any input's account from the Inputs page; a hand-set link is never changed automatically.
 - **Scoring.** Each signal records how many distinct accounts and how much ARR sit behind its evidence. Its impact score is `strength + 2 × accounts + 2 × log10(1 + ARR / 1,000)`, so every distinct account adds 2 points and ARR adds about 2 points per tenfold increase ($10k ≈ +2, $100k ≈ +4, $1M ≈ +6). With no accounts set up, impact equals strength and ranking is unchanged.
-- **Where it shows.** Signal cards and detail pages, the digest email, Linear issue descriptions, the in-app chat, and the MCP server's `get_signals` (`sort_by`) and `get_signal_detail` tools.
+- **Where it shows.** Signal cards and detail pages, Linear issue descriptions, the in-app chat, and the MCP server's `get_signals` (`sort_by`) and `get_signal_detail` tools.
 - Scores refresh after each synthesis and whenever accounts or links change. Set `REVENUE_CURRENCY` to display amounts in a currency other than USD.
 
 ### Coding-agent handoff
@@ -378,7 +391,8 @@ distill/
 │   ├── lib/                    # Shared libraries
 │   │   ├── llm/                # Provider interface and types
 │   │   ├── providers/          # LLM implementations (Anthropic, OpenAI, Ollama)
-│   │   ├── auth.ts             # Session management
+│   │   ├── auth.ts             # Sign-in, sessions and people (Better Auth)
+│   │   ├── permissions.ts      # What each role can do
 │   │   ├── db.ts               # Database connection
 │   │   ├── schema.ts           # Drizzle schema definitions
 │   │   ├── synthesis.ts        # Synthesis orchestration
@@ -389,7 +403,7 @@ distill/
 ├── mcp-server/                 # MCP server for Claude Desktop integration
 ├── distill.config.ts           # Default stream taxonomy
 ├── scripts/
-│   └── hash-password.ts        # Generate bcrypt password hash
+│   └── sign-in-code.ts         # Print a sign-in code when email isn't set up
 ├── tests/                      # Vitest test files
 ├── docs/                       # Documentation
 └── vercel.json                 # Vercel cron job configuration

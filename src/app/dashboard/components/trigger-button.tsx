@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Can } from './can'
 import { PasteModal } from './paste-form'
 import { UrlModal } from './url-modal'
 import { SynthesisOverlay } from './synthesis-overlay'
@@ -57,13 +58,15 @@ export function TriggerButton() {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button
-        onClick={handleClick}
-        disabled={loading}
-        className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-canvas transition-opacity hover:opacity-90 disabled:opacity-50"
-      >
-        {loading ? 'Running\u2026' : 'Run Synthesis'}
-      </button>
+      <Can role="contentAdmin">
+        <button
+          onClick={handleClick}
+          disabled={loading}
+          className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-canvas transition-opacity hover:opacity-90 disabled:opacity-50"
+        >
+          {loading ? 'Running\u2026' : 'Run Synthesis'}
+        </button>
+      </Can>
       <button
         type="button"
         onClick={() => setModalOpen(true)}

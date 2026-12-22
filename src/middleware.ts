@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { validateSession } from './lib/auth'
+import { getAccess } from './lib/auth'
+import { hasRole, requiredRole } from './lib/permissions'
+
+/** Better Auth's cookie name, which gains a __Secure- prefix over https */
+const SESSION_COOKIE = 'better-auth.session_token'
 
 function unauthorized(request: NextRequest, expired = false) {
   if (request.nextUrl.pathname.startsWith('/api/')) {
@@ -46,34 +50,42 @@ export async function middleware(request: NextRequest) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  // /api/auth handles its own authentication (password check) -- skip session validation
-  if (request.nextUrl.pathname === '/api/auth') {
+  // Signing in happens before there is a session
+  if (request.nextUrl.pathname.startsWith('/api/auth/')) {
     return NextResponse.next()
   }
 
-  const sessionToken = request.cookies.get('session')?.value
-
+  const cookie = request.cookies.getAll().find((c) => c.name.endsWith(SESSION_COOKIE))
   // Fast path: no cookie at all
-  if (!sessionToken) {
+  if (!cookie) {
     return unauthorized(request)
   }
 
-  // Validate token against the database (checks existence, absolute expiry, and idle timeout)
-  const session = await validateSession(sessionToken)
-  if (!session.valid) {
-    const response = unauthorized(request, session.expired)
-    // Clear the invalid/expired cookie
-    response.cookies.delete('session')
+  // Checked against the database, so a removed person or changed role takes effect at once
+  const access = await getAccess(request.headers)
+  if (!access) {
+    const response = unauthorized(request, true)
+    response.cookies.set(cookie.name, '', { path: '/', maxAge: 0, secure: cookie.name.startsWith('__Secure-') })
     return response
+  }
+
+  const { pathname } = request.nextUrl
+  if (!hasRole(access.role, requiredRole(request.method, pathname))) {
+    return pathname.startsWith('/api/')
+      ? NextResponse.json({ error: "Your role doesn't allow this. Ask an Account Admin." }, { status: 403 })
+      : NextResponse.redirect(new URL('/dashboard', request.url))
   }
 
   return NextResponse.next()
 }
 
 export const config = {
+  runtime: 'nodejs',
   matcher: [
     '/dashboard/:path*',
-    '/api/auth',
+    '/api/auth/:path*',
+    '/api/people/:path*',
+    '/api/me/:path*',
     '/api/chat/:path*',
     '/api/intake/:path*',
     '/api/inputs/:path*',

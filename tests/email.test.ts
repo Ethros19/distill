@@ -1,42 +1,81 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { send, config } = vi.hoisted(() => ({ send: vi.fn(), config: vi.fn() }))
+const { send, config, subscribers } = vi.hoisted(() => ({ send: vi.fn(), config: vi.fn(), subscribers: vi.fn() }))
 
 vi.mock('resend', () => ({
   Resend: class {
-    emails = { send }
+    batch = { send }
   },
 }))
 vi.mock('@/lib/integration-config', () => ({ getEmailConfig: () => config() }))
 
+vi.mock('@/lib/subscribers', () => ({ listSubscribers: () => subscribers() }))
+
 import { sendDigestEmail } from '@/lib/email'
 
 const digest = {
-  html: '<h1>Digest</h1>',
+  signals: { subject: 'Signals', html: '<body>Private</body>' },
+  newsletter: { subject: 'News', html: '<body>Public</body>', fromName: 'Acme "Inc" <x>' },
   periodStart: new Date('2026-03-17T09:00:00Z'),
   periodEnd: new Date('2026-03-24T09:00:00Z'),
-  signalCount: 3,
+  origin: 'https://distill.example',
 }
-const ready = { apiKey: 're_test', from: 'Acme <signals@acme.example>', recipients: ['a@acme.example', 'b@acme.example'] }
+const ready = { apiKey: 're_test', from: 'Acme <signals@acme.example>' }
+const people = [
+  { id: 'id-a', email: 'a@acme.example', edition: 'signals', active: true },
+  { id: 'id-b', email: 'b@acme.example', edition: 'newsletter', active: true },
+]
 
 beforeEach(() => {
   vi.clearAllMocks()
   vi.spyOn(console, 'error').mockImplementation(() => {})
   config.mockResolvedValue(ready)
+  subscribers.mockResolvedValue(people)
 })
 
 describe('sendDigestEmail', () => {
-  it('sends to the configured recipients from the configured sender', async () => {
-    send.mockResolvedValueOnce({ data: { id: '1' }, error: null })
-    expect(await sendDigestEmail(digest)).toEqual({ sent: true, recipients: ready.recipients })
-    const args = send.mock.calls[0][0]
-    expect(args).toMatchObject({ from: ready.from, to: ready.recipients, html: digest.html })
-    expect(args.subject).toContain('3 signals')
-    expect(args.subject).toContain('Mar 17')
+  it('gives each person their own copy and unsubscribe link', async () => {
+    send.mockResolvedValueOnce({ data: { data: [{ id: '1' }, { id: '2' }] }, error: null })
+    expect(await sendDigestEmail(digest)).toEqual({ sent: true, recipients: ['a@acme.example', 'b@acme.example'] })
+    const [first, second] = send.mock.calls[0][0]
+    expect(first).toMatchObject({ from: ready.from, to: 'a@acme.example' })
+    expect(first.subject).toContain('Mar 17')
+    expect(first.html).toContain('https://distill.example/unsubscribe?id=id-a')
+    expect(first.html).not.toContain('id-b')
+    expect(second.headers['List-Unsubscribe']).toBe('<https://distill.example/api/unsubscribe?id=id-b>')
   })
 
-  it('does nothing without recipients', async () => {
-    config.mockResolvedValue({ ...ready, recipients: [] })
+  it('sends each person only the version chosen for them', async () => {
+    subscribers.mockResolvedValue([...people, { id: 'id-c', email: 'c@acme.example', edition: 'signals', active: false }, { id: 'id-d', email: 'd@acme.example', edition: 'odd', active: true }])
+    send.mockResolvedValueOnce({ data: { data: [] }, error: null })
+    await sendDigestEmail(digest)
+    const sent = send.mock.calls[0][0].map((m: { to: string; html: string; from: string }) => [m.to, m.html.includes('Private'), m.from])
+    expect(sent).toEqual([
+      ['a@acme.example', true, ready.from],
+      ['b@acme.example', false, '"Acme Inc x" <signals@acme.example>'],
+      ['d@acme.example', false, '"Acme Inc x" <signals@acme.example>'],
+    ])
+  })
+
+  it('never falls back to Signals when there is no newsletter', async () => {
+    send.mockResolvedValueOnce({ data: { data: [] }, error: null })
+    expect((await sendDigestEmail({ ...digest, newsletter: null })).recipients).toEqual(['a@acme.example'])
+  })
+
+  it('reports one refused address and still counts the rest', async () => {
+    send.mockResolvedValueOnce({ data: { data: [{ id: '1' }], errors: [{ index: 1, message: 'bad address' }] }, error: null })
+    expect(await sendDigestEmail(digest)).toEqual({ sent: true, recipients: ['a@acme.example'], error: 'b@acme.example: bad address' })
+  })
+
+  it('splits long lists into batches of 100', async () => {
+    subscribers.mockResolvedValue(Array.from({ length: 150 }, (_, n) => ({ id: `${n}`, email: `p${n}@acme.example`, edition: 'newsletter', active: true })))
+    send.mockResolvedValue({ data: { data: [] }, error: null })
+    expect((await sendDigestEmail(digest)).recipients).toHaveLength(150)
+    expect(send.mock.calls.map(([batch]) => batch.length)).toEqual([100, 50])
+  })
+
+  it('does nothing when nobody gets it', async () => {
+    subscribers.mockResolvedValue([])
     expect(await sendDigestEmail(digest)).toEqual({ sent: false, recipients: [] })
     expect(send).not.toHaveBeenCalled()
   })

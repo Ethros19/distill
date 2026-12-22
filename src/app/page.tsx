@@ -1,13 +1,7 @@
-import { cookies } from 'next/headers'
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { getAccess } from '@/lib/auth'
 
 export default async function Home() {
-  const cookieStore = await cookies()
-  const session = cookieStore.get('session')
-
-  if (session) {
-    redirect('/dashboard')
-  } else {
-    redirect('/login')
-  }
+  redirect((await getAccess(await headers())) ? '/dashboard' : '/login')
 }

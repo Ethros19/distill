@@ -149,7 +149,10 @@ export async function loadSynthesisInputs(periodStart: Date, periodEnd: Date) {
     `Topics they follow:\n${streams.map((s) => `- ${s.label}${s.description ? `: ${s.description}` : ''}`).join('\n')}`,
   ].filter(Boolean).join('\n')
 
-  return { inside, market, priorSignals, productContext, about }
+  // For the newsletter: topic names only, since descriptions can hold plans
+  const publicAbout = [companyName, `Topics: ${streams.map((s) => s.label).join(', ')}`].filter(Boolean).join('\n')
+
+  return { inside, market, priorSignals, productContext, about, publicAbout }
 }
 
 type SynthesisInputs = NonNullable<Awaited<ReturnType<typeof loadSynthesisInputs>>>
@@ -245,7 +248,7 @@ async function linkRelatedWork(ids: string[], found: LLMSignal[], provider: LLMP
   }
 }
 
-async function tryOverview({ inside, market, productContext, about }: SynthesisInputs, provider: LLMProvider): Promise<Overview | null> {
+async function tryOverview({ inside, market, productContext, about, publicAbout }: SynthesisInputs, provider: LLMProvider): Promise<Overview | null> {
   try {
     const recent = await db
       .select({ overview: syntheses.overview })
@@ -254,7 +257,7 @@ async function tryOverview({ inside, market, productContext, about }: SynthesisI
       .orderBy(desc(syntheses.createdAt))
       .limit(3)
     const alreadyTold = recent.flatMap((row) => row.overview?.items.map((item) => item.title) ?? [])
-    return await writeOverview({ inside, market, about, productContext, alreadyTold }, provider)
+    return await writeOverview({ inside, market, about, publicAbout, productContext, alreadyTold }, provider)
   } catch (err) {
     console.error('[synthesis] overview failed:', err instanceof Error ? err.message : err)
     return null

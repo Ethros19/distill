@@ -6,7 +6,7 @@ import { NextRequest } from 'next/server'
 // ---------------------------------------------------------------------------
 
 vi.mock('@/lib/auth', () => ({
-  validateSession: vi.fn().mockResolvedValue(true),
+  getAccess: vi.fn(),
 }))
 
 // ---------------------------------------------------------------------------
@@ -14,6 +14,8 @@ vi.mock('@/lib/auth', () => ({
 // ---------------------------------------------------------------------------
 
 import { middleware, isValidOrigin, config } from '@/middleware'
+import { getAccess } from '@/lib/auth'
+import type { Role } from '@/lib/permissions'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -34,7 +36,7 @@ function makeRequest(
     headers: new Headers(headers),
   })
   if (cookie) {
-    req.cookies.set('session', cookie)
+    req.cookies.set('better-auth.session_token', cookie)
   }
   return req
 }
@@ -143,19 +145,17 @@ describe('Middleware CSRF integration', () => {
     expect(res.status).toBe(403)
   })
 
-  it('/api/auth POST with valid Origin skips session validation', async () => {
-    const req = makeRequest('/api/auth', 'POST', {
+  it('/api/auth/* POST with valid Origin skips session validation', async () => {
+    const req = makeRequest('/api/auth/sign-in/email-otp', 'POST', {
       origin: BASE_URL,
     })
     const res = await middleware(req)
     expect(res.status).toBe(200)
-    // validateSession should not have been called
-    const { validateSession } = await import('@/lib/auth')
-    expect(validateSession).not.toHaveBeenCalled()
+    expect(getAccess).not.toHaveBeenCalled()
   })
 
-  it('/api/auth POST with bad Origin is still rejected with 403', async () => {
-    const req = makeRequest('/api/auth', 'POST', {
+  it('/api/auth/* POST with bad Origin is still rejected with 403', async () => {
+    const req = makeRequest('/api/auth/sign-in/email-otp', 'POST', {
       origin: 'http://evil.com',
     })
     const res = await middleware(req)
@@ -167,5 +167,35 @@ describe('Middleware route coverage', () => {
   it('requires a session for the accounts and signals APIs', () => {
     expect(config.matcher).toContain('/api/accounts/:path*')
     expect(config.matcher).toContain('/api/signals/:path*')
+  })
+})
+
+describe('Middleware roles', () => {
+  const as = (role: Role) =>
+    vi.mocked(getAccess).mockResolvedValue({ userId: 'u', email: 'a@example.com', name: 'A', role })
+  const call = (path: string, method = 'GET') => middleware(makeRequest(path, method, { origin: BASE_URL }, 'token'))
+
+  it('signs out someone whose access was removed', async () => {
+    vi.mocked(getAccess).mockResolvedValue(null)
+    const res = await call('/dashboard')
+    expect(res.headers.get('location')).toContain('/login?expired=1')
+    expect(res.cookies.get('better-auth.session_token')?.value).toBe('')
+  })
+
+  it('lets a User read and add feedback, but not change content', async () => {
+    as('user')
+    expect((await call('/dashboard/signals')).status).toBe(200)
+    expect((await call('/api/intake/paste', 'POST')).status).toBe(200)
+    expect((await call('/api/signals/1', 'PATCH')).status).toBe(403)
+    expect((await call('/dashboard/sources')).headers.get('location')).toBe(`${BASE_URL}/dashboard`)
+  })
+
+  it('keeps people and keys for Account Admins', async () => {
+    as('contentAdmin')
+    expect((await call('/api/signals/1', 'PATCH')).status).toBe(200)
+    expect((await call('/api/people', 'POST')).status).toBe(403)
+    expect((await call('/api/settings/api-keys')).status).toBe(403)
+    as('accountAdmin')
+    expect((await call('/api/people', 'POST')).status).toBe(200)
   })
 })

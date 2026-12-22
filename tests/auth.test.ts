@@ -1,107 +1,49 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { getTableColumns } from 'drizzle-orm'
+import { getAuthTables } from 'better-auth/db'
+import { NextRequest } from 'next/server'
+import { describe, expect, it, vi } from 'vitest'
+import * as t from '@/lib/auth-schema'
 
-// ---------------------------------------------------------------------------
-// Test constants
-// ---------------------------------------------------------------------------
+vi.mock('@/lib/db', () => ({ db: {} }))
+vi.mock('@/lib/auth-email', () => ({ canSendCodes: vi.fn(async () => false), sendSignInCode: vi.fn() }))
 
-// bcrypt hash of "test-password-123" (cost 12)
-const TEST_HASH = '$2b$12$yEOWBnZ6Dxcx7iAStT3wSO8g9NpFcesFJBeiNVCrrQ2kmofgU/wDK'
+import { auth } from '@/lib/auth'
+import { POST } from '@/app/api/auth/[...all]/route'
 
-// ---------------------------------------------------------------------------
-// Mocks
-// ---------------------------------------------------------------------------
+const TABLES = {
+  user: t.authUsers,
+  session: t.authSessions,
+  account: t.authAccounts,
+  verification: t.authVerifications,
+  rateLimit: t.authRateLimits,
+  organization: t.organizations,
+  member: t.members,
+  invitation: t.invitations,
+}
 
-const mockInsertValues = vi.fn().mockResolvedValue(undefined)
-const mockDeleteWhere = vi.fn().mockResolvedValue(undefined)
-const mockDelete = vi.fn()
+describe('auth tables', () => {
+  it('have every column this version of Better Auth uses', () => {
+    const expected = getAuthTables(auth.options)
+    expect(Object.keys(expected).sort()).toEqual(Object.keys(TABLES).sort())
+    for (const [name, table] of Object.entries(TABLES)) {
+      expect(Object.keys(getTableColumns(table)), name).toEqual(expect.arrayContaining(Object.keys(expected[name].fields)))
+    }
+  })
+})
 
-vi.mock('@/lib/db', () => ({
-  db: {
-    insert: () => ({
-      values: mockInsertValues,
-    }),
-    delete: () => {
-      mockDelete()
-      return {
-        where: mockDeleteWhere,
-        then(resolve: (v: unknown) => void) { resolve(undefined) },
-      }
+describe('auth endpoints', () => {
+  const post = (path: string, body: unknown = {}) =>
+    POST(new NextRequest(`http://localhost/api/auth${path}`, { method: 'POST', body: JSON.stringify(body) }))
+
+  it.each(['/organization/create', '/organization/invite-member', '/email-otp/request-password-reset', '/sign-up/email'])(
+    'does not expose %s',
+    async (path) => {
+      expect((await post(path)).status).toBe(404)
     },
-  },
-}))
+  )
 
-vi.mock('@/lib/schema', () => ({
-  sessions: { token: 'token', expiresAt: 'expires_at' },
-}))
-
-vi.mock('drizzle-orm', () => ({
-  eq: (...args: unknown[]) => args,
-  lt: (...args: unknown[]) => args,
-}))
-
-// ---------------------------------------------------------------------------
-// Import after mocks
-// ---------------------------------------------------------------------------
-
-import { verifyPassword, deleteAllSessions, createSession } from '@/lib/auth'
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
-describe('verifyPassword', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('returns true for correct password against bcrypt hash', async () => {
-    process.env.AUTH_PASSWORD_HASH = TEST_HASH
-    const result = await verifyPassword('test-password-123')
-    expect(result).toBe(true)
-  })
-
-  it('returns false for wrong password', async () => {
-    process.env.AUTH_PASSWORD_HASH = TEST_HASH
-    const result = await verifyPassword('wrong-password')
-    expect(result).toBe(false)
-  })
-
-  it('throws when AUTH_PASSWORD_HASH is not set', async () => {
-    delete process.env.AUTH_PASSWORD_HASH
-    await expect(verifyPassword('any-password')).rejects.toThrow(
-      'AUTH_PASSWORD_HASH environment variable not set',
-    )
-  })
-})
-
-describe('deleteAllSessions', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('calls db.delete on sessions table', async () => {
-    await deleteAllSessions()
-    expect(mockDelete).toHaveBeenCalled()
-  })
-})
-
-describe('createSession', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('returns a valid 64-char hex token', async () => {
-    const token = await createSession()
-    expect(token).toMatch(/^[a-f0-9]{64}$/)
-  })
-
-  it('inserts session into the database', async () => {
-    await createSession()
-    expect(mockInsertValues).toHaveBeenCalledWith(
-      expect.objectContaining({
-        token: expect.stringMatching(/^[a-f0-9]{64}$/),
-        expiresAt: expect.any(Date),
-      }),
-    )
+  it('says so when codes cannot be emailed', async () => {
+    const res = await post('/email-otp/send-verification-otp', { email: 'a@example.com', type: 'sign-in' })
+    expect(res.status).toBe(503)
   })
 })

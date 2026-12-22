@@ -15,7 +15,6 @@ export const PLAIN_INTEGRATION_KEYS = [
   'linear_intake_enabled',
   'intake_email_address',
   'digest_from_address',
-  'digest_recipients',
 ] as const
 export type PlainIntegrationKey = (typeof PLAIN_INTEGRATION_KEYS)[number]
 
@@ -29,10 +28,6 @@ export function parseRecipients(raw: string | null | undefined): string[] {
 export function invalidSetting(key: string, value: string): string | null {
   if (!value) return null
   switch (key) {
-    case 'digest_recipients': {
-      const bad = parseRecipients(value).find((e) => !ADDRESS.test(e))
-      return bad ? `"${bad}" isn't an email address. Separate addresses with commas.` : null
-    }
     case 'digest_from_address':
       return ADDRESS.test(value) || /^[^<>]+<[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+>$/.test(value)
         ? null
@@ -86,12 +81,11 @@ export interface EmailConfig {
   webhookSecret: string | null
   intakeAddress: string | null
   from: string | null
-  recipients: string[]
 }
 
 export async function getEmailConfig(): Promise<EmailConfig> {
   const [saved, savedKey, savedSecret] = await Promise.all([
-    plain(['intake_email_address', 'digest_from_address', 'digest_recipients']),
+    plain(['intake_email_address', 'digest_from_address']),
     getSecretSetting('api_key_resend'),
     getSecretSetting('webhook_secret_resend'),
   ])
@@ -100,6 +94,5 @@ export async function getEmailConfig(): Promise<EmailConfig> {
     webhookSecret: savedSecret || env('RESEND_WEBHOOK_SECRET'),
     intakeAddress: parseIntakeAddress(saved.intake_email_address || env('INTAKE_EMAIL_ADDRESS')),
     from: saved.digest_from_address || env('RESEND_FROM_ADDRESS'),
-    recipients: parseRecipients(saved.digest_recipients || env('DIGEST_RECIPIENTS')),
   }
 }

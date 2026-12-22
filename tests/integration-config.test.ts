@@ -49,13 +49,11 @@ describe('getLinearConfig', () => {
 })
 
 describe('getEmailConfig', () => {
-  it('reads saved values and splits recipients', async () => {
+  it('reads saved values', async () => {
     secret.api_key_resend = 're_saved'
-    plain.digest_recipients = ' a@x.example, ,b@x.example '
     plain.intake_email_address = 'Intake <In@X.example>'
     expect(await getEmailConfig()).toMatchObject({
       apiKey: 're_saved',
-      recipients: ['a@x.example', 'b@x.example'],
       intakeAddress: 'in@x.example',
       from: null,
     })
@@ -64,15 +62,12 @@ describe('getEmailConfig', () => {
 
 describe('invalidSetting', () => {
   it.each([
-    ['digest_recipients', 'a@x.example, nope'],
     ['digest_from_address', 'Acme'],
     ['intake_email_address', 'intake'],
     ['linear_intake_enabled', 'yes'],
   ])('rejects a bad %s', (key, value) => expect(invalidSetting(key, value)).toBeTruthy())
   it.each([
-    ['digest_recipients', 'a@x.example,b@x.example'],
     ['digest_from_address', 'Acme <s@x.example>'],
     ['digest_from_address', 's@x.example'],
-    ['digest_recipients', ''],
   ])('accepts %s = %s', (key, value) => expect(invalidSetting(key, value)).toBeNull())
 })

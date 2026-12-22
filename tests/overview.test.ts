@@ -21,9 +21,15 @@ it('drops made-up sources, and anything left without a market source', () => {
 })
 
 describe('writeOverview', () => {
-  const run = async (second: () => Promise<string>) => {
-    const generateText = vi.fn().mockResolvedValueOnce(answer).mockImplementationOnce(second)
-    const overview = await writeOverview({ market, inside }, { generateText } as unknown as LLMProvider)
+  const letter = JSON.stringify({
+    headline: 'H',
+    intro: 'I',
+    items: [{ item: 2, title: 'T2', what: 'W2', why: 'Y2' }, { item: 9, title: 'Invented', what: 'W', why: 'Y' }],
+    also: [{ item: 3, text: 'A' }],
+  })
+  const run = async (second: () => Promise<string>, third: () => Promise<string> = async () => letter) => {
+    const generateText = vi.fn().mockResolvedValueOnce(answer).mockImplementationOnce(second).mockImplementationOnce(third)
+    const overview = await writeOverview({ market, inside, productContext: 'Secret plan', about: 'Secret about', publicAbout: 'Acme' }, { generateText } as unknown as LLMProvider)
     return { overview: overview!, generateText }
   }
 
@@ -34,6 +40,27 @@ describe('writeOverview', () => {
     expect(generateText.mock.calls[0][0].prompt).not.toContain('A secret call')
     expect(generateText.mock.calls[1][0].prompt).toContain('A secret call')
     expect(overview.items).toEqual([item(['m1']), { ...item(['m2'], ['i1']), why: 'Said on a call', action: 'Reply' }])
+  })
+
+  it('writes the newsletter from the news alone', async () => {
+    const { overview, generateText } = await run(async () => '{"connections": []}')
+    const { system, prompt } = generateText.mock.calls[2][0]
+    expect(system).toContain('newsletter')
+    expect(prompt).toContain('Acme')
+    expect(prompt).not.toMatch(/[Ss]ecret/)
+    expect(overview.newsletter).toEqual({
+      headline: 'H',
+      intro: 'I',
+      items: [{ title: 'T2', what: 'W2', why: 'Y2', market: ['m2'] }],
+      also: [{ text: 'A', market: ['m1'] }],
+    })
+  })
+
+  it('keeps the overview when the newsletter fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { overview } = await run(async () => '{"connections": []}', async () => 'not json')
+    expect(overview.newsletter).toBeNull()
+    expect(overview.items).toHaveLength(2)
   })
 
   it('keeps the news when connecting fails', async () => {

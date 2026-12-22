@@ -1,3 +1,4 @@
+import type { Edition } from './editions'
 import type { Overview } from './overview'
 import { relations } from 'drizzle-orm'
 import {
@@ -149,7 +150,8 @@ export const signals = pgTable(
 )
 
 // ---------------------------------------------------------------------------
-// sessions — password-based auth sessions
+// sessions — from the old shared password. Unused: kept so a schema push doesn't
+// drop it under a version that still reads it. Remove once every copy is updated.
 // ---------------------------------------------------------------------------
 export const sessions = pgTable(
   'sessions',
@@ -166,7 +168,7 @@ export const sessions = pgTable(
 )
 
 // ---------------------------------------------------------------------------
-// login_attempts — tracks login attempts per IP for rate limiting
+// login_attempts — from the old shared password. Unused, as above.
 // ---------------------------------------------------------------------------
 export const loginAttempts = pgTable(
   'login_attempts',
@@ -181,6 +183,21 @@ export const loginAttempts = pgTable(
     index('login_attempts_attempted_at_idx').on(table.attemptedAt),
   ],
 )
+
+// ---------------------------------------------------------------------------
+// digest_subscribers — who gets the weekly email, whether or not they can sign
+// in (see lib/subscribers.ts). The id is also the secret in unsubscribe links.
+// ---------------------------------------------------------------------------
+export const digestSubscribers = pgTable('digest_subscribers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  email: text('email').notNull().unique(),
+  name: text('name'),
+  /** 'signals' is internal only; 'newsletter' is safe for anyone */
+  edition: varchar('edition', { length: 20 }).$type<Edition>().notNull().default('newsletter'),
+  /** False once they turn it off, so their version is still known if they come back */
+  active: boolean('active').notNull().default(true),
+})
 
 // ---------------------------------------------------------------------------
 // settings — key-value configuration (product context, preferences, etc.)
@@ -247,6 +264,7 @@ export type Session = typeof sessions.$inferSelect
 export type NewSession = typeof sessions.$inferInsert
 export type LoginAttempt = typeof loginAttempts.$inferSelect
 export type NewLoginAttempt = typeof loginAttempts.$inferInsert
+export type DigestSubscriber = typeof digestSubscribers.$inferSelect
 export type Account = typeof accounts.$inferSelect
 export type NewAccount = typeof accounts.$inferInsert
 export type FeedSource = typeof feedSources.$inferSelect

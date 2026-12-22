@@ -1,9 +1,10 @@
 import Link from 'next/link'
 import type { Signal } from '@/lib/schema'
+import { Can } from './can'
 import { SignalStatusDropdown } from './signal-status-dropdown'
 import { CopyContextButton } from '../signals/[id]/components/copy-context-button'
 import { InlineNotes } from './inline-notes'
-import { signalStatusLabel } from './format-utils'
+import { signalStatusBadge, signalStatusLabel } from './format-utils'
 import { formatRevenue } from '@/lib/revenue'
 
 export function strengthColor(strength: number): string {
@@ -65,7 +66,16 @@ export function SignalCard({ signal }: { signal: Signal }) {
           </Link>
         </h3>
         <div className="flex shrink-0 items-center gap-2">
-          <SignalStatusDropdown signalId={signal.id} status={signal.status} />
+          <Can
+            role="contentAdmin"
+            fallback={
+              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${signalStatusBadge(signal.status)}`}>
+                {signalStatusLabel(signal.status)}
+              </span>
+            }
+          >
+            <SignalStatusDropdown signalId={signal.id} status={signal.status} />
+          </Can>
           <span
             className={`flex h-7 w-7 items-center justify-center rounded-full font-mono text-xs font-semibold ${strengthBadge(signal.strength)}`}
           >
@@ -118,7 +128,9 @@ export function SignalCard({ signal }: { signal: Signal }) {
         <CopyContextButton context={buildContext(signal)} />
       </div>
 
-      <InlineNotes signalId={signal.id} initialNotes={signal.notes} />
+      <Can role="contentAdmin" fallback={signal.notes && <p className="mt-3 border-t border-edge-dim pt-3 text-xs italic text-dim">Note: {signal.notes}</p>}>
+        <InlineNotes signalId={signal.id} initialNotes={signal.notes} />
+      </Can>
     </div>
   )
 }

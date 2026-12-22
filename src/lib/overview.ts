@@ -1,6 +1,13 @@
 import { z } from 'zod'
 import type { LLMProvider } from './llm/provider'
-import { CONNECT_SYSTEM_PROMPT, OVERVIEW_SYSTEM_PROMPT, buildConnectPrompt, buildOverviewPrompt } from './llm/overview-prompt'
+import {
+  CONNECT_SYSTEM_PROMPT,
+  NEWSLETTER_SYSTEM_PROMPT,
+  OVERVIEW_SYSTEM_PROMPT,
+  buildConnectPrompt,
+  buildNewsletterPrompt,
+  buildOverviewPrompt,
+} from './llm/overview-prompt'
 import type { SynthesisInput } from './llm/types'
 
 /** The front page: what happened outside, and what it means for this company */
@@ -20,6 +27,16 @@ export interface Overview {
   also: { text: string; market: string[] }[]
   /** How many market inputs were read */
   marketRead: number
+  /** The same news for people outside the company. Null when writing it failed. */
+  newsletter?: Newsletter | null
+}
+
+/** Safe to publish: written from the news alone, never from calls or company plans */
+export interface Newsletter {
+  headline: string
+  intro: string
+  items: { title: string; what: string; why: string; market: string[] }[]
+  also: { text: string; market: string[] }[]
 }
 
 const line = z.string().trim().min(1)
@@ -31,6 +48,12 @@ const OverviewSchema = z.object({
 })
 const ConnectionsSchema = z.object({
   connections: z.array(z.object({ item: z.number().int(), why: line, action: z.string().trim().default(''), inside: ids })),
+})
+const NewsletterSchema = z.object({
+  headline: line,
+  intro: line,
+  items: z.array(z.object({ item: z.number().int(), title: line, what: line, why: line })),
+  also: z.array(z.object({ item: z.number().int(), text: line })).default([]),
 })
 
 function readJson(text: string): unknown {
@@ -68,29 +91,69 @@ export function applyConnections(items: OverviewItem[], text: string, inside: Sy
   })
 }
 
+/** Stories are numbered as in newsletterStories. One that matches no story is dropped. */
+export function parseNewsletter(text: string, stories: { market: string[] }[]): Newsletter {
+  const { headline, intro, items, also } = NewsletterSchema.parse(readJson(text))
+  const traced = <T extends { item: number }>(list: T[]) =>
+    list.flatMap(({ item, ...rest }) => (stories[item - 1] ? [{ ...rest, market: stories[item - 1].market }] : []))
+  const newsletter = { headline, intro, items: traced(items), also: traced(also) }
+  if (newsletter.items.length === 0) throw new Error('The newsletter had no stories')
+  return newsletter
+}
+
+/** Only what happened. Titles, reasons and next steps were written for the company's leader. */
+const newsletterStories = (overview: Overview) => [
+  ...overview.items.map(({ what, market }) => ({ text: what, market })),
+  ...overview.also,
+]
+
+async function writeNewsletter(overview: Overview, publicAbout: string | undefined, provider: LLMProvider): Promise<Newsletter | null> {
+  try {
+    const stories = newsletterStories(overview)
+    const answer = await provider.generateText({
+      system: NEWSLETTER_SYSTEM_PROMPT,
+      prompt: buildNewsletterPrompt(stories.map((s) => s.text), publicAbout),
+      quality: 'best',
+    })
+    return parseNewsletter(answer, stories)
+  } catch (err) {
+    console.error('[overview] newsletter failed:', err instanceof Error ? err.message : err)
+    return null
+  }
+}
+
 /** Null when there is no market input to report on */
 export async function writeOverview(
-  input: { market: SynthesisInput[]; inside: SynthesisInput[]; about?: string; productContext?: string; alreadyTold?: string[] },
+  input: { market: SynthesisInput[]; inside: SynthesisInput[]; about?: string; publicAbout?: string; productContext?: string; alreadyTold?: string[] },
   provider: LLMProvider,
 ): Promise<Overview | null> {
-  const { inside, ...news } = input
+  const { inside, publicAbout, ...news } = input
   if (news.market.length === 0) return null
   const overview = parseOverview(
     await provider.generateText({ system: OVERVIEW_SYSTEM_PROMPT, prompt: buildOverviewPrompt(news), quality: 'deep' }),
     news.market,
   )
-  if (inside.length === 0 || overview.items.length === 0) return overview
+  if (overview.items.length === 0) return overview
+  const [items, newsletter] = await Promise.all([
+    connect(overview.items, inside, provider),
+    writeNewsletter(overview, publicAbout, provider),
+  ])
+  return { ...overview, items, newsletter }
+}
+
+async function connect(items: OverviewItem[], inside: SynthesisInput[], provider: LLMProvider): Promise<OverviewItem[]> {
+  if (inside.length === 0) return items
   try {
     const answer = await provider.generateText({
       system: CONNECT_SYSTEM_PROMPT,
-      prompt: buildConnectPrompt(overview.items, inside),
+      prompt: buildConnectPrompt(items, inside),
       quality: 'best',
     })
-    return { ...overview, items: applyConnections(overview.items, answer, inside) }
+    return applyConnections(items, answer, inside)
   } catch (err) {
     // The news still stands without the links
     console.error('[overview] connecting to calls failed:', err instanceof Error ? err.message : err)
-    return overview
+    return items
   }
 }
 

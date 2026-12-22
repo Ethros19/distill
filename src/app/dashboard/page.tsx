@@ -8,6 +8,7 @@ import { WORK_SOURCES } from '@/lib/source-roles'
 import { getWebsiteScan } from '@/lib/website-scan'
 import { getEmailConfig } from '@/lib/integration-config'
 import { DashboardIntelligence } from './components/dashboard-intelligence'
+import { Can } from './components/can'
 import { SetupChecklist, getSetupStatus, isSetupComplete } from './components/setup-checklist'
 import { OverviewBrief } from './components/overview-brief'
 import { SynthesisHeader } from './components/synthesis-header'
@@ -55,7 +56,9 @@ export default async function DashboardPage() {
     <div className="space-y-6">
       {!setupComplete && (
         <div className="animate-fade-up">
-          <SetupChecklist status={setupStatus} intakeAddress={(await getEmailConfig()).intakeAddress} />
+          <Can role="contentAdmin">
+            <SetupChecklist status={setupStatus} intakeAddress={(await getEmailConfig()).intakeAddress} />
+          </Can>
         </div>
       )}
 

@@ -16,8 +16,11 @@ const mockRenderDigest = vi.fn()
 const mockDigestToHtml = vi.fn()
 vi.mock('@/lib/digest', () => ({
   renderDigest: (...args: unknown[]) => mockRenderDigest(...args),
+  renderNewsletter: (newsletter: unknown, _s: unknown, _e: unknown, links: Map<string, unknown>) => JSON.stringify([newsletter, [...links]]),
   digestToHtml: (...args: unknown[]) => mockDigestToHtml(...args),
 }))
+
+vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }) }))
 
 // Mock email module
 const mockSendDigestEmail = vi.fn()
@@ -54,12 +57,14 @@ vi.mock('@/lib/db', () => ({
 
 // Mock schema
 vi.mock('@/lib/schema', () => ({
+  inputs: { id: Symbol('inputs.id') },
   signals: { synthesisId: Symbol('signals.synthesisId') },
   syntheses: { id: Symbol('syntheses.id') },
 }))
 
 // Mock drizzle-orm operators
 vi.mock('drizzle-orm', () => ({
+  inArray: (...args: unknown[]) => args,
   eq: (...args: unknown[]) => args,
 }))
 
@@ -325,10 +330,35 @@ describe('Synthesis cron route', () => {
 
       expect(mockSendDigestEmail).toHaveBeenCalledOnce()
       const [options] = mockSendDigestEmail.mock.calls[0]
-      expect(options.html).toBe('<h1>Digest HTML</h1>')
-      expect(options.signalCount).toBe(3)
+      expect(options.signals.html).toBe('<h1>Digest HTML</h1>')
+      expect(options.signals.subject).toContain('3 signals')
+      expect(options.newsletter).toBeNull()
       expect(options.periodStart).toEqual(new Date('2026-03-17T09:00:00Z'))
       expect(options.periodEnd).toEqual(new Date('2026-03-24T09:00:00Z'))
+    })
+
+    const newsletter = { headline: 'H', intro: 'I', items: [{ title: 'T', what: 'W', why: 'Y', market: ['m1', 'm2'] }], also: [] }
+    const withOverview = (overview: unknown) =>
+      mockDbSelectWhere.mockReset().mockResolvedValueOnce(mockSignalRows).mockResolvedValueOnce([{ ...mockSynthesisRecord, overview }])
+
+    it('sends the newsletter under the company name, linking only published pages', async () => {
+      withOverview({ newsletter }).mockResolvedValueOnce([
+        { id: 'm1', source: 'rss', feedUrl: 'https://www.news.example/a' },
+        { id: 'm2', source: 'email', feedUrl: 'https://private.example' },
+      ])
+      mockDigestToHtml.mockImplementationOnce((md: string) => md)
+      await GET(makeRequest('Bearer test-secret'))
+      const [options] = mockSendDigestEmail.mock.calls[0]
+      expect(options.newsletter).toMatchObject({ subject: 'H', fromName: 'Acme' })
+      expect(options.newsletter.html).toContain('news.example')
+      expect(options.newsletter.html).not.toContain('private.example')
+    })
+
+    it('reports a newsletter that could not be written, and still sends Signals', async () => {
+      withOverview({ newsletter: null })
+      const response = await GET(makeRequest('Bearer test-secret'))
+      expect(response.status).toBe(500)
+      expect(await response.json()).toMatchObject({ digestSent: true, digestError: expect.stringContaining('newsletter') })
     })
   })
 

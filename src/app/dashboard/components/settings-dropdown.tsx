@@ -4,11 +4,11 @@ import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-export function SettingsDropdown() {
+export function SettingsDropdown({ isAccountAdmin }: { isAccountAdmin: boolean }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const pathname = usePathname()
-  const isActive = pathname.startsWith('/dashboard/settings') || pathname.startsWith('/dashboard/integrations')
+  const isActive = ['settings', 'integrations', 'people'].some((p) => pathname.startsWith(`/dashboard/${p}`))
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -57,18 +57,34 @@ export function SettingsDropdown() {
             </svg>
             Settings
           </Link>
-          <Link
-            href="/dashboard/integrations"
-            className={`flex items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-panel-alt ${
-              pathname.startsWith('/dashboard/integrations') ? 'text-ink' : 'text-dim'
-            }`}
-          >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-              <path d="M7 1v4M7 9v4M1 7h4M9 7h4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-              <circle cx="7" cy="7" r="1.5" stroke="currentColor" strokeWidth="1.2" />
-            </svg>
-            Integrations
-          </Link>
+          {isAccountAdmin && (
+            <>
+              <Link
+                href="/dashboard/integrations"
+                className={`flex items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-panel-alt ${
+                  pathname.startsWith('/dashboard/integrations') ? 'text-ink' : 'text-dim'
+                }`}
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                  <path d="M7 1v4M7 9v4M1 7h4M9 7h4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                  <circle cx="7" cy="7" r="1.5" stroke="currentColor" strokeWidth="1.2" />
+                </svg>
+                Integrations
+              </Link>
+              <Link
+                href="/dashboard/people"
+                className={`flex items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-panel-alt ${
+                  pathname.startsWith('/dashboard/people') ? 'text-ink' : 'text-dim'
+                }`}
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <circle cx="8" cy="5" r="2.75" stroke="currentColor" strokeWidth="1.2" />
+                  <path d="M2.5 14c.6-2.8 2.7-4.25 5.5-4.25S12.9 11.2 13.5 14" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+                </svg>
+                People
+              </Link>
+            </>
+          )}
         </div>
       )}
     </div>

@@ -1,74 +1,140 @@
-import crypto from 'crypto'
-import bcrypt from 'bcryptjs'
-import { eq, lt, and, gt } from 'drizzle-orm'
+import { after } from 'next/server'
+import { betterAuth } from 'better-auth'
+import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { createAccessControl } from 'better-auth/plugins/access'
+import { emailOTP } from 'better-auth/plugins/email-otp'
+import { organization } from 'better-auth/plugins/organization'
+import { defaultStatements } from 'better-auth/plugins/organization/access'
+import { eq, lt } from 'drizzle-orm'
 import { db } from './db'
-import { sessions } from './schema'
+import * as t from './auth-schema'
+import { sendSignInCode } from './auth-email'
+import { getWorkspaceProfile } from './company-config'
+import { isRole, type Role } from './permissions'
+import { removeSubscriber } from './subscribers'
 
-/** 4-hour idle timeout in milliseconds */
-const IDLE_TIMEOUT_MS = 4 * 60 * 60 * 1000
+const ac = createAccessControl(defaultStatements)
 
-/** Generate a cryptographically random 32-byte hex session token */
-export function generateSessionToken(): string {
-  return crypto.randomBytes(32).toString('hex')
+export const auth = betterAuth({
+  appName: 'Distill',
+  database: drizzleAdapter(db, {
+    provider: 'pg',
+    schema: {
+      user: t.authUsers,
+      session: t.authSessions,
+      account: t.authAccounts,
+      verification: t.authVerifications,
+      rateLimit: t.authRateLimits,
+      organization: t.organizations,
+      member: t.members,
+      invitation: t.invitations,
+    },
+  }),
+  // Checked against the database on every request, so removing someone takes effect at once
+  session: { expiresIn: 30 * 24 * 60 * 60, disableSessionRefresh: true },
+  rateLimit: { storage: 'database' },
+  advanced: {
+    // Answering before the email goes out keeps response times from showing who has an account
+    backgroundTasks: { handler: (task) => after(() => task) },
+  },
+  plugins: [
+    emailOTP({
+      sendVerificationOTP: ({ email, otp }) => sendSignInCode(email, otp),
+      expiresIn: 10 * 60,
+      allowedAttempts: 5,
+      // Per internet address. The default of 3 would block a team signing in from one office.
+      rateLimit: { window: 60, max: 10 },
+      storeOTP: 'hashed',
+      // Only people an Account Admin has added can sign in
+      disableSignUp: true,
+    }),
+    organization({
+      ac,
+      roles: {
+        accountAdmin: ac.newRole({ member: ['create', 'update', 'delete'] }),
+        contentAdmin: ac.newRole({ member: [] }),
+        user: ac.newRole({ member: [] }),
+      },
+      // The library refuses to remove or demote the last person with this role
+      creatorRole: 'accountAdmin',
+      allowUserToCreateOrganization: false,
+      disableOrganizationDeletion: true,
+    }),
+  ],
+})
+
+export interface Access {
+  userId: string
+  email: string
+  name: string
+  role: Role
 }
 
-/** Create a new session in the database with 7-day expiry */
-export async function createSession(): Promise<string> {
-  const token = generateSessionToken()
-  const now = new Date()
-  const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
-  await db.insert(sessions).values({ token, expiresAt, lastActivityAt: now })
-  return token
+/** Who is making this request, or null when they aren't signed in or no longer belong here */
+export async function getAccess(headers: Headers): Promise<Access | null> {
+  const session = await auth.api.getSession({ headers })
+  if (!session) return null
+  const [member] = await db.select({ role: t.members.role }).from(t.members).where(eq(t.members.userId, session.user.id)).limit(1)
+  if (!member || !isRole(member.role)) return null
+  const { id, email, name } = session.user
+  return { userId: id, email, name, role: member.role }
 }
 
-/** Validate a session token — check existence, absolute expiry, and idle timeout */
-export async function validateSession(token: string): Promise<{ valid: boolean; expired: boolean }> {
-  const result = await db
-    .select()
-    .from(sessions)
-    .where(eq(sessions.token, token))
-    .limit(1)
+/** This copy's company, created on first use */
+export async function getOrganizationId(): Promise<string> {
+  const find = () => db.select({ id: t.organizations.id }).from(t.organizations).limit(1)
+  const [existing] = await find()
+  if (existing) return existing.id
+  const { companyName } = await getWorkspaceProfile()
+  // The fixed slug makes two first requests at once settle on one row
+  await db
+    .insert(t.organizations)
+    .values({ id: crypto.randomUUID(), name: companyName ?? 'Distill', slug: 'default' })
+    .onConflictDoNothing()
+  return (await find())[0].id
+}
 
-  if (result.length === 0) return { valid: false, expired: false }
+export class PersonExistsError extends Error {}
 
-  const session = result[0]
-  const now = new Date()
-
-  // Check absolute 7-day expiry
-  if (new Date(session.expiresAt) <= now) {
-    await db.delete(sessions).where(eq(sessions.token, token))
-    return { valid: false, expired: true }
+/** Let someone sign in. Callers check permission first. */
+export async function addPerson(person: { email: string; name: string; role: Role }): Promise<void> {
+  const email = person.email.trim().toLowerCase()
+  const organizationId = await getOrganizationId()
+  const { internalAdapter } = await auth.$context
+  const found = await internalAdapter.findUserByEmail(email)
+  if (found) {
+    const [member] = await db.select({ id: t.members.id }).from(t.members).where(eq(t.members.userId, found.user.id)).limit(1)
+    if (member) throw new PersonExistsError()
   }
+  const user = found?.user ?? (await internalAdapter.createUser({ email, name: person.name.trim() || email, emailVerified: false }, { method: 'admin' }))
+  await auth.api.addMember({ body: { userId: user.id, organizationId, role: person.role } })
+}
 
-  // Check 4-hour idle timeout
-  if (new Date(session.lastActivityAt).getTime() + IDLE_TIMEOUT_MS <= now.getTime()) {
-    await db.delete(sessions).where(eq(sessions.token, token))
-    return { valid: false, expired: true }
+/** Forget someone who has been removed, signing them out everywhere and stopping their weekly email */
+export async function deletePerson(userId: string): Promise<void> {
+  const [gone] = await db.delete(t.authUsers).where(eq(t.authUsers.id, userId)).returning({ email: t.authUsers.email })
+  if (gone) await removeSubscriber(gone.email)
+}
+
+/**
+ * ADMIN_EMAIL becomes the first Account Admin when they first ask for a code.
+ * Does nothing once anyone is an Account Admin.
+ */
+export async function ensureFirstAdmin(email: string): Promise<void> {
+  const first = process.env.ADMIN_EMAIL?.trim().toLowerCase()
+  if (!first || email.trim().toLowerCase() !== first) return
+  const [admin] = await db.select({ id: t.members.id }).from(t.members).where(eq(t.members.role, 'accountAdmin')).limit(1)
+  if (admin) return
+  try {
+    await addPerson({ email: first, name: '', role: 'accountAdmin' })
+  } catch (error) {
+    if (!(error instanceof PersonExistsError)) throw error
   }
-
-  // Session is valid — update lastActivityAt
-  await db.update(sessions).set({ lastActivityAt: now }).where(eq(sessions.token, token))
-  return { valid: true, expired: false }
 }
 
-/** Delete a session (logout) */
-export async function deleteSession(token: string): Promise<void> {
-  await db.delete(sessions).where(eq(sessions.token, token))
-}
-
-/** Clean up expired sessions (called periodically) */
+/** Clean up expired sessions and codes (called daily) */
 export async function cleanExpiredSessions(): Promise<void> {
-  await db.delete(sessions).where(lt(sessions.expiresAt, new Date()))
-}
-
-/** Delete all sessions (session rotation on login) */
-export async function deleteAllSessions(): Promise<void> {
-  await db.delete(sessions)
-}
-
-/** Verify password against AUTH_PASSWORD_HASH env var using bcrypt comparison */
-export async function verifyPassword(password: string): Promise<boolean> {
-  const hash = process.env.AUTH_PASSWORD_HASH
-  if (!hash) throw new Error('AUTH_PASSWORD_HASH environment variable not set')
-  return bcrypt.compare(password, hash)
+  const now = new Date()
+  await db.delete(t.authSessions).where(lt(t.authSessions.expiresAt, now))
+  await db.delete(t.authVerifications).where(lt(t.authVerifications.expiresAt, now))
 }

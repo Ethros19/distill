@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { renderDigest, digestToHtml } from '@/lib/digest'
+import { renderDigest, renderNewsletter, digestToHtml } from '@/lib/digest'
 import type { LLMSignal } from '@/lib/llm/types'
 
 const mockSignals: LLMSignal[] = [
@@ -28,7 +28,7 @@ describe('renderDigest', () => {
   it('produces Markdown with header and date range', () => {
     const md = renderDigest(mockSignals, periodStart, periodEnd, 10)
 
-    expect(md).toContain('# Distill Weekly Digest')
+    expect(md).toContain('# Distill Weekly Signals')
     expect(md).toContain('Mar 17')
     expect(md).toContain('Mar 24')
   })
@@ -77,7 +77,7 @@ describe('renderDigest', () => {
   it('handles empty signals array', () => {
     const md = renderDigest([], periodStart, periodEnd, 0)
 
-    expect(md).toContain('# Distill Weekly Digest')
+    expect(md).toContain('# Distill Weekly Signals')
     expect(md).toContain('0 signals detected from 0 inputs')
     // No signal headings
     expect(md).not.toContain('## ')
@@ -141,5 +141,24 @@ describe('renderDigest with account weighting', () => {
     )
     expect(md.indexOf('Users want dark mode')).toBeLessThan(md.indexOf('Login performance is degrading'))
     expect(md).toContain('**Strength: 3** · 1 account\n')
+  })
+})
+
+describe('renderNewsletter', () => {
+  const newsletter = {
+    headline: 'A week of price rises',
+    intro: 'Hello.',
+    items: [{ title: 'Prices go up', what: 'It happened.', why: 'You may pay more.', market: ['m1', 'm2'] }],
+    also: [{ text: 'A small fact.', market: ['m3'] }],
+  }
+
+  it('links published sources and stays silent about the rest', () => {
+    const links = new Map([['m1', { url: 'https://news.example/a_(b)', label: 'news.example' }]])
+    const md = renderNewsletter(newsletter, new Date('2026-03-17T09:00:00Z'), new Date('2026-03-24T09:00:00Z'), links)
+    expect(md.match(/Source:/g)).toHaveLength(1)
+    expect(md).not.toMatch(/signal|internal|Distill/i)
+    const html = digestToHtml(md)
+    expect(html).toContain('href="https://news.example/a_(b)"')
+    for (const text of ['A week of price rises', 'You may pay more.', 'A small fact.']) expect(html).toContain(text)
   })
 })

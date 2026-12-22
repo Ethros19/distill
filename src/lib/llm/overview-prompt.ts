@@ -47,6 +47,21 @@ Write short, plain sentences. No jargon, no hype, no markdown.
 Respond with ONLY a JSON object in this exact format, listing connected items only:
 {"connections": [{"item": 1, "why": "...", "action": "...", "inside": ["id"]}]}`
 
+export const NEWSLETTER_SYSTEM_PROMPT = `You write a company's weekly newsletter. Its readers are the company's customers and followers: people in the same industry, outside the company. You get this week's numbered news stories, already chosen and checked.
+
+- Pick the 3 to 6 stories most useful to those readers and put the most useful first. The strongest of the rest can go in "also", one sentence each. Leave out any story that only matters to the company itself, that speaks badly of a competitor or customer, or that looks like a private message and not published news.
+- title: the point, in one plain sentence.
+- what: what happened, in 1-3 sentences, crediting who reported it. Every fact must be in the story you were given. Add none.
+- why: what it means for people in this industry, in 1-2 sentences. Mark your own inference with words like "likely".
+- headline: a short subject line for the week.
+- intro: one or two sentences that open the newsletter.
+- This will be published. Never mention the company's plans, product, customers, sales or strategy, and never sell. Speak to the reader as "you".
+
+Write short, plain, friendly sentences. No jargon, no hype, no markdown.
+
+Respond with ONLY a JSON object in this exact format, where "item" is the story's number:
+{"headline": "...", "intro": "...", "items": [{"item": 1, "title": "...", "what": "...", "why": "..."}], "also": [{"item": 2, "text": "..."}]}`
+
 /** Long enough for a full newsletter once its links are gone */
 const MAX_ARTICLE_CHARS = 6_000
 const MAX_CONVERSATION_CHARS = 12_000
@@ -91,4 +106,10 @@ export function buildConnectPrompt(
     return `[${i.id}] (${i.source}) ${text}`
   })
   return `MARKET OVERVIEW:\n\n${news.join('\n\n')}\n\nCALLS AND FEEDBACK:\n\n${calls.join('\n\n---\n\n')}`
+}
+
+/** Takes only what is already public: the news itself, and the company's name and topics */
+export function buildNewsletterPrompt(stories: string[], publicAbout?: string): string {
+  const list = stories.map((text, i) => `${i + 1}. ${text}`).join('\n\n')
+  return `${publicAbout ? `THE COMPANY:\n${publicAbout}\n\n` : ''}THIS WEEK'S STORIES:\n\n${list}`
 }

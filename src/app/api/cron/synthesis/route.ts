@@ -2,13 +2,32 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { inputs, signals as signalsTable, syntheses } from '@/lib/schema'
 import { runSynthesis } from '@/lib/synthesis'
-import { renderDigest, digestToHtml } from '@/lib/digest'
+import { getWorkspaceProfile } from '@/lib/company-config'
+import { digestToHtml, renderDigest, renderNewsletter } from '@/lib/digest'
 import { sendDigestEmail } from '@/lib/email'
 import { pollAllDueFeeds } from '@/lib/feed-poller'
 import { workTitle } from '@/lib/related-work'
+import { NEWS_SOURCES } from '@/lib/source-roles'
+import type { Newsletter } from '@/lib/overview'
 import { eq, inArray } from 'drizzle-orm'
 
 export const maxDuration = 300
+
+/** Published pages behind the newsletter. Anything without one, such as an email, is left out. */
+async function publicLinks(newsletter: Newsletter): Promise<Map<string, { url: string; label: string }>> {
+  const ids = [...new Set([...newsletter.items, ...newsletter.also].flatMap((story) => story.market))]
+  if (ids.length === 0) return new Map()
+  const rows = await db
+    .select({ id: inputs.id, source: inputs.source, feedUrl: inputs.feedUrl })
+    .from(inputs)
+    .where(inArray(inputs.id, ids))
+  return new Map(
+    rows.flatMap(({ id, source, feedUrl }) => {
+      if (!NEWS_SOURCES.includes(source) || !feedUrl || !/^https?:\/\//.test(feedUrl) || !URL.canParse(feedUrl)) return []
+      return [[id, { url: feedUrl, label: new URL(feedUrl).hostname.replace(/^www\./, '') }] as const]
+    }),
+  )
+}
 
 /** Weekly: synthesize the last 7 days and email the digest. Failures return a 500 so they show up in Vercel. */
 export async function GET(request: NextRequest) {
@@ -69,22 +88,33 @@ export async function GET(request: NextRequest) {
       .from(syntheses)
       .where(eq(syntheses.id, result.synthesisId))
 
-    const emailMarkdown = renderDigest(
-      llmSignals,
-      synthesisRecord.periodStart,
-      synthesisRecord.periodEnd,
-      result.inputCount,
-      synthesisRecord.overview ? synthesisRecord.digestMarkdown : null,
+    const { overview, digestMarkdown, periodStart, periodEnd } = synthesisRecord
+    const signalsEmail = digestToHtml(
+      renderDigest(llmSignals, periodStart, periodEnd, result.inputCount, overview ? digestMarkdown : null),
     )
 
-    const html = digestToHtml(emailMarkdown)
+    // A week without market news has no newsletter
+    const newsletter = overview?.newsletter
+    const { companyName } = await getWorkspaceProfile()
 
     const emailResult = await sendDigestEmail({
-      html,
-      periodStart: synthesisRecord.periodStart,
-      periodEnd: synthesisRecord.periodEnd,
-      signalCount: result.signalCount,
+      signals: { subject: `Distill Weekly Signals: ${result.signalCount} signals`, html: signalsEmail },
+      newsletter: newsletter
+        ? {
+            subject: newsletter.headline,
+            html: digestToHtml(renderNewsletter(newsletter, periodStart, periodEnd, await publicLinks(newsletter))),
+            fromName: companyName,
+          }
+        : null,
+      periodStart,
+      periodEnd,
+      origin: request.nextUrl.origin,
     })
+    // News came in but the newsletter couldn't be written: that is a failure, not a quiet week
+    const digestError = [
+      emailResult.error,
+      newsletter === null ? "The newsletter couldn't be written, so nobody got it" : null,
+    ].filter(Boolean).join('; ')
 
     return NextResponse.json({
       status: 'completed',
@@ -93,8 +123,8 @@ export async function GET(request: NextRequest) {
       signalCount: result.signalCount,
       digestSent: emailResult.sent,
       recipients: emailResult.recipients,
-      ...(emailResult.error ? { digestError: emailResult.error } : {}),
-    }, { status: emailResult.error ? 500 : 200 })
+      ...(digestError ? { digestError } : {}),
+    }, { status: digestError ? 500 : 200 })
   } catch (error) {
     console.error('Weekly cron failed:', error)
     return NextResponse.json({

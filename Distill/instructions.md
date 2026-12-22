@@ -7,7 +7,7 @@ Distill collects product feedback and industry intelligence, structures it with 
 1. **Feedback comes in** via email, paste, or RSS feeds
 2. **AI structures it** -- extracts summary, type, themes, urgency, and domain stream
 3. **Daily synthesis** clusters inputs into signals (recurring patterns with evidence)
-4. **You get a digest email** with signals, evidence, and suggested actions
+4. **You get a digest email** every week: a market newsletter, or the internal Signals version
 5. **Dashboard** shows everything in one place -- signals, streams, radar, themes, and raw inputs
 
 ---
@@ -152,14 +152,11 @@ The synthesis also considers:
 
 ## Digest Email
 
-A daily digest is sent to configured recipients (set via `DIGEST_RECIPIENTS` env var).
+A weekly email goes to everyone who has it switched on. An Account Admin manages this on the People page.
 
-The digest includes:
-- Date range covered
-- Each signal with strength rating
-- Evidence (which inputs support it)
-- Suggested actions
-- Theme tags
+There are two versions, chosen for each person:
+- **Newsletter:** the week's market news, written for customers and followers. It is made from the news alone, never from calls, signals or company plans. A week without market news has no newsletter.
+- **Signals:** internal only. The full overview with what calls and feedback add, then every signal with its strength, accounts and suggested action.
 
 ---
 
@@ -178,12 +175,12 @@ The digest includes:
 3. **Configure environment** -- Copy `.env.example` to `.env.local` and fill in:
    ```
    DATABASE_URL=           # Neon connection string (required)
-   AUTH_PASSWORD_HASH=     # Bcrypt hash — run: npx tsx scripts/hash-password.ts your-password
+   BETTER_AUTH_SECRET=     # Random string — run: openssl rand -base64 32
+   ADMIN_EMAIL=            # Your email — becomes the first Account Admin
    CRON_SECRET=            # Random string — run: openssl rand -hex 32
    ANTHROPIC_API_KEY=      # Your Anthropic API key (required for default provider)
    RESEND_API_KEY=         # Resend API key for email (required for email features)
    RESEND_WEBHOOK_SECRET=  # Webhook signing secret from Resend
-   DIGEST_RECIPIENTS=      # Comma-separated emails for daily digest
    ```
 
 4. **Run migrations**
@@ -242,7 +239,8 @@ Edit the schedule and redeploy to change when jobs run.
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `DATABASE_URL` | Yes | Neon Postgres connection string |
-| `AUTH_PASSWORD_HASH` | Yes | Bcrypt hash of dashboard password (`npx tsx scripts/hash-password.ts`) |
+| `BETTER_AUTH_SECRET` | Yes | Signs sessions and sign-in codes (`openssl rand -base64 32`) |
+| `ADMIN_EMAIL` | Yes | Becomes the first Account Admin |
 | `CRON_SECRET` | Yes | Bearer token for cron endpoint auth (`openssl rand -hex 32`) |
 | `LLM_PROVIDER` | No | `anthropic` (default), `openai`, or `ollama` |
 | `ANTHROPIC_API_KEY` | Yes* | Anthropic API key (*required if using Anthropic) |
@@ -251,7 +249,6 @@ Edit the schedule and redeploy to change when jobs run.
 | `RESEND_API_KEY` | Yes | Resend API key for email intake + digest |
 | `RESEND_WEBHOOK_SECRET` | Yes | Webhook signing secret from Resend |
 | `RESEND_FROM_ADDRESS` | No | Digest sender address |
-| `DIGEST_RECIPIENTS` | No | Comma-separated emails for digest delivery |
 | `BLOB_READ_WRITE_TOKEN` | No | Vercel Blob token for digest archival |
 | `LINEAR_API_KEY` | No | Linear API key for push-to-Linear |
 | `LINEAR_TEAM_ID` | No | Linear team UUID for issue creation |

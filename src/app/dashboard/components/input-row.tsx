@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { Input } from '@/lib/schema'
 import { formatTimeAgo, statusBadge, typeBadge, typeLabel } from './format-utils'
 import { streamBadgeStyle } from '@/lib/stream-utils'
+import { hasRole } from '@/lib/permissions'
 import { useWorkspace } from './workspace-context'
 
 interface StreamOption {
@@ -47,7 +48,8 @@ export function InputRow({
   const [savingNotes, setSavingNotes] = useState(false)
   const [showSaved, setShowSaved] = useState(false)
   const [expanded, setExpanded] = useState(false)
-  const { streams: workspaceStreams } = useWorkspace()
+  const { streams: workspaceStreams, role } = useWorkspace()
+  const canEdit = hasRole(role, 'contentAdmin')
   const [currentStream, setCurrentStream] = useState(input.stream ?? '')
   const [updatingStream, setUpdatingStream] = useState(false)
   const [currentAccount, setCurrentAccount] = useState(
@@ -252,7 +254,9 @@ export function InputRow({
           {input.status === 'processed' && !isFeedback && (
             <p className="mt-1 text-[10px] text-muted">Industry context for synthesis</p>
           )}
-          {editingNotes ? (
+          {!canEdit ? (
+            savedNotes && <p className="mt-1.5 text-xs text-dim">Note: {savedNotes}</p>
+          ) : editingNotes ? (
             <div className="mt-1.5">
               <textarea
                 ref={notesRef}
@@ -300,7 +304,7 @@ export function InputRow({
           {input.status === 'processed' && (
             <button
               onClick={handleToggleFeedback}
-              disabled={toggling}
+              disabled={toggling || !canEdit}
               className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors disabled:opacity-50 ${
                 isFeedback
                   ? 'bg-sig-low/10 text-sig-low hover:bg-sig-low/20'
@@ -327,7 +331,7 @@ export function InputRow({
             <select
               value={currentAccount}
               onChange={(e) => handleAccountChange(e.target.value)}
-              disabled={updatingAccount}
+              disabled={updatingAccount || !canEdit}
               aria-label="Account"
               title={
                 input.accountMatchedBy === 'manual'
@@ -355,7 +359,7 @@ export function InputRow({
           <select
             value={currentStream}
             onChange={(e) => handleStreamChange(e.target.value)}
-            disabled={updatingStream}
+            disabled={updatingStream || !canEdit}
             className="rounded-full px-2 py-0.5 text-[10px] font-medium border-0 cursor-pointer disabled:opacity-50"
             style={currentStream ? streamBadgeStyle(workspaceStreams, currentStream) : { backgroundColor: 'var(--panel-alt)', color: 'var(--muted)' }}
           >
@@ -366,7 +370,7 @@ export function InputRow({
               </option>
             ))}
           </select>
-          {showForceDelete ? (
+          {!canEdit ? null : showForceDelete ? (
             <div className="flex items-center gap-1.5">
               <span className="text-[10px] text-sig-mid">Referenced by signals</span>
               <button

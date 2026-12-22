@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { StreamConfig } from '@/lib/stream-utils'
+import { Can } from '../components/can'
 import { ApiKeyForm } from '../integrations/api-key-form'
 import { StreamEditor } from '../settings/stream-editor'
 import { SuggestedSources } from '../sources/components/SuggestedSources'
@@ -75,12 +76,17 @@ export function SetupFlow({
   return (
     <div className="space-y-4">
       {!aiReady && (
-        <div className="space-y-2">
-          <p className="text-sm text-dim">
-            First, connect an AI provider with your own key. It is stored encrypted, and you pay the provider directly.
-          </p>
-          <ApiKeyForm envProvider={aiProvider} onSaved={() => router.refresh()} />
-        </div>
+        <Can
+          role="accountAdmin"
+          fallback={<p className="text-sm text-dim">No AI provider is connected yet. Ask an Account Admin to add one on the Integrations page.</p>}
+        >
+          <div className="space-y-2">
+            <p className="text-sm text-dim">
+              First, connect an AI provider with your own key. It is stored encrypted, and you pay the provider directly.
+            </p>
+            <ApiKeyForm envProvider={aiProvider} onSaved={() => router.refresh()} />
+          </div>
+        </Can>
       )}
 
       <Step
