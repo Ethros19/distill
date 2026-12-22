@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import type { FeedSource } from '@/lib/schema'
+import { useWorkspace } from '../../components/workspace-context'
 
 export function FeedFormModal({
   mode,
@@ -16,6 +17,7 @@ export function FeedFormModal({
   onClose: () => void
 }) {
   const router = useRouter()
+  const { streams } = useWorkspace()
   const dialogRef = useRef<HTMLDialogElement>(null)
 
   const [url, setUrl] = useState('')
@@ -198,9 +200,13 @@ export function FeedFormModal({
               maxLength={50}
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              placeholder="e.g., AI News, Events"
+              list="feed-categories"
+              placeholder="Pick one, or leave empty to let the AI choose a stream"
               className="mt-1 block w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             />
+            <datalist id="feed-categories">
+              {streams.flatMap((s) => (s.categories ?? []).map((c) => <option key={`${s.id}:${c}`} value={c}>{s.label}</option>))}
+            </datalist>
           </div>
 
         </div>

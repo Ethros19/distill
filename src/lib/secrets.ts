@@ -21,6 +21,9 @@ export const SECRET_SETTING_KEYS = [
   'api_key_openai',
   'api_key_linear',
   'api_key_granola',
+  'api_key_resend',
+  'webhook_secret_resend',
+  'webhook_secret_linear',
 ] as const
 export type SecretSettingKey = (typeof SECRET_SETTING_KEYS)[number]
 

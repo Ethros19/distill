@@ -6,7 +6,6 @@ Open-source signal intelligence system for product teams. Self-hosted web app.
 - Next.js (App Router, TypeScript)
 - Vercel (hosting, cron jobs)
 - Vercel Postgres / Neon (database)
-- Vercel Blob (file storage)
 - Anthropic Claude API (default LLM, swappable)
 - Resend (email intake webhook + digest delivery)
 

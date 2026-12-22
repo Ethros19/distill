@@ -5,7 +5,8 @@ import type { ReactNode } from 'react'
 import { db } from '@/lib/db'
 import { feedSources, inputs } from '@/lib/schema'
 import { eq, desc, sql, max, count } from 'drizzle-orm'
-import { CATEGORY_TO_STREAM } from '@/lib/stream-utils'
+import { getStreams } from '@/lib/stream-config'
+import { categoryToStream } from '@/lib/stream-utils'
 import {
   CONNECTION_TYPE_LABELS,
   getSourceConnections,
@@ -65,7 +66,7 @@ function connectionMeta(connection: SourceConnection, stats: IntakeStats): strin
 const TYPE_ORDER: ConnectionType[] = ['calls', 'email', 'work']
 
 export default async function SourcesPage() {
-  const [feeds, intakeRows, connections, report] = await Promise.all([
+  const [feeds, intakeRows, connections, report, streams] = await Promise.all([
     db
       .select({
         id: feedSources.id,
@@ -88,6 +89,7 @@ export default async function SourcesPage() {
       .groupBy(inputs.source),
     getSourceConnections(),
     getLastReport(),
+    getStreams(),
   ])
 
   const stats: IntakeStats = new Map(
@@ -98,7 +100,7 @@ export default async function SourcesPage() {
   const activeStreams = new Set<string>()
   for (const feed of feeds) {
     if (feed.enabled && !feed.lastError && feed.lastPolledAt && feed.category) {
-      const stream = CATEGORY_TO_STREAM[feed.category]
+      const stream = categoryToStream(streams, feed.category)
       if (stream) activeStreams.add(stream)
     }
   }

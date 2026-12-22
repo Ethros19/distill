@@ -1,7 +1,8 @@
 import { db } from '@/lib/db'
 import { signals, inputs } from '@/lib/schema'
 import { count, gte, eq, desc, sql } from 'drizzle-orm'
-import { STREAM_LABELS } from '@/lib/stream-utils'
+import { getStreams } from '@/lib/stream-config'
+import { labelFromStreams } from '@/lib/stream-utils'
 
 export async function MetricCardsSection() {
   const [
@@ -37,7 +38,7 @@ export async function MetricCardsSection() {
 
   const topStreamRaw = topStreamRow[0]?.stream ?? null
   const topStreamLabel = topStreamRaw
-    ? (STREAM_LABELS[topStreamRaw] ?? topStreamRaw)
+    ? labelFromStreams(await getStreams(), topStreamRaw)
     : 'None'
 
   const metrics = [

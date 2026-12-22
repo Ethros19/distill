@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import type { StreamConfig } from '../../../../distill.config'
+import { useRouter } from 'next/navigation'
+import type { StreamConfig } from '@/lib/stream-utils'
 
 const EMPTY_STREAM: StreamConfig = {
   id: '',
@@ -15,7 +16,17 @@ const PRESET_COLORS = [
   '#3D8A4A', '#ec4899', '#06b6d4', '#ef4444', '#8b5cf6',
 ]
 
-export function StreamEditor({ initialStreams }: { initialStreams: StreamConfig[] }) {
+export function StreamEditor({
+  initialStreams,
+  unsaved = false,
+  onSaved,
+}: {
+  initialStreams: StreamConfig[]
+  /** The initial streams are a suggestion that hasn't been saved yet */
+  unsaved?: boolean
+  onSaved?: () => void
+}) {
+  const router = useRouter()
   const [streams, setStreams] = useState<StreamConfig[]>(initialStreams)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -24,7 +35,7 @@ export function StreamEditor({ initialStreams }: { initialStreams: StreamConfig[
   const [dragIdx, setDragIdx] = useState<number | null>(null)
   const [dropIdx, setDropIdx] = useState<number | null>(null)
 
-  const dirty = JSON.stringify(streams) !== JSON.stringify(initialStreams)
+  const dirty = (unsaved && !saved) || JSON.stringify(streams) !== JSON.stringify(initialStreams)
 
   function updateStream(idx: number, patch: Partial<StreamConfig>) {
     setStreams((prev) => prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)))
@@ -86,6 +97,8 @@ export function StreamEditor({ initialStreams }: { initialStreams: StreamConfig[
       })
       if (res.ok) {
         setSaved(true)
+        router.refresh()
+        onSaved?.()
       } else {
         const data = await res.json()
         setError(data.error || 'Save failed')
@@ -304,7 +317,7 @@ export function StreamEditor({ initialStreams }: { initialStreams: StreamConfig[
         </button>
         {saved && (
           <span className="text-xs text-sig-low">
-            Saved. Changes take effect on next page load.
+            Saved. New inputs are sorted into these streams from now on.
           </span>
         )}
       </div>

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { inputs, signals, accounts } from '@/lib/schema'
-import { STREAM_VALUES, isValidStream } from '@/lib/stream-utils'
+import { getStreams } from '@/lib/stream-config'
 import { refreshSignalImpact, signalIdsForInput, resolveAccountLink } from '@/lib/account-impact'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -41,8 +41,11 @@ export async function PATCH(
     if (is_feedback !== undefined && typeof is_feedback !== 'boolean') {
       return NextResponse.json({ error: 'is_feedback must be a boolean' }, { status: 400 })
     }
-    if (stream !== undefined && stream !== null && !isValidStream(stream)) {
-      return NextResponse.json({ error: `stream must be one of: ${STREAM_VALUES.join(', ')} or null` }, { status: 400 })
+    if (stream !== undefined && stream !== null) {
+      const ids = (await getStreams()).map((s) => s.id)
+      if (!ids.includes(stream)) {
+        return NextResponse.json({ error: `stream must be one of: ${ids.join(', ')} or null` }, { status: 400 })
+      }
     }
     if (
       account_id !== undefined &&

@@ -6,8 +6,8 @@ import { signals, inputs } from '@/lib/schema'
 import {
   verifyLinearWebhook,
   mapLinearStateToSignalStatus,
-  isLinearIntakeEnabled,
 } from '@/lib/linear'
+import { getLinearConfig } from '@/lib/integration-config'
 import { structureInput } from '@/lib/structurer'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import { resolveAccountLink } from '@/lib/account-impact'
@@ -17,7 +17,8 @@ export async function POST(request: NextRequest) {
     const rawBody = await request.text()
     const signature = request.headers.get('linear-signature') ?? ''
 
-    if (!signature || !verifyLinearWebhook(rawBody, signature)) {
+    const linear = await getLinearConfig()
+    if (!signature || !verifyLinearWebhook(rawBody, signature, linear.webhookSecret)) {
       return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
     }
 
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
     }
 
     // --- Linear as intake source ---
-    if (isLinearIntakeEnabled() && event.action === 'create') {
+    if (linear.intakeEnabled && event.action === 'create') {
       let result: string | null = null
 
       switch (event.type) {

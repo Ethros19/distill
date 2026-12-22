@@ -50,7 +50,10 @@ export default async function SettingsPage() {
         </h3>
         <p className="mt-1 text-xs text-muted">
           Define your domain streams. Each stream represents a category of intelligence
-          that Distill tracks and synthesizes. The AI uses stream descriptions to classify incoming content.
+          that Distill tracks and synthesizes. The AI uses stream descriptions to classify incoming content.{' '}
+          <Link href="/dashboard/setup" className="text-accent hover:text-ink">
+            Get suggestions for your company
+          </Link>
         </p>
         <div className="mt-4">
           <StreamEditor initialStreams={streams} />

@@ -96,10 +96,10 @@ Open [http://localhost:3000](http://localhost:3000) and log in with your passwor
 
 The dashboard shows a guided checklist on first login:
 
-1. **Configure your streams** -- define your intelligence categories (or keep the defaults)
+1. **Set up your streams** -- describe your company and Distill suggests what to watch, in any industry
 2. **Describe your product** -- give the AI context about what you've already built
 3. **Add your first input** -- paste a customer quote, support ticket, or observation
-4. **Set up RSS feeds** -- add news sources or seed 24+ curated feeds with one click
+4. **Set up RSS feeds** -- Distill finds publications that fit your streams and checks each one works
 5. **Run your first synthesis** -- let Distill analyze your inputs and surface signals
 
 There's also an optional step, **Forward LinkedIn posts**, which links to the forwarding steps on the Integrations page (see [LinkedIn posts](#linkedin-posts)).
@@ -126,21 +126,23 @@ Vercel auto-detects Next.js and reads `vercel.json` for cron schedules. For cron
 
 These are not required to use Distill. Add them when you're ready.
 
+Each value below can be saved in the app on the **Integrations** page, or set as an environment variable. A value saved in the app wins. Saved keys are encrypted, which needs `SECRETS_ENCRYPTION_KEY` (see `.env.example`).
+
 ### Email intake and digest (Resend)
 
-Lets users send feedback via email and receive daily digest summaries.
+Lets users send feedback via email and sends the synthesis digest.
 
 1. Add a domain in [Resend](https://resend.com) (e.g., `signals.yourdomain.com`)
 2. Set up an inbound webhook pointing to `https://your-app.vercel.app/api/webhooks/resend`
-3. Add these env vars:
+3. Save these on the Integrations page, or as env vars:
 
 | Variable | What it does |
 |----------|-------------|
 | `RESEND_API_KEY` | [resend.com/api-keys](https://resend.com/api-keys) |
 | `RESEND_WEBHOOK_SECRET` | Resend dashboard > Webhooks > Signing Secret |
 | `INTAKE_EMAIL_ADDRESS` | The address Resend receives on (e.g., `intake@signals.yourdomain.com`). Optional; shown in setup steps so users know where to forward mail |
-| `RESEND_FROM_ADDRESS` | Digest sender address (e.g., `Distill <signals@yourdomain.com>`) |
-| `DIGEST_RECIPIENTS` | Comma-separated emails for the daily digest |
+| `RESEND_FROM_ADDRESS` | Digest sender address (e.g., `Distill <signals@yourdomain.com>`), on a domain verified in Resend. Required to send the digest |
+| `DIGEST_RECIPIENTS` | Comma-separated emails for the digest |
 
 ### Linear integration
 
@@ -162,7 +164,7 @@ To enable sync and intake:
 1. In Linear, go to Settings > API > Webhooks > New webhook
 2. Set URL to `https://your-app.vercel.app/api/webhooks/linear`
 3. Subscribe to: Issues, Comments, Customer requests, Project updates, Initiative updates, Documents
-4. Copy the signing secret and add these env vars:
+4. Copy the signing secret, then save these on the Integrations page or as env vars:
 
 | Variable | What it does |
 |----------|-------------|
@@ -207,7 +209,7 @@ Model names are configurable per provider. See `.env.example` for override varia
 
 ### Company branding
 
-Set `COMPANY_NAME` and `COMPANY_DESCRIPTION` env vars to personalize the Intelligence Radar analysis (e.g., "What this means for Acme Corp"). Without these, prompts use generic phrasing.
+Set your company name and description in **Setup** (or as the `COMPANY_NAME` and `COMPANY_DESCRIPTION` env vars) to personalize the Intelligence Radar analysis (e.g., "What this means for Acme Corp"). Without these, prompts use generic phrasing.
 
 You can also set a company name and upload a logo from **Settings** in the dashboard -- these override the env vars and appear in the header.
 
@@ -250,7 +252,7 @@ Cross-stream synthesis view with AI-generated narrative, market validation, cros
 Raw data reference layer with paginated list, filtering by status/stream/keyword, source health panel, stream coverage grid, and per-input controls (notes, feedback classification, account, delete).
 
 ### Sources
-Feed source management: add RSS/Atom feeds, enable/disable, view health status, manual poll, and seed 24+ curated feeds with one button.
+Feed source management: add RSS/Atom feeds, enable/disable, view health status, manual poll, and get recommendations for new sources that fit your streams.
 
 ### Integrations
 View all connected and available integrations at `/dashboard/integrations`. Shows connection status for Linear (push, two-way sync, intake), Resend (email intake, digest), AI providers, and MCP server. Configure AI provider API keys directly from the UI (stored in database, overrides env vars). Inline setup instructions for each unconfigured integration. Planned integrations (Slack, GitHub) shown for visibility.
@@ -313,7 +315,7 @@ Configured in `vercel.json`. Requires `CRON_SECRET` env var.
 | Job | Schedule | What it does |
 |-----|----------|--------------|
 | `/api/cron/daily` | 6:30am UTC daily | Retries structuring for failed/unprocessed inputs, cleans expired sessions |
-| `/api/cron/synthesis` | 7:00am UTC daily | Polls RSS feeds, runs synthesis on recent inputs, generates narrative, sends digest email |
+| `/api/cron/synthesis` | Not scheduled by default; add it to `vercel.json` to send the digest | Polls RSS feeds, runs synthesis on recent inputs, generates narrative, sends digest email |
 
 Edit `vercel.json` to change the schedule. Manual synthesis is available via the dashboard button or `POST /api/synthesis`.
 
@@ -352,7 +354,6 @@ export const streams: StreamConfig[] = [
 | **Database** | Neon Postgres (via Drizzle ORM) |
 | **LLM** | Anthropic Claude (default), OpenAI, or Ollama |
 | **Email** | Resend (inbound webhook + outbound digest) |
-| **Storage** | Vercel Blob (digest archival) |
 | **Integrations** | Linear (issues), MCP Server (Claude Desktop) |
 
 ## Database

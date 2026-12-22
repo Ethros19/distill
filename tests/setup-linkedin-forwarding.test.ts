@@ -1,16 +1,21 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 // The checklist module also exports its DB query; keep the DB out of these tests.
 vi.mock('@/lib/db', () => ({ db: {} }))
+const emailConfig = vi.hoisted(() => ({ intakeAddress: null as string | null, apiKey: null as string | null, webhookSecret: null as string | null }))
+vi.mock('@/lib/integration-config', () => ({
+  getEmailConfig: async () => emailConfig,
+  getLinearConfig: async () => ({ configured: false, intakeEnabled: false, webhookSecret: null }),
+}))
 vi.mock('@/lib/granola', () => ({ isGranolaConfigured: async () => false }))
 
 import {
   LINKEDIN_FORWARDING_FILTER,
   LINKEDIN_NEWSLETTER_SENDER,
   LINKEDIN_NOTIFICATION_SENDER,
-  getIntakeAddress,
+  parseIntakeAddress,
   linkedInForwardingSteps,
 } from '@/lib/intake-email'
 import {
@@ -33,28 +38,24 @@ const allRequiredDone: SetupStatus = {
   hasLinkedIn: false,
 }
 
-afterEach(() => {
-  vi.unstubAllEnvs()
-})
-
 // ---------------------------------------------------------------------------
-// getIntakeAddress
+// parseIntakeAddress
 // ---------------------------------------------------------------------------
 
-describe('getIntakeAddress', () => {
-  it('reads INTAKE_EMAIL_ADDRESS', () => {
-    expect(getIntakeAddress({ INTAKE_EMAIL_ADDRESS: ADDRESS })).toBe(ADDRESS)
+describe('parseIntakeAddress', () => {
+  it('reads a plain address', () => {
+    expect(parseIntakeAddress(ADDRESS)).toBe(ADDRESS)
   })
 
   it('accepts a "Name <address>" form and normalises case and spaces', () => {
-    expect(getIntakeAddress({ INTAKE_EMAIL_ADDRESS: ' Distill <Intake@Signals.Example.com> ' })).toBe(ADDRESS)
+    expect(parseIntakeAddress(' Distill <Intake@Signals.Example.com> ')).toBe(ADDRESS)
   })
 
   it('returns null when unset, blank or not an address', () => {
-    expect(getIntakeAddress({})).toBeNull()
-    expect(getIntakeAddress({ INTAKE_EMAIL_ADDRESS: '  ' })).toBeNull()
-    expect(getIntakeAddress({ INTAKE_EMAIL_ADDRESS: 'intake' })).toBeNull()
-    expect(getIntakeAddress({ INTAKE_EMAIL_ADDRESS: 'a b@example.com' })).toBeNull()
+    expect(parseIntakeAddress(undefined)).toBeNull()
+    expect(parseIntakeAddress('  ')).toBeNull()
+    expect(parseIntakeAddress('intake')).toBeNull()
+    expect(parseIntakeAddress('a b@example.com')).toBeNull()
   })
 })
 
@@ -93,9 +94,9 @@ describe('linkedInForwardingSteps', () => {
     expect(text).not.toMatch(/security-noreply|messages-noreply/)
   })
 
-  it('without a configured address, starts by saying which variable to set', () => {
+  it('without a configured address, starts by saying where to add one', () => {
     const steps = linkedInForwardingSteps(null)
-    expect(steps[0]).toContain('INTAKE_EMAIL_ADDRESS')
+    expect(steps[0]).toContain('Integrations page')
     expect(steps.join('\n')).toContain('your Distill intake address')
   })
 })
@@ -153,14 +154,6 @@ describe('setup checklist LinkedIn step', () => {
     expect(html).not.toContain(`forward them to ${ADDRESS}`)
     expect(html).not.toContain('Optional')
   })
-
-  it('reads the address from the environment by default', () => {
-    vi.stubEnv('INTAKE_EMAIL_ADDRESS', ADDRESS)
-    const html = renderToStaticMarkup(
-      createElement(SetupChecklist, { status: { ...allRequiredDone, hasSynthesis: false } }),
-    )
-    expect(html).toContain(ADDRESS)
-  })
 })
 
 // ---------------------------------------------------------------------------
@@ -174,8 +167,7 @@ async function renderLinkedInCard(): Promise<string> {
 
 describe('Sources page LinkedIn card', () => {
   it('shows the forwarding steps with the configured address, even once Resend is connected', async () => {
-    vi.stubEnv('RESEND_API_KEY', 're_test')
-    vi.stubEnv('INTAKE_EMAIL_ADDRESS', ADDRESS)
+    Object.assign(emailConfig, { apiKey: 're_test', webhookSecret: 'whsec_test', intakeAddress: ADDRESS })
     const html = await renderLinkedInCard()
 
     expect(html).toContain('id="linkedin"')
@@ -184,11 +176,10 @@ describe('Sources page LinkedIn card', () => {
     expect(html).toContain(LINKEDIN_NOTIFICATION_SENDER)
   })
 
-  it('names the variable to set when no address is configured', async () => {
-    vi.stubEnv('RESEND_API_KEY', '')
-    vi.stubEnv('INTAKE_EMAIL_ADDRESS', '')
+  it('says where to add the address when no address is configured', async () => {
+    Object.assign(emailConfig, { apiKey: null, webhookSecret: null, intakeAddress: null })
     const html = await renderLinkedInCard()
     expect(html).toContain('LinkedIn (Email Forwarding)')
-    expect(html).toContain('set INTAKE_EMAIL_ADDRESS')
+    expect(html).toContain('on the Integrations page')
   })
 })

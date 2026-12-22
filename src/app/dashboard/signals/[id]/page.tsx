@@ -5,7 +5,9 @@ import { notFound } from 'next/navigation'
 import { db } from '@/lib/db'
 import { signals, inputs } from '@/lib/schema'
 import { eq, inArray } from 'drizzle-orm'
-import { signalStatusBadge, signalStatusLabel, streamBadgeStyle, streamLabel } from '../../components/format-utils'
+import { signalStatusBadge, signalStatusLabel } from '../../components/format-utils'
+import { getStreams } from '@/lib/stream-config'
+import { labelFromStreams, streamBadgeStyle } from '@/lib/stream-utils'
 import { strengthColor, accountReach } from '../../components/signal-card'
 import { StatusControls } from './components/status-controls'
 import { LinearPushButton } from './components/linear-push-button'
@@ -58,7 +60,7 @@ export default async function SignalDetailPage({
   const signal = await getSignal(id)
   if (!signal) notFound()
 
-  const linearConfigured = isLinearConfigured()
+  const [linearConfigured, streams] = await Promise.all([isLinearConfigured(), getStreams()])
 
   // Find prev/next signals (same synthesis, in the default impact order, then id)
   const siblings = await db
@@ -115,7 +117,7 @@ export default async function SignalDetailPage({
     evidenceInputs.forEach((input, i) => {
       contextLines.push('')
       contextLines.push(`### Input ${i + 1}${input.source ? ` (${input.source})` : ''}`)
-      if (input.stream) contextLines.push(`- Stream: ${streamLabel(input.stream)}`)
+      if (input.stream) contextLines.push(`- Stream: ${labelFromStreams(streams, input.stream)}`)
       if (input.contributor) contextLines.push(`- Contributor: ${input.contributor}`)
       const accountName = accountInfo.accountNameByInput.get(input.id)
       if (accountName) contextLines.push(`- Account: ${accountName}`)
@@ -359,9 +361,9 @@ export default async function SignalDetailPage({
                   <span
                     key={key}
                     className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium"
-                    style={streamBadgeStyle(key)}
+                    style={streamBadgeStyle(streams, key)}
                   >
-                    {streamLabel(key)} ({ct})
+                    {labelFromStreams(streams, key)} ({ct})
                   </span>
                 ))}
               {streamCounts['untagged'] && (
@@ -390,8 +392,8 @@ export default async function SignalDetailPage({
                   </p>
                   <div className="flex shrink-0 items-center gap-1.5">
                     {input.stream && (
-                      <span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={streamBadgeStyle(input.stream)}>
-                        {streamLabel(input.stream)}
+                      <span className="rounded-full px-2 py-0.5 text-[11px] font-medium" style={streamBadgeStyle(streams, input.stream)}>
+                        {labelFromStreams(streams, input.stream)}
                       </span>
                     )}
                     {input.type && (

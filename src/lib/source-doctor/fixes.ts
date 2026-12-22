@@ -1,3 +1,4 @@
+import { getEmailConfig } from '@/lib/integration-config'
 import { and, asc, eq, ne } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { feedSources, inputs } from '@/lib/schema'
@@ -136,8 +137,8 @@ async function removeMissingFolders(folderIds: string): Promise<FixResult> {
 }
 
 async function enableResendWebhook(webhookId: string): Promise<FixResult> {
-  const apiKey = process.env.RESEND_API_KEY
-  if (!apiKey) throw new FixError('RESEND_API_KEY is not set')
+  const { apiKey } = await getEmailConfig()
+  if (!apiKey) throw new FixError('No Resend API key is set')
   const headers = { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }
   const id = encodeURIComponent(webhookId)
 

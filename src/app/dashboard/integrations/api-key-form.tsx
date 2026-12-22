@@ -8,7 +8,7 @@ const PROVIDERS = [
   { value: 'ollama', label: 'Ollama', keyField: 'ollama_base_url', placeholder: 'http://localhost:11434' },
 ] as const
 
-export function ApiKeyForm({ envProvider }: { envProvider: string }) {
+export function ApiKeyForm({ envProvider, onSaved }: { envProvider: string; onSaved?: () => void }) {
   const [provider, setProvider] = useState(envProvider)
   const [keys, setKeys] = useState<Record<string, string>>({})
   const [keysSet, setKeysSet] = useState<Record<string, boolean>>({})
@@ -59,6 +59,7 @@ export function ApiKeyForm({ envProvider }: { envProvider: string }) {
         setError(data.error || 'Failed to save')
       } else {
         setSaved(true)
+        onSaved?.()
         if (active && keys[active.keyField]) {
           setKeysSet((prev) => ({ ...prev, [active.keyField]: true }))
           setKeys((prev) => ({ ...prev, [active.keyField]: '' }))

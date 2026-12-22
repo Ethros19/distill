@@ -37,6 +37,11 @@ function createOllamaResponse(content: object | string) {
   }
 }
 
+const streams = [
+  { id: 'product', label: 'Customer Feedback', description: 'Direct feedback', hex: '#000' },
+  { id: 'crop-prices', label: 'Crop Prices', description: 'Grain and produce markets', hex: '#111' },
+]
+
 describe('OllamaProvider', () => {
   let provider: OllamaProvider
   let originalFetch: typeof globalThis.fetch
@@ -56,7 +61,7 @@ describe('OllamaProvider', () => {
       globalThis.fetch = vi.fn().mockResolvedValue(createOllamaResponse(mockStructuredResponse))
 
       const result = await provider.structure({
-        content: 'I want dark mode',
+        streams, content: 'I want dark mode',
         source: 'email',
         contributor: 'user@test.com',
       })
@@ -81,7 +86,7 @@ describe('OllamaProvider', () => {
       })
 
       const result = await provider.structure({
-        content: 'I want dark mode',
+        streams, content: 'I want dark mode',
         source: 'email',
         contributor: 'user@test.com',
       })
@@ -94,7 +99,7 @@ describe('OllamaProvider', () => {
       globalThis.fetch = mockFetch
 
       await provider.structure({
-        content: 'test',
+        streams, content: 'test',
         source: 'email',
         contributor: 'user@test.com',
       })
@@ -116,11 +121,11 @@ describe('OllamaProvider', () => {
       globalThis.fetch = vi.fn().mockRejectedValue(new Error('Connection refused'))
 
       await expect(
-        provider.structure({ content: 'test', source: 'email', contributor: 'user@test.com' }),
+        provider.structure({ streams, content: 'test', source: 'email', contributor: 'user@test.com' }),
       ).rejects.toThrow(LLMError)
 
       await expect(
-        provider.structure({ content: 'test', source: 'email', contributor: 'user@test.com' }),
+        provider.structure({ streams, content: 'test', source: 'email', contributor: 'user@test.com' }),
       ).rejects.toMatchObject({
         provider: 'ollama',
         operation: 'structure',
@@ -135,7 +140,7 @@ describe('OllamaProvider', () => {
       })
 
       await expect(
-        provider.structure({ content: 'test', source: 'email', contributor: 'user@test.com' }),
+        provider.structure({ streams, content: 'test', source: 'email', contributor: 'user@test.com' }),
       ).rejects.toThrow(LLMError)
     })
 
@@ -150,7 +155,7 @@ describe('OllamaProvider', () => {
       })
 
       await expect(
-        provider.structure({ content: 'test', source: 'email', contributor: 'user@test.com' }),
+        provider.structure({ streams, content: 'test', source: 'email', contributor: 'user@test.com' }),
       ).rejects.toThrow(LLMError)
     })
   })
@@ -209,7 +214,7 @@ describe('OllamaProvider', () => {
       // The module-level const is already evaluated, so we verify the default behavior
       // and test that the fetch URL uses the baseUrl from the constructor
       await provider.structure({
-        content: 'test',
+        streams, content: 'test',
         source: 'email',
         contributor: 'user@test.com',
       })

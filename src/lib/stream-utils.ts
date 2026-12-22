@@ -1,72 +1,42 @@
-// ---------------------------------------------------------------------------
-// Stream utilities — derived from distill.config.ts
-// ---------------------------------------------------------------------------
+import type { StreamConfig } from '../../distill.config'
 
-import { streams } from '../../distill.config'
+// Pure helpers over a workspace's streams. Safe in client components: load the
+// streams with getStreams() on the server, or useStreams() in the browser.
 
-// Stream IDs — dynamic array derived from config
-export const STREAM_VALUES: string[] = streams.map((s) => s.id)
+export type { StreamConfig }
 
-// Type alias — now a string since streams are configurable
-export type Stream = string
-
-// Human-readable labels
-export const STREAM_LABELS: Record<string, string> = Object.fromEntries(
-  streams.map((s) => [s.id, s.label]),
-)
-
-// Short descriptions for radar and LLM prompts
-export const STREAM_DESCRIPTIONS: Record<string, string> = Object.fromEntries(
-  streams.map((s) => [s.id, s.description]),
-)
-
-// Hex colors for inline styles
-export const STREAM_HEX_COLORS: Record<string, string> = Object.fromEntries(
-  streams.map((s) => [s.id, s.hex]),
-)
-
-// Pinned stream for radar default ordering
-export const PINNED_STREAM: string | null =
-  streams.find((s) => s.pinFirst)?.id ?? null
-
-// High-volume streams get a lower query limit in synthesis
-export const HIGH_VOLUME_STREAMS: string[] = streams
-  .filter((s) => s.highVolume)
-  .map((s) => s.id)
-
-// Category-to-stream mapping — derived from config categories
-export const CATEGORY_TO_STREAM: Record<string, string> = Object.fromEntries(
-  streams.flatMap((s) => (s.categories ?? []).map((cat) => [cat, s.id])),
-)
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+const FALLBACK_HEX = '#888888'
 
 /** Get hex color for a stream, with fallback */
-export function streamHex(stream: string | null | undefined): string {
-  return STREAM_HEX_COLORS[stream ?? ''] ?? '#888888'
+export function hexFromStreams(streams: StreamConfig[], id: string | null | undefined): string {
+  return streams.find((s) => s.id === id)?.hex ?? FALLBACK_HEX
 }
 
-/** Check if a string is a valid configured stream */
-export function isValidStream(value: string): boolean {
-  return STREAM_VALUES.includes(value)
+/** Label for a stream. Falls back to the id, so inputs from a removed stream stay readable */
+export function labelFromStreams(streams: StreamConfig[], id: string | null | undefined): string {
+  if (!id) return 'Untagged'
+  return streams.find((s) => s.id === id)?.label ?? id
 }
 
-/** Look up the canonical stream for a feed source category */
-export function categoryToStream(
-  category: string | null | undefined,
-): string | null {
+export function streamBadgeStyle(streams: StreamConfig[], id: string | null): { backgroundColor?: string; color?: string } {
+  if (!id) return {}
+  const hex = hexFromStreams(streams, id)
+  return { backgroundColor: `${hex}1A`, color: hex }
+}
+
+/** Look up the stream a feed category belongs to */
+export function categoryToStream(streams: StreamConfig[], category: string | null | undefined): string | null {
   if (!category) return null
-  return CATEGORY_TO_STREAM[category] ?? null
+  return streams.find((s) => s.categories?.includes(category))?.id ?? null
 }
 
-/**
- * Build the stream description block for LLM prompts.
- * Lists each stream with its description for classification guidance.
- */
-export function buildStreamPromptList(): string {
-  return streams
-    .map((s) => `"${s.id}" (${s.description})`)
-    .join(',\n  ')
+/** Derive all stream lookup maps from a config array */
+export function deriveStreamMaps(streams: StreamConfig[]) {
+  return {
+    values: streams.map((s) => s.id),
+    labels: Object.fromEntries(streams.map((s) => [s.id, s.label])) as Record<string, string>,
+    categoryMap: Object.fromEntries(
+      streams.flatMap((s) => (s.categories ?? []).map((cat) => [cat, s.id])),
+    ) as Record<string, string>,
+  }
 }

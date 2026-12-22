@@ -5,7 +5,8 @@ import { eq, or } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
 import { structureInput } from '@/lib/structurer'
-import { AnthropicProvider } from '@/lib/providers/anthropic'
+import { getEmailConfig } from '@/lib/integration-config'
+import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import { resolveAccountLink } from '@/lib/account-impact'
 import {
   cleanLinkedInEmailBody,
@@ -33,8 +34,12 @@ export async function POST(request: NextRequest) {
   try {
     // Create the client per request, not at module load: the Resend
     // constructor throws without an API key, which fails `next build` in any
-    // environment where RESEND_API_KEY is not set (e.g. Vercel previews).
-    const resend = new Resend(process.env.RESEND_API_KEY!)
+    // environment without one (e.g. Vercel previews).
+    const { apiKey, webhookSecret } = await getEmailConfig()
+    if (!apiKey || !webhookSecret) {
+      return NextResponse.json({ error: 'Email intake is not configured' }, { status: 503 })
+    }
+    const resend = new Resend(apiKey)
 
     // CRITICAL: Use request.text() not request.json() — signature is over raw bytes
     const rawBody = await request.text()
@@ -63,7 +68,7 @@ export async function POST(request: NextRequest) {
           timestamp: svixTimestamp,
           signature: svixSignature,
         },
-        webhookSecret: process.env.RESEND_WEBHOOK_SECRET!,
+        webhookSecret,
       })
     } catch {
       return NextResponse.json({ error: 'Signature verification failed' }, { status: 401 })
@@ -347,8 +352,8 @@ async function ingestEmail(message: ForwardedMessage): Promise<IngestResult> {
   const inputId = result[0].id
 
   // Fire async structuring — does NOT block webhook response
-  const provider = new AnthropicProvider(process.env.ANTHROPIC_API_KEY!)
-  structureInput(content, source, contributor, provider)
+  getLLMProviderAsync()
+    .then((provider) => structureInput(content, source, contributor, provider))
     .then(async (structured) => {
       await db.update(inputs).set({
         summary: structured.summary,

@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { STREAM_LABELS } from '@/lib/stream-utils'
+import { getStreams } from '@/lib/stream-config'
+import { labelFromStreams } from '@/lib/stream-utils'
 import type { StreamIntelligenceData, TrendDirection } from '../lib/types'
 import { StreamVolumeChart } from './stream-volume-chart'
 import { StreamThemeList } from './stream-theme-list'
@@ -15,15 +16,17 @@ function TrendIndicator({ trend }: { trend?: TrendDirection }) {
   return <span className="text-sig-high">&darr;</span>
 }
 
-export function StreamIntelligenceGrid({
+export async function StreamIntelligenceGrid({
   data,
 }: {
   data: StreamIntelligenceData
 }) {
+  const streams = await getStreams()
+
   // Prepare volume chart data with human-readable labels
   const volumeChartData = data.volume.map((v) => ({
     stream: v.stream,
-    label: STREAM_LABELS[v.stream as keyof typeof STREAM_LABELS] ?? v.stream,
+    label: labelFromStreams(streams, v.stream),
     count: v.count,
   }))
 
@@ -44,7 +47,7 @@ export function StreamIntelligenceGrid({
       {/* Per-stream cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {data.volume.map(({ stream }) => {
-          const label = STREAM_LABELS[stream] ?? stream
+          const label = labelFromStreams(streams, stream)
           const volume = data.volume.find((v) => v.stream === stream)
           const themes = data.themes.filter((t) => t.stream === stream)
           const maxFreq = themes.reduce(

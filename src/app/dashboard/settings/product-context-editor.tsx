@@ -33,7 +33,7 @@ export function ProductContextEditor({ initialValue }: { initialValue: string })
         }}
         rows={16}
         className="w-full rounded-lg border border-edge-dim bg-canvas px-4 py-3 font-mono text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
-        placeholder={`## Budget Edit Page\n- @mention tagging with email notifications ✓\n- Cell-level inline comments ✓\n- Page-level comments ✗\n\n## Dashboard\n- Project cards with status badges ✓\n- Client-level grouping ✗`}
+        placeholder={`Who we are: what we make, who buys it, and who we compete with.\n\n## Reports\n- Export to PDF ✓\n- Scheduled email delivery ✗\n\n## Dashboard\n- Saved filters ✓\n- Team sharing ✗`}
       />
       <div className="flex items-center gap-3">
         <button

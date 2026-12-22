@@ -15,22 +15,20 @@ export const LINKEDIN_FORWARDING_FILTER = `${LINKEDIN_NOTIFICATION_SENDER} OR ${
 const EMAIL_REGEX = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
 
 /**
- * The inbound address set in INTAKE_EMAIL_ADDRESS, or null when it isn't set
- * or isn't a plain address. Accepts a "Name <addr>" form and returns the addr.
+ * The inbound address, or null when it isn't set or isn't a plain address.
+ * Accepts a "Name <addr>" form and returns the addr.
  */
-export function getIntakeAddress(
-  env: Record<string, string | undefined> = process.env,
-): string | null {
-  const raw = env.INTAKE_EMAIL_ADDRESS?.trim()
-  if (!raw) return null
-  const bracketed = raw.match(/<([^>]+)>/)
-  const address = (bracketed ? bracketed[1] : raw).trim().toLowerCase()
+export function parseIntakeAddress(raw: string | null | undefined): string | null {
+  const value = raw?.trim()
+  if (!value) return null
+  const bracketed = value.match(/<([^>]+)>/)
+  const address = (bracketed ? bracketed[1] : value).trim().toLowerCase()
   return EMAIL_REGEX.test(address) ? address : null
 }
 
 /**
  * Step-by-step setup for forwarding LinkedIn notifications into Distill.
- * With no configured address, the steps name the env var to set instead.
+ * With no configured address, the steps say where to add one.
  */
 export function linkedInForwardingSteps(address: string | null): string[] {
   const to = address ?? 'your Distill intake address'
@@ -38,7 +36,7 @@ export function linkedInForwardingSteps(address: string | null): string[] {
 
   if (!address) {
     steps.push(
-      'First, set up Resend (Email Intake) above, then set INTAKE_EMAIL_ADDRESS to the address it receives on (e.g., intake@signals.yourdomain.com) so it shows here',
+      'First, set up Resend (Email Intake) above, then add the address it receives on (e.g., intake@signals.yourdomain.com) on the Integrations page so it shows here',
     )
   }
 

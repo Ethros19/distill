@@ -1,16 +1,3 @@
-import { STREAM_LABELS, streamHex } from '@/lib/stream-utils'
-
-export function streamBadgeStyle(stream: string | null): React.CSSProperties {
-  if (!stream) return {}
-  const hex = streamHex(stream)
-  return { backgroundColor: `${hex}1A`, color: hex }
-}
-
-export function streamLabel(stream: string | null): string {
-  if (stream && stream in STREAM_LABELS) return STREAM_LABELS[stream]
-  return stream ?? 'Untagged'
-}
-
 export function formatTimeAgo(date: Date): string {
   const now = Date.now()
   const diff = now - new Date(date).getTime()

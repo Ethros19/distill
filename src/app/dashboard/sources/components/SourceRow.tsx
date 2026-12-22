@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { FeedSource } from '@/lib/schema'
-import { formatTimeAgo, healthBadge, streamBadgeStyle, streamLabel } from '../../components/format-utils'
-import { CATEGORY_TO_STREAM } from '@/lib/stream-utils'
+import { formatTimeAgo, healthBadge } from '../../components/format-utils'
+import { useWorkspace } from '../../components/workspace-context'
+import { categoryToStream, labelFromStreams, streamBadgeStyle } from '@/lib/stream-utils'
 import { describeFeedError } from '@/lib/feed-errors'
 
 type SourceRowFeed = FeedSource & { inputCount: number }
@@ -28,7 +29,8 @@ export function SourceRow({
 
   const health = healthBadge(feed)
   const problem = feed.lastError ? describeFeedError(feed.lastError, feed) : null
-  const stream = feed.category ? CATEGORY_TO_STREAM[feed.category] ?? null : null
+  const { streams } = useWorkspace()
+  const stream = categoryToStream(streams, feed.category)
 
   async function handleToggle() {
     if (toggling) return
@@ -119,8 +121,8 @@ export function SourceRow({
               </span>
             )}
             {stream && (
-              <span className="rounded-full px-2 py-0.5 text-[10px] font-medium" style={streamBadgeStyle(stream)}>
-                {streamLabel(stream)}
+              <span className="rounded-full px-2 py-0.5 text-[10px] font-medium" style={streamBadgeStyle(streams, stream)}>
+                {labelFromStreams(streams, stream)}
               </span>
             )}
           </div>

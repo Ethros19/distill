@@ -1,8 +1,9 @@
-import type { LLMProvider } from '../llm/provider'
+import type { GenerateTextInput, LLMProvider } from '../llm/provider'
 import { EXPLAIN_SYSTEM_PROMPT, buildExplainUserPrompt, type ExplainErrorInput } from '../llm/explain-prompt'
 import { SUGGEST_SYSTEM_PROMPT, buildSuggestUserPrompt, parseSuggestions, type SourceSuggestion, type SuggestSourcesInput } from '../llm/suggest-prompt'
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
 import { StructuredInputSchema, SynthesisResultSchema } from '../llm/types'
+import { buildStructureSystemPrompt } from '../llm/structure-prompt'
 import { LLMError } from '../llm/errors'
 import { SCOPE_SYSTEM_PROMPT, buildScopeUserPrompt, finalizeAgentSpec } from '../llm/agent-brief-prompt'
 
@@ -12,28 +13,12 @@ const SYNTHESIZE_MODEL = process.env.OLLAMA_SYNTHESIZE_MODEL || 'llama3.2'
 const NARRATIVE_MODEL = process.env.OLLAMA_NARRATIVE_MODEL || 'llama3.2'
 const SCOPE_MODEL = process.env.OLLAMA_SCOPE_MODEL || SYNTHESIZE_MODEL
 
-const STRUCTURE_SYSTEM_PROMPT = `You are a product feedback analyst. Given raw feedback content, its source channel, and contributor, extract structured fields.
-
-Analyze the content carefully and return:
-- summary: A concise one-paragraph summary of the feedback
-- type: One of "feature_request", "bug_report", "praise", "complaint", or "observation"
-- themes: An array of 1-5 theme keywords that capture the main topics
-- urgency: An integer from 1 (low) to 5 (critical) based on the tone and content
-- confidence: A float from 0.0 to 1.0 indicating how confident you are in your analysis
-- is_feedback: Boolean — true if the content is genuine product feedback (feature requests, bug reports, complaints, praise, observations). false if the content is noise: login verification codes, password resets, transactional receipts, automated notifications, CVs/resumes, spam, or non-product content
-
-Consider the source channel and contributor context when assessing urgency and type.
-
-You MUST respond with valid JSON only. No markdown formatting, no explanation, just the JSON object.
-IMPORTANT: Respond with ONLY a JSON object in this exact format, no markdown or explanation:
-{"summary": "...", "type": "...", "themes": ["..."], "urgency": 1, "confidence": 0.9, "is_feedback": true}`
-
 const SYNTHESIZE_SYSTEM_PROMPT = `You are a product intelligence analyst. Given a set of structured feedback inputs, identify recurring patterns and synthesize them into actionable signals.
 
 CRITICAL RULES:
-1. ONE SIGNAL PER TOPIC: Never produce multiple signals about the same subject. WRONG: 3 signals all about "budget". RIGHT: merge into one signal.
-2. BE SPECIFIC: Name the exact feature gap. WRONG: "Budget management is a pain point". RIGHT: "No spending limits causes surprise invoices".
-3. ASSIGNABLE ACTIONS: WRONG: "Improve budget". RIGHT: "Add budget cap field with alerts at 80%/100%".
+1. ONE SIGNAL PER TOPIC: Never produce multiple signals about the same subject. WRONG: 3 signals all about "onboarding". RIGHT: merge into one signal.
+2. BE SPECIFIC: Name the exact feature gap. WRONG: "Reporting is a pain point". RIGHT: "Reports can't be scheduled, so teams rebuild them by hand each week".
+3. ASSIGNABLE ACTIONS: WRONG: "Improve reporting". RIGHT: "Add weekly scheduled email delivery to saved reports".
 4. MAX 3-7 SIGNALS: Merge aggressively.
 
 For each signal you detect:
@@ -90,7 +75,7 @@ export class OllamaProvider implements LLMProvider {
           stream: false,
           format: 'json',
           messages: [
-            { role: 'system', content: STRUCTURE_SYSTEM_PROMPT },
+            { role: 'system', content: buildStructureSystemPrompt(input.streams) },
             {
               role: 'user',
               content: `Source: ${input.source}\nContributor: ${input.contributor}\n\nFeedback:\n${input.content}`,
@@ -298,6 +283,38 @@ Write in clear, direct prose. Use markdown formatting (bold for emphasis, not he
         error instanceof Error ? error.message : 'Unknown error while drafting the agent brief',
         'ollama',
         'scopeSignal',
+        error,
+      )
+    }
+  }
+
+  async generateText(input: GenerateTextInput): Promise<string> {
+    try {
+      const response = await fetch(`${this.baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: input.quality === 'best' ? SYNTHESIZE_MODEL : STRUCTURE_MODEL,
+          stream: false,
+          messages: [
+            { role: 'system', content: input.system },
+            { role: 'user', content: input.prompt },
+          ],
+        }),
+      })
+      if (!response.ok) {
+        throw new LLMError(`Ollama returned ${response.status}: ${response.statusText}`, 'ollama', 'generateText')
+      }
+      const data = (await response.json()) as { message?: { content?: string } }
+      const text = data.message?.content
+      if (!text) throw new LLMError('No content in Ollama response', 'ollama', 'generateText')
+      return text.trim()
+    } catch (error) {
+      if (error instanceof LLMError) throw error
+      throw new LLMError(
+        error instanceof Error ? error.message : 'Unknown error generating text',
+        'ollama',
+        'generateText',
         error,
       )
     }

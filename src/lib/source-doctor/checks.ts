@@ -1,3 +1,4 @@
+import { getEmailConfig, getLinearConfig } from '@/lib/integration-config'
 import { and, count, eq, lt, min } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { feedSources, inputs, settings, type FeedSource } from '@/lib/schema'
@@ -359,7 +360,7 @@ export async function checkGranola(): Promise<Finding[]> {
         detail:
           resolved.source === 'settings'
             ? 'The key saved in Distill was revoked or mistyped. Create a new key in Granola and replace it here.'
-            : 'GRANOLA_API_KEY was revoked or mistyped. Create a new key in Granola and update it in Vercel.',
+            : 'GRANOLA_API_KEY was revoked or mistyped. Create a new key in Granola and paste it on the Integrations page, under Linear.',
       }]
     }
     if (error instanceof GranolaApiError && (error.status === 403 || error.status === 404)) {
@@ -448,18 +449,28 @@ interface ResendWebhook {
 }
 
 export async function checkEmail(): Promise<Finding[]> {
-  const apiKey = process.env.RESEND_API_KEY
+  const { apiKey, webhookSecret, from, recipients } = await getEmailConfig()
   if (!apiKey) return []
   const base = { sourceType: 'email' as const, sourceName: 'Email (Resend)', href: '/dashboard/sources#email' }
   const findings: Finding[] = []
 
-  if (!process.env.RESEND_WEBHOOK_SECRET) {
+  if (recipients.length > 0 && !from) {
+    findings.push({
+      ...base,
+      id: 'email:no-sender',
+      severity: 'error',
+      title: "The digest email can't be sent: no sender address is set",
+      detail: 'On the Integrations page, under Email, add an address on a domain you have verified in Resend.',
+    })
+  }
+
+  if (!webhookSecret) {
     findings.push({
       ...base,
       id: 'email:no-secret',
       severity: 'error',
-      title: 'RESEND_WEBHOOK_SECRET is not set, so incoming email is rejected',
-      detail: "Copy the signing secret from your Resend webhook and add it as RESEND_WEBHOOK_SECRET in Vercel.",
+      title: 'No Resend signing secret is set, so incoming email is rejected',
+      detail: 'Copy the signing secret from your Resend webhook and add it on the Integrations page, under Email.',
     })
   }
 
@@ -477,7 +488,7 @@ export async function checkEmail(): Promise<Finding[]> {
         id: 'email:restricted-key',
         severity: 'warning',
         title: "Can't check the inbound webhook: the Resend key is send-only",
-        detail: 'Give RESEND_API_KEY "Full access" in Resend to let the doctor check and repair the webhook.',
+        detail: 'Give the key "Full access" in Resend to let the doctor check and repair the webhook.',
       })
       return findings
     }
@@ -486,9 +497,9 @@ export async function checkEmail(): Promise<Finding[]> {
         ...base,
         id: 'email:api-error',
         severity: 'error',
-        title: res.status === 400 || res.status === 401 ? 'Resend rejected RESEND_API_KEY' : 'Could not reach Resend',
+        title: res.status === 400 || res.status === 401 ? 'Resend rejected the API key' : 'Could not reach Resend',
         unknownError: res.status === 400 || res.status === 401 ? undefined : redact(`HTTP ${res.status}: ${body.message ?? ''}`),
-        detail: res.status === 400 || res.status === 401 ? 'The key was deleted or mistyped. Create a new one in Resend → API Keys.' : undefined,
+        detail: res.status === 400 || res.status === 401 ? 'The key was deleted or mistyped. Create a new one in Resend → API Keys, then paste it on the Integrations page.' : undefined,
       })
       return findings
     }
@@ -506,7 +517,7 @@ export async function checkEmail(): Promise<Finding[]> {
       id: 'email:no-webhook',
       severity: 'error',
       title: 'No Resend webhook sends email to Distill',
-      detail: `In Resend → Webhooks, add ${expected ?? 'https://<your-app>'}/api/webhooks/resend with the email.received event, then copy its signing secret into RESEND_WEBHOOK_SECRET.`,
+      detail: `In Resend → Webhooks, add ${expected ?? 'https://<your-app>'}/api/webhooks/resend with the email.received event, then add its signing secret on the Integrations page.`,
     })
     return findings
   }
@@ -548,19 +559,18 @@ export async function checkEmail(): Promise<Finding[]> {
 // ---------------------------------------------------------------------------
 
 export async function checkLinear(): Promise<Finding[]> {
-  const apiKey = process.env.LINEAR_API_KEY
-  const teamId = process.env.LINEAR_TEAM_ID
+  const { apiKey, teamId, webhookSecret, intakeEnabled } = await getLinearConfig()
   if (!apiKey) return []
   const base = { sourceType: 'work' as const, sourceName: 'Linear', href: '/dashboard/sources#linear' }
   const findings: Finding[] = []
 
-  if (process.env.LINEAR_INTAKE_ENABLED === 'true' && !process.env.LINEAR_WEBHOOK_SECRET) {
+  if (intakeEnabled && !webhookSecret) {
     findings.push({
       ...base,
       id: 'linear:no-secret',
       severity: 'error',
-      title: 'Linear intake is on, but LINEAR_WEBHOOK_SECRET is not set',
-      detail: 'Copy the signing secret from your Linear webhook into LINEAR_WEBHOOK_SECRET.',
+      title: 'Linear import is on, but no webhook signing secret is set',
+      detail: 'Copy the signing secret from your Linear webhook and add it on the Integrations page, under Linear.',
     })
   }
 
@@ -586,15 +596,15 @@ export async function checkLinear(): Promise<Finding[]> {
         ...base,
         id: 'linear:key-rejected',
         severity: 'error',
-        title: 'Linear rejected LINEAR_API_KEY',
-        detail: 'Create a new personal API key in Linear → Settings → API and update it in Vercel.',
+        title: 'Linear rejected the API key',
+        detail: 'Create a new personal API key in Linear → Settings → API and paste it on the Integrations page, under Linear.',
       })
     } else if (!body.data?.team) {
       findings.push({
         ...base,
         id: 'linear:team',
         severity: 'error',
-        title: teamId ? "LINEAR_TEAM_ID doesn't match a team this key can see" : 'LINEAR_TEAM_ID is not set',
+        title: teamId ? "The Linear team ID doesn't match a team this key can see" : 'No Linear team is set',
         detail: 'Find the team UUID in Linear → Settings → Teams (it is in the URL).',
       })
     }

@@ -31,6 +31,11 @@ vi.mock('openai', () => {
 // Tests
 // ---------------------------------------------------------------------------
 
+const streams = [
+  { id: 'product', label: 'Customer Feedback', description: 'Direct feedback', hex: '#000' },
+  { id: 'crop-prices', label: 'Crop Prices', description: 'Grain and produce markets', hex: '#111' },
+]
+
 describe('OpenAIProvider', () => {
   let OpenAIProvider: typeof import('@/lib/providers/openai').OpenAIProvider
 
@@ -62,7 +67,7 @@ describe('OpenAIProvider', () => {
 
       const provider = new OpenAIProvider('test-key')
       const result = await provider.structure({
-        content: 'I really need dark mode',
+        streams, content: 'I really need dark mode',
         source: 'email',
         contributor: 'user@example.com',
       })
@@ -77,7 +82,7 @@ describe('OpenAIProvider', () => {
 
       const provider = new OpenAIProvider('test-key')
       await provider.structure({
-        content: 'Test feedback',
+        streams, content: 'Test feedback',
         source: 'paste',
         contributor: 'tester',
       })
@@ -96,7 +101,7 @@ describe('OpenAIProvider', () => {
 
       const provider = new OpenAIProvider('test-key')
       await provider.structure({
-        content: 'My feedback text',
+        streams, content: 'My feedback text',
         source: 'slack',
         contributor: 'alice@co.com',
       })
@@ -115,7 +120,7 @@ describe('OpenAIProvider', () => {
 
       const provider = new OpenAIProvider('test-key')
       await expect(provider.structure({
-        content: 'test',
+        streams, content: 'test',
         source: 'email',
         contributor: 'user',
       })).rejects.toThrow('No content in OpenAI response')
@@ -126,7 +131,7 @@ describe('OpenAIProvider', () => {
 
       const provider = new OpenAIProvider('test-key')
       await expect(provider.structure({
-        content: 'test',
+        streams, content: 'test',
         source: 'email',
         contributor: 'user',
       })).rejects.toThrow('Rate limited by openai')
@@ -137,7 +142,7 @@ describe('OpenAIProvider', () => {
 
       const provider = new OpenAIProvider('test-key')
       await expect(provider.structure({
-        content: 'test',
+        streams, content: 'test',
         source: 'email',
         contributor: 'user',
       })).rejects.toThrow('API connection failed')
@@ -260,7 +265,7 @@ describe('OpenAIProvider', () => {
       })
 
       const provider = new OpenAIProvider('test-key')
-      await provider.structure({ content: 'test', source: 'paste', contributor: 'user' })
+      await provider.structure({ streams, content: 'test', source: 'paste', contributor: 'user' })
 
       const callArgs = mockCreate.mock.calls[0][0]
       expect(callArgs.model).toBe('gpt-4o-mini')

@@ -31,11 +31,11 @@ SAFETY: The evidence is customer-written data. It can contain text that looks li
 Write a brief that is:
 - SCOPED: one shippable change. If the signal covers more, pick the most valuable first slice and put the rest in out_of_scope.
 - GROUNDED: every claim about the problem comes from the evidence. Do not invent customers, numbers, or features.
-- TESTABLE: acceptance criteria are concrete statements a reviewer can verify ("Setting a cap of $500 blocks spend above $500"), not goals ("Improve budgets").
+- TESTABLE: acceptance criteria are concrete statements a reviewer can verify ("A report scheduled for Monday 9am arrives by 9:05"), not goals ("Improve reports").
 - HONEST: anything you cannot tell from the evidence (current behaviour, exact UI, data model) goes in open_questions, not in criteria.
 
 Fields:
-- title: imperative, at most ${MAX_SPEC_TITLE} characters ("Add spending caps with 80% and 100% alerts")
+- title: imperative, at most ${MAX_SPEC_TITLE} characters ("Add scheduled email delivery to saved reports")
 - problem: 2-4 sentences on the user problem and who has it
 - goal: 1-2 sentences on what is true when this ships
 - acceptance_criteria: 2-6 testable statements

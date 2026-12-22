@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { settings } from '@/lib/schema'
 import { eq, inArray } from 'drizzle-orm'
+import { PLAIN_INTEGRATION_KEYS, invalidSetting } from '@/lib/integration-config'
 import {
   SECRET_SETTING_KEYS,
   SecretsNotConfiguredError,
@@ -14,7 +15,7 @@ import {
 } from '@/lib/secrets'
 
 /** Plain configuration values (not credentials) */
-const PLAIN_KEYS = ['llm_provider', 'ollama_base_url', 'linear_team_id'] as const
+const PLAIN_KEYS = ['llm_provider', 'ollama_base_url', ...PLAIN_INTEGRATION_KEYS] as const
 
 const ALLOWED_KEYS: readonly string[] = [...PLAIN_KEYS, ...SECRET_SETTING_KEYS]
 
@@ -30,7 +31,8 @@ export async function GET() {
     .from(settings)
     .where(inArray(settings.key, [...PLAIN_KEYS]))
   for (const row of plainRows) {
-    if (row.key === 'llm_provider') {
+    // An Ollama address can carry a login, so it stays masked
+    if (row.key !== 'ollama_base_url') {
       result[row.key] = row.value
     } else if (row.value) {
       result[row.key] = maskSecret(row.value)
@@ -74,6 +76,9 @@ export async function PUT(request: NextRequest) {
     if (typeof value !== 'string') {
       return NextResponse.json({ error: `Value for ${key} must be a string` }, { status: 422 })
     }
+
+    const problem = invalidSetting(key, value.trim())
+    if (problem) return NextResponse.json({ error: problem }, { status: 422 })
 
     updates.push({ key, value: value.trim() })
   }

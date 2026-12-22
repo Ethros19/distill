@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import { db } from '@/lib/db'
 import { syntheses, signals, inputs } from '@/lib/schema'
 import { eq, desc, and, gt, count, sql } from 'drizzle-orm'
+import { getEmailConfig } from '@/lib/integration-config'
 import { DashboardIntelligence } from './components/dashboard-intelligence'
 import { SetupChecklist, getSetupStatus, isSetupComplete } from './components/setup-checklist'
 import { SynthesisHeader } from './components/synthesis-header'
@@ -52,7 +53,7 @@ export default async function DashboardPage() {
     <div className="space-y-6">
       {!setupComplete && (
         <div className="animate-fade-up">
-          <SetupChecklist status={setupStatus} />
+          <SetupChecklist status={setupStatus} intakeAddress={(await getEmailConfig()).intakeAddress} />
         </div>
       )}
 

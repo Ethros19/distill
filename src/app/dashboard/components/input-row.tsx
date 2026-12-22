@@ -3,7 +3,9 @@
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Input } from '@/lib/schema'
-import { formatTimeAgo, statusBadge, typeBadge, typeLabel, streamBadgeStyle, streamLabel } from './format-utils'
+import { formatTimeAgo, statusBadge, typeBadge, typeLabel } from './format-utils'
+import { streamBadgeStyle } from '@/lib/stream-utils'
+import { useWorkspace } from './workspace-context'
 
 interface StreamOption {
   id: string
@@ -45,6 +47,7 @@ export function InputRow({
   const [savingNotes, setSavingNotes] = useState(false)
   const [showSaved, setShowSaved] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const { streams: workspaceStreams } = useWorkspace()
   const [currentStream, setCurrentStream] = useState(input.stream ?? '')
   const [updatingStream, setUpdatingStream] = useState(false)
   const [currentAccount, setCurrentAccount] = useState(
@@ -354,7 +357,7 @@ export function InputRow({
             onChange={(e) => handleStreamChange(e.target.value)}
             disabled={updatingStream}
             className="rounded-full px-2 py-0.5 text-[10px] font-medium border-0 cursor-pointer disabled:opacity-50"
-            style={currentStream ? streamBadgeStyle(currentStream) : { backgroundColor: 'var(--panel-alt)', color: 'var(--muted)' }}
+            style={currentStream ? streamBadgeStyle(workspaceStreams, currentStream) : { backgroundColor: 'var(--panel-alt)', color: 'var(--muted)' }}
           >
             <option value="">Set stream...</option>
             {(streams ?? []).map((s) => (

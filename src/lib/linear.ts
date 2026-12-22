@@ -1,29 +1,23 @@
 import crypto from 'crypto'
 import type { SignalStatus } from './schema'
+import { getLinearConfig } from './integration-config'
 
 const LINEAR_API_URL = 'https://api.linear.app/graphql'
 
-export function isLinearConfigured(): boolean {
-  return !!(process.env.LINEAR_API_KEY && process.env.LINEAR_TEAM_ID)
-}
-
-export function isLinearWebhookConfigured(): boolean {
-  return !!process.env.LINEAR_WEBHOOK_SECRET
-}
-
-export function isLinearIntakeEnabled(): boolean {
-  return !!(process.env.LINEAR_INTAKE_ENABLED === 'true' && isLinearConfigured())
+export async function isLinearConfigured(): Promise<boolean> {
+  return (await getLinearConfig()).configured
 }
 
 /**
  * Verify Linear webhook signature (HMAC-SHA256).
  * Linear sends the signature in the `linear-signature` header.
  */
-export function verifyLinearWebhook(body: string, signature: string): boolean {
-  const secret = process.env.LINEAR_WEBHOOK_SECRET
+export function verifyLinearWebhook(body: string, signature: string, secret: string | null): boolean {
   if (!secret) return false
   const hmac = crypto.createHmac('sha256', secret).update(body).digest('hex')
-  return crypto.timingSafeEqual(Buffer.from(hmac), Buffer.from(signature))
+  const expected = Buffer.from(hmac)
+  const received = Buffer.from(signature)
+  return expected.length === received.length && crypto.timingSafeEqual(expected, received)
 }
 
 /**
@@ -78,14 +72,15 @@ const CREATE_ISSUE_MUTATION = `
 export async function createLinearIssue(
   params: CreateIssueParams,
 ): Promise<CreateIssueResult> {
-  const apiKey = process.env.LINEAR_API_KEY?.trim()
+  const config = await getLinearConfig()
+  const apiKey = config.apiKey
   if (!apiKey) {
-    return { success: false, error: 'LINEAR_API_KEY is not configured' }
+    return { success: false, error: 'No Linear API key is set. Add one on the Integrations page' }
   }
 
-  const teamId = (params.teamId ?? process.env.LINEAR_TEAM_ID)?.trim()
+  const teamId = params.teamId?.trim() || config.teamId
   if (!teamId) {
-    return { success: false, error: 'LINEAR_TEAM_ID is not configured' }
+    return { success: false, error: 'No Linear team is set. Add one on the Integrations page' }
   }
 
   try {

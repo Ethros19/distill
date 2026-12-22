@@ -1,6 +1,11 @@
 export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
+import { inArray } from 'drizzle-orm'
+import { db } from '@/lib/db'
+import { settings } from '@/lib/schema'
+import { getEmailConfig, getLinearConfig } from '@/lib/integration-config'
+import { ConnectionSettingsForm, type SettingField } from './connection-settings-form'
 import { ApiKeyForm } from './api-key-form'
 import { ConnectionCard } from '../components/connection-card'
 
@@ -11,58 +16,68 @@ interface Integration {
   description: string
   status: 'connected' | 'not_configured' | 'planned'
   category: 'delivery' | 'ai' | 'tooling'
-  configKeys?: string[]
+  /** Settings that can be edited here */
+  fields?: SettingField[]
+  /** Current state of toggles, including ones set by environment variables */
+  toggles?: Record<string, boolean>
   setupSteps?: string[]
   /** Keep the setup steps visible once connected (for steps each user does themselves). */
   showStepsWhenConnected?: boolean
 }
 
-function getIntegrations(): Integration[] {
-  const hasLinear = !!(process.env.LINEAR_API_KEY && process.env.LINEAR_TEAM_ID)
-  const hasLinearWebhook = !!process.env.LINEAR_WEBHOOK_SECRET
-  const hasDigest = !!(process.env.RESEND_API_KEY && process.env.DIGEST_RECIPIENTS)
-  const llmProvider = process.env.LLM_PROVIDER || 'anthropic'
-  const hasAnthropic = !!process.env.ANTHROPIC_API_KEY
-  const hasOpenAI = !!process.env.OPENAI_API_KEY
-  const hasOllama = !!process.env.OLLAMA_BASE_URL
+async function getIntegrations(): Promise<Integration[]> {
+  const [linear, email, keys] = await Promise.all([
+    getLinearConfig(),
+    getEmailConfig(),
+    db.select({ key: settings.key, value: settings.value }).from(settings).where(inArray(settings.key, ['llm_provider', 'api_key_anthropic', 'api_key_openai', 'ollama_base_url'])),
+  ])
+  const saved = Object.fromEntries(keys.map((r) => [r.key, r.value]))
+  const llmProvider = saved.llm_provider || process.env.LLM_PROVIDER || 'anthropic'
+  const hasAnthropic = Boolean(saved.api_key_anthropic || process.env.ANTHROPIC_API_KEY)
+  const hasOpenAI = Boolean(saved.api_key_openai || process.env.OPENAI_API_KEY)
+  const hasOllama = Boolean(saved.ollama_base_url || process.env.OLLAMA_BASE_URL)
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://your-app.vercel.app'
 
   return [
     {
-      name: 'Linear (Push)',
-      description: 'Push signals to Linear as issues. Creates a linked issue from any signal detail page.',
-      status: hasLinear ? 'connected' : 'not_configured',
+      name: 'Linear',
+      anchor: 'linear',
+      description: `Create Linear issues from signals. With a webhook, closing an issue resolves its signal${linear.configured && !linear.webhookSecret ? ' (no webhook secret yet, so this part is off)' : ''}.`,
+      status: linear.configured ? 'connected' : 'not_configured',
       category: 'delivery',
-      configKeys: ['LINEAR_API_KEY', 'LINEAR_TEAM_ID'],
       setupSteps: [
-        'Go to Linear \u2192 Settings \u2192 API \u2192 Personal API keys',
-        'Create a new key and copy it',
-        'Find your Team ID in Linear \u2192 Settings \u2192 Teams \u2192 click your team (UUID is in the URL)',
-        'Add LINEAR_API_KEY and LINEAR_TEAM_ID as environment variables',
+        'In Linear \u2192 Settings \u2192 API \u2192 Personal API keys, create a key and paste it below',
+        'Find your team ID in Linear \u2192 Settings \u2192 Teams \u2192 your team (the UUID in the URL)',
+        `For two-way sync, add a webhook in Linear \u2192 Settings \u2192 API pointing to ${appUrl}/api/webhooks/linear, and paste its signing secret`,
+        'Subscribe it to: Issues, Comments, Customer requests, Project updates, Initiative updates, Documents',
       ],
+      fields: [
+        { key: 'api_key_linear', label: 'API key', kind: 'secret', placeholder: 'lin_api_...' },
+        { key: 'linear_team_id', label: 'Team ID', kind: 'text', placeholder: linear.teamId ?? undefined },
+        { key: 'webhook_secret_linear', label: 'Webhook signing secret', kind: 'secret' },
+        { key: 'linear_intake_enabled', label: 'Import new Linear activity as inputs', kind: 'toggle' },
+      ],
+      toggles: { linear_intake_enabled: linear.intakeEnabled },
     },
     {
-      name: 'Linear (Two-Way Sync)',
-      description: 'Sync issue status changes back to signals via webhook. When an issue moves to "Done" in Linear, the signal resolves in Distill.',
-      status: hasLinearWebhook ? 'connected' : 'not_configured',
+      name: 'Email (Resend)',
+      anchor: 'email',
+      description:
+        email.recipients.length > 0 && !email.from
+          ? "Receives feedback by email. The digest can't be sent yet: it needs a sender address."
+          : 'Receives feedback by email, and sends the digest when a scheduled synthesis runs.',
+      status: email.apiKey && email.webhookSecret ? 'connected' : 'not_configured',
       category: 'delivery',
-      configKeys: ['LINEAR_WEBHOOK_SECRET'],
       setupSteps: [
-        'Go to Linear \u2192 Settings \u2192 API \u2192 Webhooks \u2192 New webhook',
-        `Set the URL to ${process.env.NEXT_PUBLIC_APP_URL || 'https://your-app.vercel.app'}/api/webhooks/linear`,
-        'Subscribe to: Issues, Comments, Customer requests, Project updates, Initiative updates, Documents',
-        'Copy the signing secret and add it as LINEAR_WEBHOOK_SECRET',
+        'Add and verify a domain in Resend (e.g., signals.yourdomain.com), then create an API key with full access',
+        `Add a webhook in Resend pointing to ${appUrl}/api/webhooks/resend for the email.received event, and paste its signing secret`,
       ],
-    },
-    {
-      name: 'Resend (Digest)',
-      description: 'Daily synthesis digest email to your team.',
-      status: hasDigest ? 'connected' : 'not_configured',
-      category: 'delivery',
-      configKeys: ['RESEND_API_KEY', 'RESEND_FROM_ADDRESS', 'DIGEST_RECIPIENTS'],
-      setupSteps: [
-        'First, set up Resend (Email Intake) above for the API key',
-        'Set RESEND_FROM_ADDRESS to a verified sender (e.g., Distill <signals@yourdomain.com>)',
-        'Set DIGEST_RECIPIENTS to comma-separated email addresses',
+      fields: [
+        { key: 'api_key_resend', label: 'API key', kind: 'secret', placeholder: 're_...' },
+        { key: 'webhook_secret_resend', label: 'Webhook signing secret', kind: 'secret', placeholder: 'whsec_...' },
+        { key: 'intake_email_address', label: 'Intake address', kind: 'text', placeholder: email.intakeAddress ?? 'intake@signals.yourdomain.com' },
+        { key: 'digest_from_address', label: 'Digest sender', kind: 'text', placeholder: email.from ?? 'Distill <signals@yourdomain.com>', hint: 'Must be on a domain verified in Resend.' },
+        { key: 'digest_recipients', label: 'Digest recipients', kind: 'text', placeholder: email.recipients.join(', ') || 'you@company.com, team@company.com', hint: 'Separate addresses with commas.' },
       ],
     },
     {
@@ -70,35 +85,23 @@ function getIntegrations(): Integration[] {
       description: `AI provider for structuring and synthesis.${llmProvider === 'anthropic' ? ' Currently active.' : ''}`,
       status: hasAnthropic ? 'connected' : 'not_configured',
       category: 'ai',
-      configKeys: ['ANTHROPIC_API_KEY'],
-      setupSteps: [
-        'Get an API key from console.anthropic.com',
-        'Add ANTHROPIC_API_KEY as an environment variable',
-        'Set LLM_PROVIDER=anthropic (or leave unset \u2014 Anthropic is the default)',
-      ],
+      setupSteps: ['Get an API key from console.anthropic.com', 'Choose Anthropic Claude above and paste the key'],
     },
     {
       name: 'OpenAI',
       description: `Alternative AI provider.${llmProvider === 'openai' ? ' Currently active.' : ''}`,
       status: hasOpenAI ? 'connected' : 'not_configured',
       category: 'ai',
-      configKeys: ['OPENAI_API_KEY'],
-      setupSteps: [
-        'Get an API key from platform.openai.com/api-keys',
-        'Add OPENAI_API_KEY as an environment variable',
-        'Set LLM_PROVIDER=openai to activate',
-      ],
+      setupSteps: ['Get an API key from platform.openai.com/api-keys', 'Choose OpenAI above and paste the key'],
     },
     {
       name: 'Ollama',
       description: `Local AI provider for self-hosted LLMs.${llmProvider === 'ollama' ? ' Currently active.' : ''}`,
       status: hasOllama ? 'connected' : 'not_configured',
       category: 'ai',
-      configKeys: ['OLLAMA_BASE_URL'],
       setupSteps: [
         'Install and run Ollama locally (ollama.com)',
-        'Set OLLAMA_BASE_URL (default: http://localhost:11434)',
-        'Set LLM_PROVIDER=ollama to activate',
+        'Choose Ollama above and enter its address (default: http://localhost:11434)',
       ],
     },
     {
@@ -123,8 +126,8 @@ const categoryLabels: Record<string, string> = {
 
 const categoryOrder = ['delivery', 'ai', 'tooling']
 
-export default function IntegrationsPage() {
-  const integrations = getIntegrations()
+export default async function IntegrationsPage() {
+  const integrations = await getIntegrations()
   const grouped = categoryOrder.map((cat) => ({
     category: cat,
     label: categoryLabels[cat],
@@ -172,8 +175,10 @@ export default function IntegrationsPage() {
           )}
 
           <div className="space-y-2">
-            {group.items.map((integration) => (
-              <ConnectionCard key={integration.name} {...integration} />
+            {group.items.map(({ fields, toggles, ...integration }) => (
+              <ConnectionCard key={integration.name} {...integration}>
+                {fields && <ConnectionSettingsForm fields={fields} toggles={toggles} />}
+              </ConnectionCard>
             ))}
           </div>
         </div>
@@ -181,7 +186,7 @@ export default function IntegrationsPage() {
 
       <div className="rounded-xl border border-dashed border-edge-dim bg-panel/50 p-4 text-center">
         <p className="text-xs text-muted">
-          All integrations are configured via environment variables.{' '}
+          Keys saved here are encrypted and take priority over environment variables.{' '}
           <a
             href="https://github.com/Ethros19/distill#optional-integrations"
             target="_blank"

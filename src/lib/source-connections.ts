@@ -1,5 +1,6 @@
 import { isGranolaConfigured } from '@/lib/granola'
-import { getIntakeAddress, linkedInForwardingSteps } from '@/lib/intake-email'
+import { getEmailConfig, getLinearConfig } from '@/lib/integration-config'
+import { linkedInForwardingSteps } from '@/lib/intake-email'
 
 /** How an intake connection delivers inputs, used to group the Sources page */
 export type ConnectionType = 'calls' | 'email' | 'work' | 'chat' | 'code'
@@ -33,11 +34,10 @@ function appUrl(): string {
 
 /** Every connection that feeds inputs, other than RSS feeds (managed as rows). */
 export async function getSourceConnections(): Promise<SourceConnection[]> {
-  const hasLinear = !!(process.env.LINEAR_API_KEY && process.env.LINEAR_TEAM_ID)
-  const hasLinearIntake = process.env.LINEAR_INTAKE_ENABLED === 'true' && hasLinear
-  const hasResend = !!process.env.RESEND_API_KEY
-  const hasGranola = await isGranolaConfigured()
-  const intakeAddress = getIntakeAddress()
+  const [linear, email, hasGranola] = await Promise.all([getLinearConfig(), getEmailConfig(), isGranolaConfigured()])
+  const hasLinearIntake = linear.intakeEnabled && Boolean(linear.webhookSecret)
+  const hasResend = Boolean(email.apiKey && email.webhookSecret)
+  const intakeAddress = email.intakeAddress
 
   return [
     {
@@ -66,12 +66,10 @@ export async function getSourceConnections(): Promise<SourceConnection[]> {
         : 'Receive feedback via email webhook. Inbound emails become inputs.',
       status: hasResend ? 'connected' : 'not_configured',
       inputSources: ['email'],
-      configKeys: ['RESEND_API_KEY', 'RESEND_WEBHOOK_SECRET'],
       setupSteps: [
         'Add a domain in Resend (e.g., signals.yourdomain.com)',
         `Set up an inbound webhook pointing to ${appUrl()}/api/webhooks/resend`,
-        'Add RESEND_API_KEY and RESEND_WEBHOOK_SECRET as environment variables',
-        'Set INTAKE_EMAIL_ADDRESS to the address mail should go to (e.g., intake@signals.yourdomain.com), so setup steps can show it',
+        'On the Integrations page, under Email, add your Resend API key, the webhook signing secret, and the address mail should go to (e.g., intake@signals.yourdomain.com)',
       ],
     },
     {
@@ -83,7 +81,6 @@ export async function getSourceConnections(): Promise<SourceConnection[]> {
         : "Follow people on LinkedIn and forward their post notifications to Distill's intake address. Distill tags them as LinkedIn posts, with the post's link and date. Distill never visits LinkedIn itself.",
       status: hasResend ? 'connected' : 'not_configured',
       inputSources: ['linkedin'],
-      configKeys: ['RESEND_API_KEY', 'INTAKE_EMAIL_ADDRESS'],
       setupSteps: linkedInForwardingSteps(intakeAddress),
       showStepsWhenConnected: true,
     },
@@ -95,10 +92,9 @@ export async function getSourceConnections(): Promise<SourceConnection[]> {
         'Import new Linear issues, comments, customer requests, project updates, initiative updates, and documents as inputs for synthesis.',
       status: hasLinearIntake ? 'connected' : 'not_configured',
       inputSources: ['linear', 'linear-customer-request', 'linear-project-update', 'linear-initiative', 'linear-document'],
-      configKeys: ['LINEAR_INTAKE_ENABLED'],
       setupSteps: [
-        'First, set up Linear (Push) and Linear (Two-Way Sync) on the Integrations page',
-        'Set LINEAR_INTAKE_ENABLED=true as an environment variable',
+        'On the Integrations page, under Linear, add your API key, team and webhook signing secret',
+        'Turn on "Import new Linear activity" there',
         'New Linear events will be ingested as inputs and AI-structured automatically',
       ],
     },

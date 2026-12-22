@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
 import { structureInput } from '@/lib/structurer'
-import { AnthropicProvider } from '@/lib/providers/anthropic'
+import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import { eq } from 'drizzle-orm'
 import { cleanExpiredSessions } from '@/lib/auth'
 import { cleanOldAttempts } from '@/lib/rate-limit'
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ processed: 0, failed: 0, total: 0 })
     }
 
-    const provider = new AnthropicProvider(process.env.ANTHROPIC_API_KEY!)
+    const provider = await getLLMProviderAsync()
     const results = { processed: 0, failed: 0, total: unprocessed.length }
 
     for (const input of unprocessed) {
@@ -49,6 +49,7 @@ export async function GET(request: NextRequest) {
             urgency: structured.urgency,
             confidence: structured.confidence,
             isFeedback: structured.is_feedback,
+            stream: input.stream ?? structured.stream ?? null,
             status: 'processed',
           })
           .where(eq(inputs.id, input.id))

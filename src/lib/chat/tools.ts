@@ -1,5 +1,5 @@
 import { db } from '@/lib/db'
-import { signals, syntheses, inputs, settings } from '@/lib/schema'
+import { signals, syntheses, inputs } from '@/lib/schema'
 import { eq, and, desc, gte, or, ilike, inArray, count } from 'drizzle-orm'
 import { SIGNAL_SORTS, parseSignalSort, signalOrderBy } from '@/lib/signal-ranking'
 import { getSignalAccounts } from '@/lib/account-impact'
@@ -511,14 +511,4 @@ export async function buildSignalContext(): Promise<string> {
  * Workspace identity from settings — used to personalize the assistant's
  * framing (whose positioning to reason about) without hardcoding any tenant.
  */
-export async function getWorkspaceProfile(): Promise<{ companyName?: string; productContext?: string }> {
-  const rows = await db
-    .select()
-    .from(settings)
-    .where(inArray(settings.key, ['company_name', 'product_context']))
-  const map = Object.fromEntries(rows.map((r) => [r.key, r.value]))
-  return {
-    companyName: map.company_name?.trim() || undefined,
-    productContext: map.product_context?.trim() || undefined,
-  }
-}
+export { getWorkspaceProfile } from '@/lib/company-config'

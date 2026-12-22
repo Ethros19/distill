@@ -9,18 +9,23 @@ import { SettingsDropdown } from './components/settings-dropdown'
 import { TextSizeControl } from './components/text-size-control'
 import { SignalStats } from './components/signal-stats'
 import NavLink from './components/NavLink'
+import { WorkspaceProvider } from './components/workspace-context'
+import { getStreams } from '@/lib/stream-config'
 
 export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  const brandingRows = await db
-    .select()
-    .from(settings)
-    .where(inArray(settings.key, ['company_name', 'company_logo_url']))
+  const [brandingRows, streams] = await Promise.all([
+    db
+      .select()
+      .from(settings)
+      .where(inArray(settings.key, ['company_name', 'company_logo_url'])),
+    getStreams(),
+  ])
   const branding = Object.fromEntries(brandingRows.map((r) => [r.key, r.value]))
-  const companyName = branding.company_name || ''
+  const companyName = branding.company_name || process.env.COMPANY_NAME || ''
   const companyLogoUrl = branding.company_logo_url || ''
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
@@ -82,7 +87,9 @@ export default async function DashboardLayout({
         </div>
       </header>
       <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-8">
-        {children}
+        <WorkspaceProvider streams={streams} companyName={companyName}>
+          {children}
+        </WorkspaceProvider>
       </main>
       <footer className="sticky bottom-0 border-t border-edge-dim bg-panel/80 backdrop-blur-sm">
         <div className="mx-auto max-w-7xl">

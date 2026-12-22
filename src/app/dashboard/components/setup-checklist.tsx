@@ -2,7 +2,6 @@ import Link from 'next/link'
 import { db } from '@/lib/db'
 import { settings, inputs, feedSources, syntheses } from '@/lib/schema'
 import { eq, count } from 'drizzle-orm'
-import { getIntakeAddress } from '@/lib/intake-email'
 
 export interface SetupStatus {
   hasStreams: boolean
@@ -81,9 +80,9 @@ export function getSetupSteps(intakeAddress: string | null): SetupStep[] {
       number: 1,
       title: 'Configure your streams',
       description:
-        'Streams are your intelligence categories — define them to match your domain, or use the defaults.',
-      action: 'Set up streams',
-      href: '/dashboard/settings',
+        'Tell Distill what your company does and it suggests what to watch, in any industry.',
+      action: 'Start setup',
+      href: '/dashboard/setup',
     },
     {
       key: 'hasProductContext',
@@ -92,7 +91,7 @@ export function getSetupSteps(intakeAddress: string | null): SetupStep[] {
       description:
         'Product context helps the AI distinguish existing features from new requests during synthesis.',
       action: 'Add context',
-      href: '/dashboard/settings',
+      href: '/dashboard/setup',
     },
     {
       key: 'hasInputs',
@@ -108,7 +107,7 @@ export function getSetupSteps(intakeAddress: string | null): SetupStep[] {
       number: 4,
       title: 'Set up RSS feeds',
       description:
-        'Add news and industry feeds for continuous signal ingestion. Seed sample feeds to get started fast.',
+        'Distill finds publications that fit your streams, and checks each one works.',
       action: 'Add sources',
       href: '/dashboard/sources',
     },
@@ -173,7 +172,7 @@ function ArrowIcon() {
 
 export function SetupChecklist({
   status,
-  intakeAddress = getIntakeAddress(),
+  intakeAddress = null,
 }: {
   status: SetupStatus
   intakeAddress?: string | null

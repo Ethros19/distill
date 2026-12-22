@@ -1,12 +1,8 @@
 import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
 import { count } from 'drizzle-orm'
-import { STREAM_LABELS, streamHex } from '@/lib/stream-utils'
-
-function label(stream: string): string {
-  if (stream in STREAM_LABELS) return STREAM_LABELS[stream]
-  return stream
-}
+import { getStreams } from '@/lib/stream-config'
+import { hexFromStreams, labelFromStreams } from '@/lib/stream-utils'
 
 export async function StreamDistributionSection() {
   const rows = await db
@@ -16,6 +12,9 @@ export async function StreamDistributionSection() {
     })
     .from(inputs)
     .groupBy(inputs.stream)
+
+  const streams = await getStreams()
+  const label = (stream: string) => labelFromStreams(streams, stream)
 
   if (rows.length === 0) {
     return (
@@ -47,7 +46,7 @@ export async function StreamDistributionSection() {
             className="transition-all"
             style={{
               width: `${(seg.count / total) * 100}%`,
-              backgroundColor: seg.key === 'Untagged' ? 'var(--dim)' : streamHex(seg.key),
+              backgroundColor: seg.key === 'Untagged' ? 'var(--dim)' : hexFromStreams(streams, seg.key),
             }}
           />
         ))}
@@ -59,7 +58,7 @@ export async function StreamDistributionSection() {
           <div key={seg.key} className="flex items-center gap-2 text-xs">
             <span
               className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: seg.key === 'Untagged' ? 'var(--muted)' : streamHex(seg.key) }}
+              style={{ backgroundColor: seg.key === 'Untagged' ? 'var(--muted)' : hexFromStreams(streams, seg.key) }}
             />
             <span className="truncate text-dim">{label(seg.key)}</span>
             <span className="ml-auto font-medium text-ink">{seg.count}</span>

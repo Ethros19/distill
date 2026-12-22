@@ -69,7 +69,6 @@ export async function GET(request: NextRequest) {
     const html = digestToHtml(emailMarkdown)
 
     const emailResult = await sendDigestEmail({
-      markdown: emailMarkdown,
       html,
       periodStart: synthesisRecord.periodStart,
       periodEnd: synthesisRecord.periodEnd,
@@ -83,7 +82,7 @@ export async function GET(request: NextRequest) {
       signalCount: result.signalCount,
       digestSent: emailResult.sent,
       recipients: emailResult.recipients,
-      blobUrl: emailResult.blobUrl,
+      ...(emailResult.error ? { digestError: emailResult.error } : {}),
     })
   } catch (error) {
     console.error('Weekly cron failed:', error)

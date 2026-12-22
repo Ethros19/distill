@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { STREAM_LABELS, streamHex } from '@/lib/stream-utils'
+import { getStreams } from '@/lib/stream-config'
+import { hexFromStreams, labelFromStreams } from '@/lib/stream-utils'
 import type { MarketValidation } from '../lib/types'
 
 function strengthBadge(strength: number): string {
@@ -8,11 +9,12 @@ function strengthBadge(strength: number): string {
   return 'bg-sig-low/10 text-sig-low'
 }
 
-export function MarketValidationSection({
+export async function MarketValidationSection({
   validations,
 }: {
   validations: MarketValidation[]
 }) {
+  const streams = await getStreams()
   return (
     <div className="space-y-4">
       <div>
@@ -73,9 +75,9 @@ export function MarketValidationSection({
                     >
                       <span
                         className="inline-block h-1.5 w-1.5 rounded-full"
-                        style={{ backgroundColor: streamHex(stream) }}
+                        style={{ backgroundColor: hexFromStreams(streams, stream) }}
                       />
-                      {STREAM_LABELS[stream] ?? stream}
+                      {labelFromStreams(streams, stream)}
                     </span>
                   ))}
                 </div>

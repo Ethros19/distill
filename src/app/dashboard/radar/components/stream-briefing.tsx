@@ -1,11 +1,7 @@
 import Link from 'next/link'
-import {
-  STREAM_HEX_COLORS,
-  STREAM_DESCRIPTIONS,
-  streamHex,
-} from '@/lib/stream-utils'
+import { hexFromStreams } from '@/lib/stream-utils'
+import { useWorkspace } from '@/app/dashboard/components/workspace-context'
 import { formatTimeAgo } from '@/app/dashboard/components/format-utils'
-import { COMPANY_NAME } from '@/lib/company-config'
 import { CaptureButton } from './radar-capture'
 
 /** Serializable version of StreamBrief (dates as ISO strings) */
@@ -70,8 +66,8 @@ export function StreamBriefing({
   brief: SerializedStreamBrief
   index: number
 }) {
-  const hex = streamHex(brief.stream)
-  const description = STREAM_DESCRIPTIONS[brief.stream] ?? ''
+  const { streams, companyName } = useWorkspace()
+  const hex = hexFromStreams(streams, brief.stream)
 
   const displayArticles = brief.articles.slice(0, 5)
 
@@ -99,7 +95,7 @@ export function StreamBriefing({
         <div className="mx-3 mb-3 rounded-lg bg-panel-alt px-4 py-3">
           <div className="flex items-start justify-between gap-2">
             <p className="text-[11px] font-medium uppercase tracking-wider text-accent">
-              What this means for {COMPANY_NAME}
+              What this means for {companyName || 'your company'}
             </p>
             <CaptureButton
               text={brief.companyImplication}

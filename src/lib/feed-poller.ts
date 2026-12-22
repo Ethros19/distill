@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { feedSources, inputs, type FeedSource } from '@/lib/schema'
 import { structureInput } from '@/lib/structurer'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
+import { getStreams } from '@/lib/stream-config'
 import { categoryToStream } from '@/lib/stream-utils'
 import { FEED_TIMEOUT_MS, fetchFeed } from '@/lib/feed-fetch'
 
@@ -61,6 +62,9 @@ export async function pollFeed(feedSource: FeedSource): Promise<number> {
 
   let newCount = 0
 
+  // A feed's category decides its stream. Without a match, the AI picks one below.
+  const feedStream = categoryToStream(await getStreams(), feedSource.category)
+
   // Batch insert new items
   const toInsert = newCandidates
     .map((c) => {
@@ -74,7 +78,7 @@ export async function pollFeed(feedSource: FeedSource): Promise<number> {
         rawContent,
         contentHash: c.contentHash,
         status: 'unprocessed' as const,
-        stream: categoryToStream(feedSource.category),
+        stream: feedStream,
         feedSourceId: feedSource.id,
         feedUrl: c.item.link!,
         publishedAt: c.item.isoDate ? new Date(c.item.isoDate) : null,
@@ -101,6 +105,7 @@ export async function pollFeed(feedSource: FeedSource): Promise<number> {
             urgency: structured.urgency,
             confidence: structured.confidence,
             isFeedback: structured.is_feedback,
+            ...(feedStream ? {} : { stream: structured.stream ?? null }),
             status: 'processed',
           })
           .where(eq(inputs.id, row.id))

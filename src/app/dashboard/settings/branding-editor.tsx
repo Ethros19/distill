@@ -86,7 +86,7 @@ export function BrandingEditor({
             setName(e.target.value)
             setSaved(false)
           }}
-          placeholder="e.g. Piper"
+          placeholder="e.g. Acme"
           className="w-full max-w-sm rounded-lg border border-edge-dim bg-canvas px-4 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
         />
       </div>

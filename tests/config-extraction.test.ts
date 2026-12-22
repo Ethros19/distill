@@ -32,6 +32,11 @@ vi.mock('@vercel/blob', () => ({
 // Anthropic Provider — model env var tests
 // ---------------------------------------------------------------------------
 
+const streams = [
+  { id: 'product', label: 'Customer Feedback', description: 'Direct feedback', hex: '#000' },
+  { id: 'crop-prices', label: 'Crop Prices', description: 'Grain and produce markets', hex: '#111' },
+]
+
 describe('Anthropic provider model configuration', () => {
   const originalStructureModel = process.env.ANTHROPIC_STRUCTURE_MODEL
   const originalSynthesizeModel = process.env.ANTHROPIC_SYNTHESIZE_MODEL
@@ -63,7 +68,7 @@ describe('Anthropic provider model configuration', () => {
     const { AnthropicProvider } = await import('@/lib/providers/anthropic')
     const provider = new AnthropicProvider('test-key')
 
-    await provider.structure({ content: 'test feedback', source: 'email', contributor: 'user@test.com' })
+    await provider.structure({ streams, content: 'test feedback', source: 'email', contributor: 'user@test.com' })
 
     expect(mockMessagesCreate).toHaveBeenCalledWith(
       expect.objectContaining({ model: 'claude-haiku-5-5' }),
@@ -76,7 +81,7 @@ describe('Anthropic provider model configuration', () => {
     const { AnthropicProvider } = await import('@/lib/providers/anthropic')
     const provider = new AnthropicProvider('test-key')
 
-    await provider.structure({ content: 'test feedback', source: 'email', contributor: 'user@test.com' })
+    await provider.structure({ streams, content: 'test feedback', source: 'email', contributor: 'user@test.com' })
 
     expect(mockMessagesCreate).toHaveBeenCalledWith(
       expect.objectContaining({ model: 'claude-haiku-custom' }),
@@ -119,76 +124,5 @@ describe('Anthropic provider model configuration', () => {
     expect(mockMessagesCreate).toHaveBeenCalledWith(
       expect.objectContaining({ model: 'claude-sonnet-custom' }),
     )
-  })
-})
-
-// ---------------------------------------------------------------------------
-// Email — from address env var tests
-// ---------------------------------------------------------------------------
-
-describe('Email from address configuration', () => {
-  const originalFromAddress = process.env.RESEND_FROM_ADDRESS
-  const originalRecipients = process.env.DIGEST_RECIPIENTS
-  const originalApiKey = process.env.RESEND_API_KEY
-  const originalToken = process.env.BLOB_READ_WRITE_TOKEN
-
-  const baseOptions = {
-    markdown: '# Digest',
-    html: '<h1>Digest</h1>',
-    periodStart: new Date('2026-03-17T09:00:00Z'),
-    periodEnd: new Date('2026-03-24T09:00:00Z'),
-    signalCount: 3,
-  }
-
-  beforeEach(() => {
-    vi.clearAllMocks()
-    process.env.DIGEST_RECIPIENTS = 'test@example.com'
-    process.env.RESEND_API_KEY = 'test-key'
-    delete process.env.BLOB_READ_WRITE_TOKEN
-    mockEmailsSend.mockResolvedValue({ data: { id: 'email-1' }, error: null })
-  })
-
-  afterEach(() => {
-    if (originalFromAddress === undefined) {
-      delete process.env.RESEND_FROM_ADDRESS
-    } else {
-      process.env.RESEND_FROM_ADDRESS = originalFromAddress
-    }
-    if (originalRecipients === undefined) {
-      delete process.env.DIGEST_RECIPIENTS
-    } else {
-      process.env.DIGEST_RECIPIENTS = originalRecipients
-    }
-    if (originalApiKey === undefined) {
-      delete process.env.RESEND_API_KEY
-    } else {
-      process.env.RESEND_API_KEY = originalApiKey
-    }
-    if (originalToken === undefined) {
-      delete process.env.BLOB_READ_WRITE_TOKEN
-    } else {
-      process.env.BLOB_READ_WRITE_TOKEN = originalToken
-    }
-    vi.resetModules()
-  })
-
-  it('uses default from address when RESEND_FROM_ADDRESS is not set', async () => {
-    delete process.env.RESEND_FROM_ADDRESS
-
-    const { sendDigestEmail } = await import('@/lib/email')
-    await sendDigestEmail(baseOptions)
-
-    const sendArgs = mockEmailsSend.mock.calls[0][0]
-    expect(sendArgs.from).toBe('Distill <distill@example.com>')
-  })
-
-  it('uses custom from address from RESEND_FROM_ADDRESS env var', async () => {
-    process.env.RESEND_FROM_ADDRESS = 'MyApp <noreply@myapp.com>'
-
-    const { sendDigestEmail } = await import('@/lib/email')
-    await sendDigestEmail(baseOptions)
-
-    const sendArgs = mockEmailsSend.mock.calls[0][0]
-    expect(sendArgs.from).toBe('MyApp <noreply@myapp.com>')
   })
 })

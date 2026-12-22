@@ -65,7 +65,7 @@ export function SourcesClient({ feeds, activeStreamCount }: { feeds: FeedWithCou
             )}
           </div>
         </div>
-        <SourcesToolbar feedCount={feeds.length} onAddClick={handleAdd} />
+        <SourcesToolbar onAddClick={handleAdd} />
       </div>
 
       {/* Feed list */}
@@ -86,7 +86,7 @@ export function SourcesClient({ feeds, activeStreamCount }: { feeds: FeedWithCou
       ) : (
         <div className="py-12 text-center">
           <p className="text-sm italic text-muted">
-            No feed sources configured. Add a source or load recommended feeds to get started.
+            No feed sources configured. Use Recommend new sources above, or add one yourself.
           </p>
         </div>
       )}

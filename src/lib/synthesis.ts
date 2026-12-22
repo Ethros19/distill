@@ -3,7 +3,7 @@ import { inputs, syntheses, signals, settings } from '@/lib/schema'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import type { SynthesisInput, LLMSignal, PriorSignal } from '@/lib/llm/types'
 import { and, eq, gte, lt, ne, inArray, desc } from 'drizzle-orm'
-import { STREAM_VALUES, HIGH_VOLUME_STREAMS } from '@/lib/stream-utils'
+import { getStreams } from '@/lib/stream-config'
 import { refreshSignalImpact } from '@/lib/account-impact'
 
 // ---------------------------------------------------------------------------
@@ -66,9 +66,9 @@ export async function runSynthesis(options?: {
 
   // Query non-feedback industry inputs from all configured streams
   // High-volume streams get a lower query limit to avoid prompt bloat
-  const coreStreams = STREAM_VALUES.filter(
-    (s) => s !== 'product' && !HIGH_VOLUME_STREAMS.includes(s),
-  )
+  const streams = await getStreams()
+  const highVolumeStreams = streams.filter((s) => s.highVolume).map((s) => s.id)
+  const coreStreams = streams.filter((s) => s.id !== 'product' && !s.highVolume).map((s) => s.id)
   const queries = [
     db
       .select()
@@ -84,7 +84,7 @@ export async function runSynthesis(options?: {
       )
       .orderBy(desc(inputs.urgency), desc(inputs.createdAt))
       .limit(50),
-    ...HIGH_VOLUME_STREAMS.map((stream) =>
+    ...highVolumeStreams.map((stream) =>
       db
         .select()
         .from(inputs)

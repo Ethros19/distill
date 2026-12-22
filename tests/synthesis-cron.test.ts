@@ -266,7 +266,6 @@ describe('Synthesis cron route', () => {
       mockSendDigestEmail.mockResolvedValueOnce({
         sent: true,
         recipients: ['a@b.com'],
-        blobUrl: 'https://blob.url/digest.md',
       })
     })
 
@@ -282,7 +281,6 @@ describe('Synthesis cron route', () => {
         signalCount: 3,
         digestSent: true,
         recipients: ['a@b.com'],
-        blobUrl: 'https://blob.url/digest.md',
       })
     })
 
@@ -321,12 +319,11 @@ describe('Synthesis cron route', () => {
       expect(mockDbUpdateSet).not.toHaveBeenCalled()
     })
 
-    it('calls sendDigestEmail with markdown and html', async () => {
+    it('calls sendDigestEmail with the rendered html', async () => {
       await GET(makeRequest('Bearer test-secret'))
 
       expect(mockSendDigestEmail).toHaveBeenCalledOnce()
       const [options] = mockSendDigestEmail.mock.calls[0]
-      expect(options.markdown).toBe('# Digest Markdown')
       expect(options.html).toBe('<h1>Digest HTML</h1>')
       expect(options.signalCount).toBe(3)
       expect(options.periodStart).toEqual(new Date('2026-03-17T09:00:00Z'))
@@ -376,7 +373,6 @@ describe('Synthesis cron route', () => {
       mockSendDigestEmail.mockResolvedValueOnce({
         sent: false,
         recipients: [],
-        blobUrl: '',
       })
     })
 

@@ -52,9 +52,12 @@ vi.mock('@/lib/structurer', () => ({
   structureInput: (...args: unknown[]) => mockStructureInput(...args),
 }))
 
-vi.mock('@/lib/providers/anthropic', () => ({
-  AnthropicProvider: class {},
+vi.mock('@/lib/llm/provider-factory', () => ({
+  getLLMProviderAsync: async () => ({}),
 }))
+
+const mockEmailConfig = vi.fn()
+vi.mock('@/lib/integration-config', () => ({ getEmailConfig: () => mockEmailConfig() }))
 
 vi.mock('@/lib/account-impact', () => ({
   resolveAccountLink: (...args: unknown[]) => mockResolveAccountLink(...args),
@@ -114,6 +117,7 @@ const LINKEDIN_BODY = [
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockEmailConfig.mockResolvedValue({ apiKey: 're_test', webhookSecret: 'whsec_test' })
   mockFindFirst.mockResolvedValue(undefined)
   mockAttachmentsList.mockResolvedValue({ data: { object: 'list', has_more: false, data: [] } })
   vi.stubGlobal('fetch', fetchSpy)

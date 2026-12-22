@@ -38,8 +38,8 @@ vi.mock('@/lib/structurer', () => ({
   structureInput: (...args: unknown[]) => mockStructureInput(...args),
 }))
 
-vi.mock('@/lib/providers/anthropic', () => ({
-  AnthropicProvider: class {},
+vi.mock('@/lib/llm/provider-factory', () => ({
+  getLLMProviderAsync: async () => ({}),
 }))
 
 vi.mock('@/lib/auth', () => ({

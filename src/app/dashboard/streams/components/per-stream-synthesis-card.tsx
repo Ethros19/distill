@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { STREAM_LABELS, streamHex } from '@/lib/stream-utils'
+import { getStreams } from '@/lib/stream-config'
+import { hexFromStreams, labelFromStreams } from '@/lib/stream-utils'
 import type { PerStreamSynthesis } from '../lib/types'
 
 function strengthBadge(strength: number): string {
@@ -14,13 +15,14 @@ function urgencyBadge(urgency: number): string {
   return 'bg-sig-low/10 text-sig-low'
 }
 
-export function PerStreamSynthesisCard({
+export async function PerStreamSynthesisCard({
   data,
 }: {
   data: PerStreamSynthesis
 }) {
-  const label = STREAM_LABELS[data.stream] ?? data.stream
-  const hex = streamHex(data.stream)
+  const streams = await getStreams()
+  const label = labelFromStreams(streams, data.stream)
+  const hex = hexFromStreams(streams, data.stream)
   const maxSignals = 3
   const maxArticles = 3
   const maxThemes = 5

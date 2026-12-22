@@ -20,7 +20,7 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid UUID format' }, { status: 400 })
     }
 
-    if (!isLinearConfigured()) {
+    if (!(await isLinearConfigured())) {
       return NextResponse.json(
         { error: 'Linear integration is not configured' },
         { status: 501 },

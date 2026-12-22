@@ -1,7 +1,8 @@
-import { STREAM_LABELS, streamHex } from '@/lib/stream-utils'
+import { getStreams } from '@/lib/stream-config'
+import { hexFromStreams, labelFromStreams } from '@/lib/stream-utils'
 import type { CrossStreamTheme } from '../lib/types'
 
-export function CrossStreamHighlights({
+export async function CrossStreamHighlights({
   themes,
   signalCounts,
 }: {
@@ -21,6 +22,7 @@ export function CrossStreamHighlights({
     )
   }
 
+  const streams = await getStreams()
   const maxFreq = themes.reduce((max, t) => Math.max(max, t.totalFreq), 0)
 
   return (
@@ -66,9 +68,9 @@ export function CrossStreamHighlights({
                 >
                   <span
                     className="inline-block h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: streamHex(stream) }}
+                    style={{ backgroundColor: hexFromStreams(streams, stream) }}
                   />
-                  {STREAM_LABELS[stream] ?? stream}
+                  {labelFromStreams(streams, stream)}
                 </span>
               ))}
             </div>

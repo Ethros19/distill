@@ -1,4 +1,4 @@
-import type { LLMProvider } from '../llm/provider'
+import type { GenerateTextInput, LLMProvider } from '../llm/provider'
 import type { ExplainErrorInput } from '../llm/explain-prompt'
 import type { SourceSuggestion } from '../llm/suggest-prompt'
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
@@ -52,6 +52,10 @@ export class MockProvider implements LLMProvider {
       },
       input,
     )
+  }
+
+  async generateText(input: GenerateTextInput): Promise<string> {
+    return `Mock text for: ${input.prompt.slice(0, 80)}`
   }
 
   async explainError(input: ExplainErrorInput): Promise<string> {

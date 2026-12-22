@@ -1,14 +1,14 @@
 import { parse } from 'tldts'
 import { db } from '@/lib/db'
 import { feedSources } from '@/lib/schema'
-import { getWorkspaceProfile } from '@/lib/chat/tools'
+import { getWorkspaceProfile } from '@/lib/company-config'
 import { fetchFeed } from '@/lib/feed-fetch'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import type { SourceSuggestion } from '@/lib/llm/suggest-prompt'
 import { findNearbyFeed, probeFeed } from '@/lib/source-doctor/checks'
 import { getStreams } from '@/lib/stream-config'
 
-const MAX_CHECKED = 12
+const MAX_CHECKED = 24
 /** Quieter than this and a source isn't worth following */
 const MAX_AGE_DAYS = 60
 const DAY = 24 * 60 * 60 * 1000
