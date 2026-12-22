@@ -7,7 +7,7 @@ export const maxDuration = 300
 export async function POST() {
   if (!(await isGranolaConfigured())) {
     return NextResponse.json(
-      { error: 'Granola is not connected. Add an API key in Settings.' },
+      { error: 'Granola is not connected. Add an API key on the Sources page.' },
       { status: 400 },
     )
   }

@@ -135,28 +135,40 @@ export async function pollAllDueFeeds(): Promise<{
   const summary = { feedsPolled: 0, newItems: 0, errors: [] as string[] }
 
   for (const feed of enabledFeeds) {
-    try {
-      const count = await pollFeed(feed)
-      summary.newItems += count
+    const result = await pollAndRecord(feed, now)
+    if (result.ok) {
+      summary.newItems += result.newItems
       summary.feedsPolled++
-
-      // Update lastPolledAt and clear any previous error
-      await db
-        .update(feedSources)
-        .set({ lastPolledAt: now, lastError: null })
-        .where(eq(feedSources.id, feed.id))
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      console.error(`Failed to poll feed "${feed.name}" (${feed.url}):`, message)
-      summary.errors.push(`${feed.name}: ${message}`)
-
-      // Write error to feed record but continue processing other feeds
-      await db
-        .update(feedSources)
-        .set({ lastError: message })
-        .where(eq(feedSources.id, feed.id))
+    } else {
+      summary.errors.push(`${feed.name}: ${result.error}`)
     }
   }
 
   return summary
+}
+
+/**
+ * Poll one feed and record the outcome on its row: lastPolledAt and a
+ * cleared error on success, lastError on failure. Never throws.
+ */
+export async function pollAndRecord(
+  feed: FeedSource,
+  now = new Date(),
+): Promise<{ ok: true; newItems: number } | { ok: false; error: string }> {
+  try {
+    const newItems = await pollFeed(feed)
+    await db
+      .update(feedSources)
+      .set({ lastPolledAt: now, lastError: null })
+      .where(eq(feedSources.id, feed.id))
+    return { ok: true, newItems }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    console.error(`Failed to poll feed "${feed.name}" (${feed.url}):`, message)
+    await db
+      .update(feedSources)
+      .set({ lastError: message })
+      .where(eq(feedSources.id, feed.id))
+    return { ok: false, error: message }
+  }
 }

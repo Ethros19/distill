@@ -1,0 +1,173 @@
+import { and, asc, eq, ne } from 'drizzle-orm'
+import { db } from '@/lib/db'
+import { feedSources, inputs } from '@/lib/schema'
+import { pollAndRecord } from '@/lib/feed-poller'
+import { structureInput } from '@/lib/structurer'
+import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
+import {
+  FOLDER_ID_PATTERN,
+  getSelectedFolderIds,
+  saveSelectedFolderIds,
+  syncGranolaNotes,
+} from '@/lib/granola'
+import { SECRET_SETTING_KEYS, deleteSecretSetting, type SecretSettingKey } from '@/lib/secrets'
+import { redact, type FixAction, type FixResult } from './types'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const MAX_RETRY_INPUTS = 25
+
+export class FixError extends Error {}
+
+function need(params: Record<string, string> | undefined, key: string, pattern?: RegExp): string {
+  const value = params?.[key]
+  if (!value || (pattern && !pattern.test(value))) throw new FixError(`Missing or invalid ${key}`)
+  return value
+}
+
+async function retryUnprocessed(): Promise<FixResult> {
+  const pending = await db
+    .select()
+    .from(inputs)
+    .where(eq(inputs.status, 'unprocessed'))
+    .orderBy(asc(inputs.createdAt))
+    .limit(MAX_RETRY_INPUTS)
+  if (pending.length === 0) return { ok: true, message: 'Nothing waiting' }
+
+  const provider = await getLLMProviderAsync()
+  let done = 0
+  let lastError = ''
+  for (const input of pending) {
+    try {
+      const s = await structureInput(input.rawContent, input.source, input.contributor, provider)
+      await db
+        .update(inputs)
+        .set({
+          summary: s.summary,
+          type: s.type,
+          themes: s.themes,
+          urgency: s.urgency,
+          confidence: s.confidence,
+          isFeedback: s.is_feedback,
+          stream: input.stream ?? s.stream ?? null,
+          status: 'processed',
+        })
+        .where(eq(inputs.id, input.id))
+      done++
+    } catch (error) {
+      lastError = redact(error instanceof Error ? error.message : String(error))
+    }
+  }
+  const failed = pending.length - done
+  return {
+    ok: failed === 0,
+    message: `Structured ${done} of ${pending.length}${failed ? `; ${failed} failed (${lastError})` : ''}`,
+  }
+}
+
+async function loadFeed(feedId: string) {
+  const feed = await db.query.feedSources.findFirst({ where: eq(feedSources.id, feedId) })
+  if (!feed) throw new FixError('Feed not found')
+  return feed
+}
+
+async function repollFeed(feedId: string): Promise<FixResult> {
+  const result = await pollAndRecord(await loadFeed(feedId))
+  return result.ok
+    ? { ok: true, message: `Polled: ${result.newItems} new item${result.newItems === 1 ? '' : 's'}` }
+    : { ok: false, message: `Still failing: ${redact(result.error)}` }
+}
+
+async function updateFeedUrl(feedId: string, url: string): Promise<FixResult> {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw new FixError('Invalid URL')
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new FixError('Invalid URL')
+
+  const clash = await db.query.feedSources.findFirst({
+    where: and(eq(feedSources.url, url), ne(feedSources.id, feedId)),
+  })
+  if (clash) {
+    return { ok: false, message: `Another source ("${clash.name}") already uses that address. Turn this one off instead.` }
+  }
+
+  await loadFeed(feedId)
+  await db.update(feedSources).set({ url, lastError: null }).where(eq(feedSources.id, feedId))
+  const polled = await repollFeed(feedId)
+  return { ok: polled.ok, message: `Address updated. ${polled.message}` }
+}
+
+async function disableFeed(feedId: string): Promise<FixResult> {
+  await loadFeed(feedId)
+  await db.update(feedSources).set({ enabled: false }).where(eq(feedSources.id, feedId))
+  return { ok: true, message: 'Turned off' }
+}
+
+async function granolaSync(): Promise<FixResult> {
+  const r = await syncGranolaNotes()
+  if (r.folders === 0) return { ok: false, message: 'No folders selected' }
+  return {
+    ok: r.errors.length === 0,
+    message: `Imported ${r.imported} call${r.imported === 1 ? '' : 's'}${r.errors.length ? `; ${r.errors.length} error(s)` : ''}${r.more ? '; more waiting' : ''}`,
+  }
+}
+
+async function removeMissingFolders(folderIds: string): Promise<FixResult> {
+  const drop = new Set(folderIds.split(',').filter((id) => FOLDER_ID_PATTERN.test(id)).map((id) => id.toLowerCase()))
+  if (drop.size === 0) throw new FixError('Missing or invalid folderIds')
+  const current = await getSelectedFolderIds()
+  const kept = await saveSelectedFolderIds(current.filter((id) => !drop.has(id.toLowerCase())))
+  return { ok: true, message: `Removed ${current.length - kept.length} folder(s) from the selection` }
+}
+
+async function enableResendWebhook(webhookId: string): Promise<FixResult> {
+  const apiKey = process.env.RESEND_API_KEY
+  if (!apiKey) throw new FixError('RESEND_API_KEY is not set')
+  const headers = { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }
+  const id = encodeURIComponent(webhookId)
+
+  const current = await fetch(`https://api.resend.com/webhooks/${id}`, { headers, cache: 'no-store' })
+  if (!current.ok) return { ok: false, message: `Resend returned ${current.status} reading the webhook` }
+  const hook = (await current.json()) as { events?: string[] }
+  const events = [...new Set([...(hook.events ?? []), 'email.received'])]
+
+  const res = await fetch(`https://api.resend.com/webhooks/${id}`, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify({ status: 'enabled', events }),
+  })
+  return res.ok
+    ? { ok: true, message: 'Webhook enabled and subscribed to email.received' }
+    : { ok: false, message: `Resend returned ${res.status} updating the webhook` }
+}
+
+async function removeUndecryptableSecret(key: string): Promise<FixResult> {
+  if (!(SECRET_SETTING_KEYS as readonly string[]).includes(key)) throw new FixError('Unknown key')
+  await deleteSecretSetting(key as SecretSettingKey)
+  return { ok: true, message: 'Removed. Enter the key again, or rely on the environment variable.' }
+}
+
+export async function applyFix(action: FixAction, params?: Record<string, string>): Promise<FixResult> {
+  switch (action) {
+    case 'retry_unprocessed':
+      return retryUnprocessed()
+    case 'repoll_feed':
+      return repollFeed(need(params, 'feedId', UUID))
+    case 'update_feed_url':
+      return updateFeedUrl(need(params, 'feedId', UUID), need(params, 'url'))
+    case 'disable_feed':
+      return disableFeed(need(params, 'feedId', UUID))
+    case 'granola_sync':
+      return granolaSync()
+    case 'granola_remove_missing_folders':
+      return removeMissingFolders(need(params, 'folderIds'))
+    case 'resend_enable_webhook':
+      return enableResendWebhook(need(params, 'webhookId', /^[A-Za-z0-9-]{8,64}$/))
+    case 'remove_undecryptable_secret':
+      return removeUndecryptableSecret(need(params, 'key'))
+    default:
+      throw new FixError('Unknown fix')
+  }
+}

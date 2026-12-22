@@ -96,7 +96,7 @@ export async function PUT(request: NextRequest) {
   return NextResponse.json(result)
 }
 
-/** Remove the key saved in Settings (GRANOLA_API_KEY, if set, takes over). */
+/** Remove the key saved in Distill (GRANOLA_API_KEY, if set, takes over). */
 export async function DELETE() {
   await deleteSecretSetting('api_key_granola')
   return NextResponse.json({ removed: true })

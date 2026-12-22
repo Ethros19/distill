@@ -17,6 +17,9 @@ export const GRANOLA_SOURCE = 'granola'
 /** settings key holding a JSON map of folder ID → time its last complete sync started */
 const SYNC_STATE_KEY = 'granola_sync_state'
 
+/** settings key holding the outcome of the last sync run */
+const LAST_RESULT_KEY = 'granola_last_result'
+
 /** First sync looks this far back when GRANOLA_LOOKBACK_DAYS is not set */
 const DEFAULT_LOOKBACK_DAYS = 14
 
@@ -32,7 +35,7 @@ const MAX_CONTENT_CHARS = 10_000
 
 export type GranolaKeySource = 'settings' | 'env'
 
-/** The key saved (encrypted) in Settings wins over GRANOLA_API_KEY. */
+/** The key saved (encrypted) in Distill wins over GRANOLA_API_KEY. */
 export async function getGranolaApiKey(): Promise<{ key: string; source: GranolaKeySource } | null> {
   const stored = await getSecretSetting('api_key_granola')
   if (stored) return { key: stored, source: 'settings' }
@@ -51,7 +54,7 @@ const FOLDERS_KEY = 'granola_folder_ids'
 
 /**
  * Folder IDs from GRANOLA_FOLDER_IDS (comma-separated), used until folders
- * are chosen in Settings.
+ * are chosen on the Sources page.
  */
 function envFolderIds(): string[] {
   return (process.env.GRANOLA_FOLDER_IDS ?? '')
@@ -119,6 +122,13 @@ export interface GranolaNote extends GranolaNoteSummary {
 // HTTP
 // ---------------------------------------------------------------------------
 
+export class GranolaApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+    this.name = 'GranolaApiError'
+  }
+}
+
 async function granolaFetch<T>(
   apiKey: string,
   path: string,
@@ -142,11 +152,11 @@ async function granolaFetch<T>(
     }
     if (!res.ok) {
       const body = await res.text().catch(() => '')
-      throw new Error(`Granola API ${res.status} on ${path}: ${body.slice(0, 200)}`)
+      throw new GranolaApiError(`Granola API ${res.status} on ${path}: ${body.slice(0, 200)}`, res.status)
     }
     return (await res.json()) as T
   }
-  throw new Error(`Granola API rate limited on ${path}`)
+  throw new GranolaApiError(`Granola API rate limited on ${path}`, 429)
 }
 
 /** Every folder the API key can read, ordered by name. */
@@ -244,7 +254,7 @@ export function buildCallContent(note: GranolaNote): string {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// Folder selection (Settings → Granola)
+// Folder selection (Sources → Granola)
 // ---------------------------------------------------------------------------
 
 async function readSetting(key: string): Promise<string | null> {
@@ -260,7 +270,7 @@ async function writeSetting(key: string, value: string): Promise<void> {
 }
 
 /**
- * Folders to import from. Once chosen in Settings, that list wins (even if
+ * Folders to import from. Once chosen on the Sources page, that list wins (even if
  * empty); until then GRANOLA_FOLDER_IDS is used. Nothing selected means
  * nothing is imported, so internal meetings never slip in by default.
  */
@@ -306,7 +316,23 @@ export interface GranolaSyncResult {
 
 type SyncState = Record<string, string>
 
-async function getSyncState(): Promise<SyncState> {
+export interface GranolaLastResult {
+  at: string
+  imported: number
+  errors: string[]
+}
+
+export async function getLastSyncResult(): Promise<GranolaLastResult | null> {
+  const raw = await readSetting(LAST_RESULT_KEY)
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as GranolaLastResult
+  } catch {
+    return null
+  }
+}
+
+export async function getSyncState(): Promise<SyncState> {
   const raw = await readSetting(SYNC_STATE_KEY)
   if (!raw) return {}
   try {
@@ -344,7 +370,7 @@ export async function syncGranolaNotes(): Promise<GranolaSyncResult> {
   if (folderIds.length === 0) return result
 
   const resolved = await getGranolaApiKey()
-  if (!resolved) throw new Error('Granola is not connected: add an API key in Settings or set GRANOLA_API_KEY')
+  if (!resolved) throw new Error('Granola is not connected: add an API key on the Sources page or set GRANOLA_API_KEY')
   const apiKey = resolved.key
 
   const state = await getSyncState()
@@ -461,6 +487,10 @@ export async function syncGranolaNotes(): Promise<GranolaSyncResult> {
     else if (state[folderId]) nextState[folderId] = state[folderId]
   }
   await writeSetting(SYNC_STATE_KEY, JSON.stringify(nextState))
+  await writeSetting(
+    LAST_RESULT_KEY,
+    JSON.stringify({ at: startedAt.toISOString(), imported: result.imported, errors: result.errors.slice(0, 10) }),
+  )
 
   return result
 }
