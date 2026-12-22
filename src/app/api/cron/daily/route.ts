@@ -3,7 +3,7 @@ import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
 import { structureInput } from '@/lib/structurer'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
-import { eq } from 'drizzle-orm'
+import { desc, eq } from 'drizzle-orm'
 import { cleanExpiredSessions } from '@/lib/auth'
 import { cleanOldAttempts } from '@/lib/rate-limit'
 
@@ -18,6 +18,8 @@ export async function GET(request: NextRequest) {
       .select()
       .from(inputs)
       .where(eq(inputs.status, 'unprocessed'))
+      // Newest first, so a large history import can't hold up today's items
+      .orderBy(desc(inputs.createdAt))
       .limit(50)
 
     if (unprocessed.length === 0) {

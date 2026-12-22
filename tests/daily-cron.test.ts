@@ -13,7 +13,7 @@ vi.mock('@/lib/db', () => ({
   db: {
     select: () => ({
       from: () => ({
-        where: () => ({ limit: mockSelectLimit }),
+        where: () => ({ orderBy: () => ({ limit: mockSelectLimit }) }),
       }),
     }),
     update: () => ({
@@ -30,6 +30,7 @@ vi.mock('@/lib/schema', () => ({
 }))
 
 vi.mock('drizzle-orm', () => ({
+  desc: vi.fn(),
   eq: (...args: unknown[]) => args,
 }))
 

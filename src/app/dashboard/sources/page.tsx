@@ -17,9 +17,11 @@ import { getLastReport } from '@/lib/source-doctor/run'
 import { ConnectionCard } from '../components/connection-card'
 import { SourcesClient } from './components/SourcesClient'
 import { SourceDoctor } from './components/SourceDoctor'
+import { countLinearWaiting } from '@/lib/linear-import'
 import { openProblem } from '@/lib/source-doctor/types'
 import { SuggestedSources } from './components/SuggestedSources'
 import { GranolaFoldersEditor } from './components/GranolaFoldersEditor'
+import { LinearImport } from './components/LinearImport'
 import { GranolaSyncButton } from './components/GranolaSyncButton'
 
 function timeAgo(date: Date): string {
@@ -67,7 +69,7 @@ function connectionMeta(connection: SourceConnection, stats: IntakeStats): strin
 const TYPE_ORDER: ConnectionType[] = ['calls', 'email', 'work']
 
 export default async function SourcesPage() {
-  const [feeds, intakeRows, connections, report, streams] = await Promise.all([
+  const [feeds, intakeRows, connections, report, streams, linearWaiting] = await Promise.all([
     db
       .select({
         id: feedSources.id,
@@ -91,6 +93,7 @@ export default async function SourcesPage() {
     getSourceConnections(),
     getLastReport(),
     getStreams(),
+    countLinearWaiting(),
   ])
 
   const stats: IntakeStats = new Map(
@@ -140,6 +143,7 @@ export default async function SourcesPage() {
             <div className="space-y-2">
               {group.map((c) => (
                 <ConnectionCard key={c.id} anchor={c.id} {...c} problem={openProblem(report, c.type)} meta={connectionMeta(c, stats)}>
+                  {c.id === 'linear' && c.status === 'connected' && <LinearImport waiting={linearWaiting} />}
                   {c.id === 'granola' && (
                     <div className="mt-3 space-y-3">
                       {c.status === 'connected' && <GranolaSyncButton />}
