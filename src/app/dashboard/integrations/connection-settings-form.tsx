@@ -17,6 +17,7 @@ export function ConnectionSettingsForm({ fields, toggles = {} }: { fields: Setti
   const [saved, setSaved] = useState<Record<string, string>>({})
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
+  const [problems, setProblems] = useState<{ title: string }[]>([])
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -40,7 +41,9 @@ export function ConnectionSettingsForm({ fields, toggles = {} }: { fields: Setti
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(changes),
       })
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error)
+      const result = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(result.error)
+      setProblems(result.problems ?? [])
       setSaved(await (await fetch('/api/settings/api-keys')).json())
       setDraft({})
       setStatus('saved')
@@ -108,9 +111,14 @@ export function ConnectionSettingsForm({ fields, toggles = {} }: { fields: Setti
           disabled={status === 'saving' || Object.keys(draft).length === 0}
           className="rounded-lg bg-accent px-4 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent/90 disabled:opacity-50"
         >
-          {status === 'saving' ? 'Saving\u2026' : 'Save'}
+          {status === 'saving' ? 'Saving and checking\u2026' : 'Save'}
         </button>
-        {status === 'saved' && <span className="text-xs text-sig-low">Saved</span>}
+        {status === 'saved' && problems.length === 0 && <span className="text-xs text-sig-low">Saved and working</span>}
+        {status === 'saved' && problems.length > 0 && (
+          <span role="alert" className="text-xs text-sig-high">
+            Saved, but: {problems.map((p) => p.title).join('. ')}.
+          </span>
+        )}
         {error && (
           <span role="alert" className="text-xs text-sig-high">
             {error}

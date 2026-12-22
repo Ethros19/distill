@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-export type ConnectionStatus = 'connected' | 'not_configured' | 'planned'
+export type ConnectionStatus = 'connected' | 'problem' | 'not_configured' | 'planned'
 
 export function StatusBadge({ status }: { status: ConnectionStatus }) {
   if (status === 'connected') {
@@ -8,6 +8,14 @@ export function StatusBadge({ status }: { status: ConnectionStatus }) {
       <span className="inline-flex items-center gap-1 rounded-full bg-sig-low/10 px-2 py-0.5 text-xs font-medium text-sig-low">
         <span className="h-1.5 w-1.5 rounded-full bg-sig-low" />
         Connected
+      </span>
+    )
+  }
+  if (status === 'problem') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-sig-high/10 px-2 py-0.5 text-xs font-medium text-sig-high">
+        <span className="h-1.5 w-1.5 rounded-full bg-sig-high" />
+        Needs attention
       </span>
     )
   }
@@ -35,6 +43,8 @@ export interface ConnectionCardProps {
   setupSteps?: string[]
   /** Keep the setup steps visible once connected (for steps each user does themselves). */
   showStepsWhenConnected?: boolean
+  /** What the source doctor found wrong; replaces the "Connected" badge */
+  problem?: { title: string; detail?: string } | null
   /** Shown next to the status badge, e.g. input counts */
   meta?: ReactNode
   children?: ReactNode
@@ -45,13 +55,15 @@ export function ConnectionCard({
   name,
   anchor,
   description,
-  status,
+  status: configuredStatus,
+  problem,
   configKeys,
   setupSteps,
   showStepsWhenConnected,
   meta,
   children,
 }: ConnectionCardProps) {
+  const status = configuredStatus === 'connected' && problem ? 'problem' : configuredStatus
   return (
     <div
       id={anchor}
@@ -66,6 +78,11 @@ export function ConnectionCard({
           {meta && <span className="text-xs text-muted">{meta}</span>}
         </div>
         <p className="mt-1 text-xs text-muted">{description}</p>
+        {status === 'problem' && problem && (
+          <p className="mt-2 text-xs text-dim">
+            <span className="font-medium text-sig-high">{problem.title}.</span> {problem.detail}
+          </p>
+        )}
 
         {setupSteps && (status === 'not_configured' || showStepsWhenConnected) && (
           <div className="mt-3 rounded-lg border border-edge-dim bg-canvas p-3">

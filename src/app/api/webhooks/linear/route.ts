@@ -247,8 +247,8 @@ async function ingestLinearContent(params: IngestParams): Promise<string | null>
     })
     .returning()
 
-  const provider = await getLLMProviderAsync()
-  structureInput(params.content, params.source, params.contributor, provider)
+  getLLMProviderAsync()
+    .then((provider) => structureInput(params.content, params.source, params.contributor, provider))
     .then(async (structured) => {
       await db
         .update(inputs)

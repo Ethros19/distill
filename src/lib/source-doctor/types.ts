@@ -57,6 +57,12 @@ export interface DoctorReport {
   findings: Finding[]
 }
 
+/** The worst open problem with a kind of source, if any. Decides whether its card can say "Connected". */
+export function openProblem(report: DoctorReport | null, type: string): Finding | null {
+  const open = report?.findings.filter((f) => f.sourceType === type && f.severity !== 'ok') ?? []
+  return open.find((f) => f.severity === 'error') ?? open[0] ?? null
+}
+
 export interface FixResult {
   ok: boolean
   message: string

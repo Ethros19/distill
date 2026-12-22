@@ -1,5 +1,6 @@
 import { isGranolaConfigured } from '@/lib/granola'
 import { getEmailConfig, getLinearConfig } from '@/lib/integration-config'
+import { LINEAR_SOURCES } from '@/lib/source-doctor/checks'
 import { linkedInForwardingSteps } from '@/lib/intake-email'
 
 /** How an intake connection delivers inputs, used to group the Sources page */
@@ -91,7 +92,7 @@ export async function getSourceConnections(): Promise<SourceConnection[]> {
       description:
         'Import new Linear issues, comments, customer requests, project updates, initiative updates, and documents as inputs for synthesis.',
       status: hasLinearIntake ? 'connected' : 'not_configured',
-      inputSources: ['linear', 'linear-customer-request', 'linear-project-update', 'linear-initiative', 'linear-document'],
+      inputSources: LINEAR_SOURCES,
       setupSteps: [
         'On the Integrations page, under Linear, add your API key, team and webhook signing secret',
         'Turn on "Import new Linear activity" there',

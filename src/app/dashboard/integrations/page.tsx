@@ -5,6 +5,8 @@ import { inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { settings } from '@/lib/schema'
 import { getEmailConfig, getLinearConfig } from '@/lib/integration-config'
+import { getLastReport } from '@/lib/source-doctor/run'
+import { openProblem, type Finding } from '@/lib/source-doctor/types'
 import { ConnectionSettingsForm, type SettingField } from './connection-settings-form'
 import { ApiKeyForm } from './api-key-form'
 import { ConnectionCard } from '../components/connection-card'
@@ -16,6 +18,7 @@ interface Integration {
   description: string
   status: 'connected' | 'not_configured' | 'planned'
   category: 'delivery' | 'ai' | 'tooling'
+  problem?: Finding | null
   /** Settings that can be edited here */
   fields?: SettingField[]
   /** Current state of toggles, including ones set by environment variables */
@@ -26,9 +29,10 @@ interface Integration {
 }
 
 async function getIntegrations(): Promise<Integration[]> {
-  const [linear, email, keys] = await Promise.all([
+  const [linear, email, report, keys] = await Promise.all([
     getLinearConfig(),
     getEmailConfig(),
+    getLastReport(),
     db.select({ key: settings.key, value: settings.value }).from(settings).where(inArray(settings.key, ['llm_provider', 'api_key_anthropic', 'api_key_openai', 'ollama_base_url'])),
   ])
   const saved = Object.fromEntries(keys.map((r) => [r.key, r.value]))
@@ -43,6 +47,7 @@ async function getIntegrations(): Promise<Integration[]> {
       name: 'Linear',
       anchor: 'linear',
       description: `Create Linear issues from signals. With a webhook, closing an issue resolves its signal${linear.configured && !linear.webhookSecret ? ' (no webhook secret yet, so this part is off)' : ''}.`,
+      problem: openProblem(report, 'work'),
       status: linear.configured ? 'connected' : 'not_configured',
       category: 'delivery',
       setupSteps: [
@@ -66,6 +71,7 @@ async function getIntegrations(): Promise<Integration[]> {
         email.recipients.length > 0 && !email.from
           ? "Receives feedback by email. The digest can't be sent yet: it needs a sender address."
           : 'Receives feedback by email, and sends the digest when a scheduled synthesis runs.',
+      problem: openProblem(report, 'email'),
       status: email.apiKey && email.webhookSecret ? 'connected' : 'not_configured',
       category: 'delivery',
       setupSteps: [

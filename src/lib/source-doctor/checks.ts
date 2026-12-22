@@ -1,5 +1,5 @@
 import { getEmailConfig, getLinearConfig } from '@/lib/integration-config'
-import { and, count, eq, lt, min } from 'drizzle-orm'
+import { and, count, eq, inArray, lt, max, min } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { feedSources, inputs, settings, type FeedSource } from '@/lib/schema'
 import {
@@ -451,7 +451,7 @@ interface ResendWebhook {
 export async function checkEmail(): Promise<Finding[]> {
   const { apiKey, webhookSecret, from, recipients } = await getEmailConfig()
   if (!apiKey) return []
-  const base = { sourceType: 'email' as const, sourceName: 'Email (Resend)', href: '/dashboard/sources#email' }
+  const base = { sourceType: 'email' as const, sourceName: 'Email (Resend)', href: '/dashboard/integrations#email' }
   const findings: Finding[] = []
 
   if (recipients.length > 0 && !from) {
@@ -558,10 +558,76 @@ export async function checkEmail(): Promise<Finding[]> {
 // Linear
 // ---------------------------------------------------------------------------
 
+/** Everything the Linear webhook stores */
+export const LINEAR_SOURCES = ['linear', 'linear-customer-request', 'linear-project-update', 'linear-initiative', 'linear-document']
+/** A workspace this quiet for this long usually means deliveries stopped */
+const LINEAR_QUIET_DAYS = 14
+
+const LINEAR_API_URL = 'https://api.linear.app/graphql'
+
+async function linearQuery<T>(apiKey: string, query: string, variables?: Record<string, unknown>) {
+  const res = await fetch(LINEAR_API_URL, {
+    method: 'POST',
+    headers: { Authorization: apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query, variables }),
+    signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    cache: 'no-store',
+  })
+  const body = (await res.json().catch(() => ({}))) as {
+    data?: T | null
+    errors?: { message: string; extensions?: { code?: string } }[]
+  }
+  return { status: res.status, ...body }
+}
+
+/** Is Linear still sending? Its webhook is separate from the API key, and Linear can switch it off. */
+async function checkLinearDelivery(apiKey: string | null, base: Pick<Finding, 'sourceType' | 'sourceName' | 'href'>): Promise<Finding[]> {
+  if (apiKey) {
+    // Only workspace admins can read webhooks; without that, fall back to how long it has been quiet
+    const { data } = await linearQuery<{ webhooks?: { nodes: { url: string | null; enabled: boolean }[] } }>(
+      apiKey,
+      '{ webhooks(first: 100) { nodes { url enabled } } }',
+    ).catch(() => ({ data: null }))
+    if (data?.webhooks) {
+      const ours = data.webhooks.nodes.filter((w) => w.url?.includes('/api/webhooks/linear'))
+      if (ours.length === 0) {
+        return [{
+          ...base,
+          id: 'linear:no-webhook',
+          severity: 'error',
+          title: 'No Linear webhook sends activity to Distill',
+          detail: `In Linear → Settings → API → Webhooks, add ${appUrl() ?? 'https://<your-app>'}/api/webhooks/linear, then paste its signing secret on the Integrations page.`,
+        }]
+      }
+      if (!ours.some((w) => w.enabled)) {
+        return [{
+          ...base,
+          id: 'linear:webhook-disabled',
+          severity: 'error',
+          title: 'The Linear webhook is switched off, so nothing new is imported',
+          detail: 'Linear switches a webhook off when deliveries keep failing. Turn it back on in Linear → Settings → API → Webhooks.',
+        }]
+      }
+    }
+  }
+
+  const [row] = await db.select({ last: max(inputs.createdAt) }).from(inputs).where(inArray(inputs.source, LINEAR_SOURCES))
+  const last = row?.last ? new Date(row.last) : null
+  if (!last || Date.now() - last.getTime() < LINEAR_QUIET_DAYS * DAY) return []
+  return [{
+    ...base,
+    id: 'linear:quiet',
+    severity: 'warning',
+    title: `Nothing has arrived from Linear for ${Math.floor((Date.now() - last.getTime()) / DAY)} days`,
+    detail:
+      'Imports come through a webhook, separate from the API key. In Linear → Settings → API → Webhooks, check that the one for Distill is on, and that its signing secret matches the one on the Integrations page.',
+  }]
+}
+
 export async function checkLinear(): Promise<Finding[]> {
   const { apiKey, teamId, webhookSecret, intakeEnabled } = await getLinearConfig()
   if (!apiKey) return []
-  const base = { sourceType: 'work' as const, sourceName: 'Linear', href: '/dashboard/sources#linear' }
+  const base = { sourceType: 'work' as const, sourceName: 'Linear', href: '/dashboard/integrations#linear' }
   const findings: Finding[] = []
 
   if (intakeEnabled && !webhookSecret) {
@@ -574,23 +640,16 @@ export async function checkLinear(): Promise<Finding[]> {
     })
   }
 
+  let keyWorks = false
   try {
-    const res = await fetch('https://api.linear.app/graphql', {
-      method: 'POST',
-      headers: { Authorization: apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query: 'query($id: String!) { viewer { id } team(id: $id) { id name } }',
-        variables: { id: teamId ?? '' },
-      }),
-      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-      cache: 'no-store',
-    })
-    const body = (await res.json().catch(() => ({}))) as {
-      data?: { viewer?: { id: string } | null; team?: { name: string } | null }
-      errors?: { message: string; extensions?: { code?: string } }[]
-    }
+    const body = await linearQuery<{ viewer?: { id: string } | null; team?: { name: string } | null }>(
+      apiKey,
+      'query($id: String!) { viewer { id } team(id: $id) { id name } }',
+      { id: teamId ?? '' },
+    )
     const authFailed =
-      res.status === 401 || body.errors?.some((e) => /authentication|AUTHENTICATION_ERROR/i.test(`${e.message} ${e.extensions?.code}`))
+      body.status === 401 || body.errors?.some((e) => /authentication|AUTHENTICATION_ERROR/i.test(`${e.message} ${e.extensions?.code}`))
+    keyWorks = !authFailed
     if (authFailed) {
       findings.push({
         ...base,
@@ -611,6 +670,8 @@ export async function checkLinear(): Promise<Finding[]> {
   } catch (error) {
     findings.push({ ...base, id: 'linear:unknown', severity: 'error', title: 'Could not reach Linear', unknownError: message(error) })
   }
+
+  if (intakeEnabled && webhookSecret) findings.push(...(await checkLinearDelivery(keyWorks ? apiKey : null, base)))
 
   return findings
 }

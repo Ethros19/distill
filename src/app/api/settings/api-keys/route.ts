@@ -3,6 +3,8 @@ import { db } from '@/lib/db'
 import { settings } from '@/lib/schema'
 import { eq, inArray } from 'drizzle-orm'
 import { PLAIN_INTEGRATION_KEYS, invalidSetting } from '@/lib/integration-config'
+import { recheckSource } from '@/lib/source-doctor/run'
+import { openProblem, type SourceType } from '@/lib/source-doctor/types'
 import {
   SECRET_SETTING_KEYS,
   SecretsNotConfiguredError,
@@ -16,6 +18,13 @@ import {
 
 /** Plain configuration values (not credentials) */
 const PLAIN_KEYS = ['llm_provider', 'ollama_base_url', ...PLAIN_INTEGRATION_KEYS] as const
+
+/** Which source to check again when a setting changes */
+function sourceOf(key: string): SourceType | null {
+  if (key.includes('linear')) return 'work'
+  if (/resend|digest|intake_email/.test(key)) return 'email'
+  return null
+}
 
 const ALLOWED_KEYS: readonly string[] = [...PLAIN_KEYS, ...SECRET_SETTING_KEYS]
 
@@ -106,5 +115,19 @@ export async function PUT(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ saved: updates.length })
+  // Try the new settings straight away, so a wrong key is caught here and not tomorrow
+  const problems: { title: string; detail?: string }[] = []
+  for (const type of new Set(updates.map((u) => sourceOf(u.key)))) {
+    if (!type) continue
+    try {
+      const findings = await recheckSource(type)
+      const worst = openProblem({ ranAt: '', trigger: 'manual', findings }, type)
+      if (worst) problems.push({ title: worst.title, detail: worst.detail })
+    } catch (error) {
+      // The save worked; the check is a courtesy
+      console.error('[settings] recheck failed:', error instanceof Error ? error.message : error)
+    }
+  }
+
+  return NextResponse.json({ saved: updates.length, problems })
 }

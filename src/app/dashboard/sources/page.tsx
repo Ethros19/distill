@@ -17,6 +17,7 @@ import { getLastReport } from '@/lib/source-doctor/run'
 import { ConnectionCard } from '../components/connection-card'
 import { SourcesClient } from './components/SourcesClient'
 import { SourceDoctor } from './components/SourceDoctor'
+import { openProblem } from '@/lib/source-doctor/types'
 import { SuggestedSources } from './components/SuggestedSources'
 import { GranolaFoldersEditor } from './components/GranolaFoldersEditor'
 import { GranolaSyncButton } from './components/GranolaSyncButton'
@@ -138,7 +139,7 @@ export default async function SourcesPage() {
           <Section key={type} id={`type-${type}`} title={CONNECTION_TYPE_LABELS[type].label} blurb={CONNECTION_TYPE_LABELS[type].blurb}>
             <div className="space-y-2">
               {group.map((c) => (
-                <ConnectionCard key={c.id} anchor={c.id} {...c} meta={connectionMeta(c, stats)}>
+                <ConnectionCard key={c.id} anchor={c.id} {...c} problem={openProblem(report, c.type)} meta={connectionMeta(c, stats)}>
                   {c.id === 'granola' && (
                     <div className="mt-3 space-y-3">
                       {c.status === 'connected' && <GranolaSyncButton />}

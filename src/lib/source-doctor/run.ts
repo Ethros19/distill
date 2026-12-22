@@ -18,17 +18,17 @@ const CHECKS: { name: string; type: SourceType; run: () => Promise<Finding[]> }[
   { name: 'RSS feeds', type: 'feeds', run: checkFeeds },
 ]
 
-async function runChecks(): Promise<Finding[]> {
-  const results = await Promise.allSettled(CHECKS.map((c) => c.run()))
+async function runChecks(checks = CHECKS): Promise<Finding[]> {
+  const results = await Promise.allSettled(checks.map((c) => c.run()))
   return results.flatMap((r, i) => {
     if (r.status === 'fulfilled') return r.value
     // A check that crashed is itself a finding
     return [{
-      id: `check:${CHECKS[i].type}:crashed`,
-      sourceType: CHECKS[i].type,
-      sourceName: CHECKS[i].name,
+      id: `check:${checks[i].type}:crashed`,
+      sourceType: checks[i].type,
+      sourceName: checks[i].name,
       severity: 'error' as const,
-      title: `The ${CHECKS[i].name} check could not run`,
+      title: `The ${checks[i].name} check could not run`,
       unknownError: redact(r.reason instanceof Error ? r.reason.message : String(r.reason)),
     }]
   })
@@ -139,4 +139,23 @@ export async function markFindingFixed(findingId: string, message: string): Prom
   f.resolved = { ok: true, message, by: 'manual' }
   const value = JSON.stringify(report)
   await db.update(settings).set({ value, updatedAt: new Date() }).where(eq(settings.key, REPORT_KEY))
+}
+
+/**
+ * Check one kind of source again and put the result in the saved report, so the
+ * page is right as soon as its settings change. Returns what is wrong now.
+ */
+export async function recheckSource(type: SourceType): Promise<Finding[]> {
+  const findings = await runChecks(CHECKS.filter((c) => c.type === type))
+  const report = await getLastReport()
+  if (report) {
+    report.findings = [...report.findings.filter((f) => f.sourceType !== type), ...findings].sort(
+      (a, b) => severityRank[a.severity] - severityRank[b.severity],
+    )
+    await db
+      .update(settings)
+      .set({ value: JSON.stringify(report), updatedAt: new Date() })
+      .where(eq(settings.key, REPORT_KEY))
+  }
+  return findings
 }
