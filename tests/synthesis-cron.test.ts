@@ -298,6 +298,7 @@ describe('Synthesis cron route', () => {
         suggested_action: 'Add dark mode toggle',
         themes: ['ui', 'accessibility'],
         strength: 2,
+        related_work: [],
       })
 
       expect(periodStart).toEqual(new Date('2026-03-17T09:00:00Z'))

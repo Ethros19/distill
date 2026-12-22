@@ -78,6 +78,7 @@ const baseSignal = {
   status: 'new',
   linearIssueId: null,
   linearIssueUrl: null,
+  relatedWork: null,
   notes: null,
   accountCount: 2,
   arrTotal: 270_000,

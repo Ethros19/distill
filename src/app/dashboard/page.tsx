@@ -2,7 +2,8 @@ export const dynamic = 'force-dynamic'
 
 import { db } from '@/lib/db'
 import { syntheses, signals, inputs } from '@/lib/schema'
-import { eq, desc, and, gt, count, sql } from 'drizzle-orm'
+import { eq, desc, and, gt, count, notInArray, sql } from 'drizzle-orm'
+import { WORK_SOURCES } from '@/lib/source-roles'
 import { getEmailConfig } from '@/lib/integration-config'
 import { DashboardIntelligence } from './components/dashboard-intelligence'
 import { SetupChecklist, getSetupStatus, isSetupComplete } from './components/setup-checklist'
@@ -41,7 +42,7 @@ export default async function DashboardPage() {
     ? await db
         .select({ value: count() })
         .from(inputs)
-        .where(and(eq(inputs.status, 'processed'), gt(inputs.createdAt, latest.createdAt)))
+        .where(and(eq(inputs.status, 'processed'), notInArray(inputs.source, WORK_SOURCES), gt(inputs.createdAt, latest.createdAt)))
     : [{ value: 0 }]
 
   const setupComplete = isSetupComplete(setupStatus)

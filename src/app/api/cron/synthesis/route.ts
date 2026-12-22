@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { signals as signalsTable, syntheses } from '@/lib/schema'
+import { inputs, signals as signalsTable, syntheses } from '@/lib/schema'
 import { runSynthesis } from '@/lib/synthesis'
 import { renderDigest, digestToHtml } from '@/lib/digest'
 import { sendDigestEmail } from '@/lib/email'
 import { pollAllDueFeeds } from '@/lib/feed-poller'
-import { eq } from 'drizzle-orm'
+import { workTitle } from '@/lib/related-work'
+import { eq, inArray } from 'drizzle-orm'
 
 export const maxDuration = 300
 
@@ -39,6 +40,14 @@ export async function GET(request: NextRequest) {
       .from(signalsTable)
       .where(eq(signalsTable.synthesisId, result.synthesisId))
 
+    // Work already in hand, by title
+    const workIds = signalRows.flatMap((row) => row.relatedWork ?? [])
+    const workRows =
+      workIds.length > 0
+        ? await db.select({ id: inputs.id, rawContent: inputs.rawContent }).from(inputs).where(inArray(inputs.id, workIds))
+        : []
+    const workTitles = new Map(workRows.map((row) => [row.id, workTitle(row.rawContent)]))
+
     // Map DB signal rows to LLMSignal format for renderDigest
     const llmSignals = signalRows.map((row) => ({
       statement: row.statement,
@@ -47,6 +56,7 @@ export async function GET(request: NextRequest) {
       suggested_action: row.suggestedAction ?? '',
       themes: row.themes ?? [],
       strength: row.strength,
+      related_work: (row.relatedWork ?? []).flatMap((id) => workTitles.get(id) ?? []),
       // Account weighting, only when known accounts are behind the evidence
       ...(row.accountCount > 0
         ? { account_count: row.accountCount, arr_total: Number(row.arrTotal), impact_score: row.impactScore }

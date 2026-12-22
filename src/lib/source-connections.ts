@@ -1,6 +1,6 @@
 import { isGranolaConfigured } from '@/lib/granola'
 import { getEmailConfig, getLinearConfig } from '@/lib/integration-config'
-import { LINEAR_SOURCES } from '@/lib/source-doctor/checks'
+import { LINEAR_SOURCES } from '@/lib/source-roles'
 import { linkedInForwardingSteps } from '@/lib/intake-email'
 
 /** How an intake connection delivers inputs, used to group the Sources page */

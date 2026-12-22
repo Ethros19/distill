@@ -122,6 +122,8 @@ export const signals = pgTable(
     status: varchar('status', { length: 20 }).notNull().default('new'),
     linearIssueId: varchar('linear_issue_id', { length: 50 }),
     linearIssueUrl: text('linear_issue_url'),
+    /** Inputs describing work already in hand (see lib/related-work.ts). Not evidence. */
+    relatedWork: jsonb('related_work').$type<string[]>(),
     notes: text('notes'),
     // Account and revenue weighting — recomputed from evidence inputs'
     // accounts whenever accounts or links change (see lib/account-impact.ts)

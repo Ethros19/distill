@@ -4,6 +4,7 @@ import { SUGGEST_SYSTEM_PROMPT, buildSuggestUserPrompt, parseSuggestions, type S
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
 import { StructuredInputSchema, SynthesisResultSchema } from '../llm/types'
 import { buildStructureSystemPrompt } from '../llm/structure-prompt'
+import { SYNTHESIZE_SYSTEM_PROMPT, buildSynthesizeUserPrompt } from '../llm/synthesize-prompt'
 import { LLMError } from '../llm/errors'
 import { SCOPE_SYSTEM_PROMPT, buildScopeUserPrompt, finalizeAgentSpec } from '../llm/agent-brief-prompt'
 
@@ -12,46 +13,6 @@ const STRUCTURE_MODEL = process.env.OLLAMA_STRUCTURE_MODEL || 'llama3.2'
 const SYNTHESIZE_MODEL = process.env.OLLAMA_SYNTHESIZE_MODEL || 'llama3.2'
 const NARRATIVE_MODEL = process.env.OLLAMA_NARRATIVE_MODEL || 'llama3.2'
 const SCOPE_MODEL = process.env.OLLAMA_SCOPE_MODEL || SYNTHESIZE_MODEL
-
-const SYNTHESIZE_SYSTEM_PROMPT = `You are a product intelligence analyst. Given a set of structured feedback inputs, identify recurring patterns and synthesize them into actionable signals.
-
-CRITICAL RULES:
-1. ONE SIGNAL PER TOPIC: Never produce multiple signals about the same subject. WRONG: 3 signals all about "onboarding". RIGHT: merge into one signal.
-2. BE SPECIFIC: Name the exact feature gap. WRONG: "Reporting is a pain point". RIGHT: "Reports can't be scheduled, so teams rebuild them by hand each week".
-3. ASSIGNABLE ACTIONS: WRONG: "Improve reporting". RIGHT: "Add weekly scheduled email delivery to saved reports".
-4. MAX 3-7 SIGNALS: Merge aggressively.
-
-For each signal you detect:
-- statement: A specific, one-line finding that names the exact gap or pain point (not a category summary)
-- reasoning: Why this matters — what user pain or business impact does it cause?
-- evidence: Array of input IDs that support this signal
-- suggested_action: A concrete next step assignable to a team member
-- themes: Theme keywords associated with the signal
-- strength: The number of supporting inputs
-
-Look for:
-- Specific feature gaps or missing capabilities cited by multiple users
-- Workflow bottlenecks where users describe concrete friction
-- Escalating urgency patterns indicating growing pain
-- Complementary requests that point to the same underlying need
-
-Only report signals supported by at least 2 inputs. Order by strength (strongest first).
-
-HANDLING PRODUCT CONTEXT:
-You may receive a "CURRENT PRODUCT STATE" section listing features already shipped. Use it to:
-- NEVER signal a feature gap that is already listed as shipped/built.
-- Focus on what is specifically MISSING or BROKEN relative to what exists.
-- If feedback mentions a feature that exists, check whether the request is about a missing sub-feature or enhancement rather than the feature itself.
-
-HANDLING PREVIOUSLY IDENTIFIED SIGNALS:
-You may receive a list of signals the team has already triaged. For each:
-- "acknowledged" or "in_progress": Do NOT re-surface this signal unless new inputs show SIGNIFICANT escalation (e.g., urgency jumped, new users affected, or a meaningfully different angle). If you do re-surface it, explain what changed.
-- "resolved": Do NOT re-surface unless new inputs indicate a regression or the fix did not address the issue.
-- If no prior signals are provided, ignore this section.
-
-You MUST respond with valid JSON only. No markdown formatting, no explanation, just the JSON object.
-IMPORTANT: Respond with ONLY a JSON object in this exact format, no markdown or explanation:
-{"signals": [{"statement": "...", "reasoning": "...", "evidence": ["id1", "id2"], "suggested_action": "...", "themes": ["theme1"], "strength": 2}]}`
 
 function stripCodeBlock(text: string): string {
   const match = text.match(/```(?:json)?\s*\n?([\s\S]*?)\n?\s*```/)
@@ -111,27 +72,9 @@ export class OllamaProvider implements LLMProvider {
     }
   }
 
-  async synthesize(inputs: SynthesisInput[], priorSignals?: PriorSignal[], productContext?: string): Promise<LLMSignal[]> {
+  async synthesize(inputs: SynthesisInput[], priorSignals?: PriorSignal[], productContext?: string, industryInputs?: SynthesisInput[]): Promise<LLMSignal[]> {
     try {
-      const inputContext = inputs
-        .map(
-          (i) =>
-            `[${i.id}] (${i.source}, ${i.type}, urgency:${i.urgency}) ${i.summary} | themes: ${i.themes.join(', ')}${i.notes ? ` | note: ${i.notes}` : ''}`,
-        )
-        .join('\n')
-
-      let userContent = `Analyze these ${inputs.length} feedback inputs and synthesize signals:\n\n${inputContext}`
-
-      if (productContext) {
-        userContent += `\n\nCURRENT PRODUCT STATE (features already shipped):\n${productContext}`
-      }
-
-      if (priorSignals && priorSignals.length > 0) {
-        const priorContext = priorSignals
-          .map((s) => `- [${s.status}] "${s.statement}" (strength: ${s.strength}, themes: ${s.themes.join(', ')})${s.notes ? ` | note: ${s.notes}` : ''}`)
-          .join('\n')
-        userContent += `\n\nPREVIOUSLY IDENTIFIED SIGNALS (already triaged by the team):\n${priorContext}`
-      }
+      const userContent = buildSynthesizeUserPrompt(inputs, priorSignals, productContext, industryInputs)
 
       const response = await fetch(`${this.baseUrl}/api/chat`, {
         method: 'POST',

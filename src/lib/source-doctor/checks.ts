@@ -1,3 +1,4 @@
+import { LINEAR_SOURCES } from '@/lib/source-roles'
 import { getEmailConfig, getLinearConfig } from '@/lib/integration-config'
 import { and, count, eq, inArray, lt, max, min } from 'drizzle-orm'
 import { db } from '@/lib/db'
@@ -558,8 +559,6 @@ export async function checkEmail(): Promise<Finding[]> {
 // Linear
 // ---------------------------------------------------------------------------
 
-/** Everything the Linear webhook stores */
-export const LINEAR_SOURCES = ['linear', 'linear-customer-request', 'linear-project-update', 'linear-initiative', 'linear-document']
 /** A workspace this quiet for this long usually means deliveries stopped */
 const LINEAR_QUIET_DAYS = 14
 

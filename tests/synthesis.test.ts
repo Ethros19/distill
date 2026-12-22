@@ -57,9 +57,12 @@ vi.mock('@/lib/account-impact', () => ({
   refreshSignalImpact: mockRefreshSignalImpact,
 }))
 
+const { mockMatchRelatedWork } = vi.hoisted(() => ({ mockMatchRelatedWork: vi.fn(async (): Promise<string[][]> => []) }))
+vi.mock('@/lib/related-work', () => ({ matchRelatedWork: mockMatchRelatedWork }))
+
 // Mock schema (pass through real tables as identifiers for mock tracking)
 vi.mock('@/lib/schema', () => ({
-  inputs: { createdAt: 'created_at', status: 'status', isFeedback: 'is_feedback', stream: 'stream', urgency: 'urgency' },
+  inputs: { source: 'source', createdAt: 'created_at', status: 'status', isFeedback: 'is_feedback', stream: 'stream', urgency: 'urgency' },
   syntheses: { id: 'id' },
   signals: { id: 'id', status: 'status', statement: 'statement', themes: 'themes', strength: 'strength', notes: 'notes' },
   settings: { key: 'key', value: 'value' },
@@ -72,7 +75,9 @@ vi.mock('drizzle-orm', () => ({
   gte: (...args: unknown[]) => args,
   lt: (...args: unknown[]) => args,
   ne: (...args: unknown[]) => args,
+  or: (...args: unknown[]) => args,
   inArray: (...args: unknown[]) => args,
+  notInArray: (...args: unknown[]) => ['notInArray', ...args],
   desc: (...args: unknown[]) => args,
 }))
 
@@ -250,6 +255,33 @@ describe('runSynthesis', () => {
         urgency: 3,
         source: 'email',
       })
+    })
+
+    it('drops citations that match no input, and signals left with none', async () => {
+      mockSynthesize.mockReset()
+      mockSynthesize.mockResolvedValueOnce([
+        { ...mockLLMSignals[0], evidence: ['input-1', 'made-up', 'input-1'], strength: 9 },
+        { ...mockLLMSignals[1], evidence: ['made-up'] },
+      ])
+      await runSynthesis()
+      const batch = mockValues.mock.calls[1][0]
+      expect(batch).toHaveLength(1)
+      expect(batch[0]).toMatchObject({ evidence: ['input-1'], strength: 1 })
+      expect(mockValues.mock.calls[0][0].signalCount).toBe(1)
+    })
+
+    it('saves matched work apart from the evidence', async () => {
+      mockReturning.mockResolvedValueOnce([{ id: 'sig-1' }, { id: 'sig-2' }])
+      mockMatchRelatedWork.mockResolvedValueOnce([['work-1'], []])
+      await runSynthesis()
+      expect(mockUpdateSet).toHaveBeenCalledWith({ relatedWork: ['work-1'] })
+      expect(mockValues.mock.calls[1][0][0].evidence).toEqual(['input-1', 'input-3'])
+    })
+
+    it('still completes when matching work fails', async () => {
+      mockReturning.mockResolvedValueOnce([{ id: 'sig-1' }, { id: 'sig-2' }])
+      mockMatchRelatedWork.mockRejectedValueOnce(new Error('down'))
+      expect((await runSynthesis()).status).toBe('completed')
     })
 
     it('inserts synthesis record with trigger cron', async () => {

@@ -5,6 +5,7 @@ import type { GenerateTextInput, LLMProvider } from '../llm/provider'
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
 import { StructuredInputSchema, SynthesisResultSchema } from '../llm/types'
 import { buildStructureSystemPrompt } from '../llm/structure-prompt'
+import { SYNTHESIZE_SYSTEM_PROMPT, buildSynthesizeUserPrompt } from '../llm/synthesize-prompt'
 import { LLMError, LLMRateLimitError, LLMOverloadedError } from '../llm/errors'
 import { SCOPE_SYSTEM_PROMPT, buildScopeUserPrompt, finalizeAgentSpec } from '../llm/agent-brief-prompt'
 
@@ -17,56 +18,6 @@ const SCOPE_MODEL = process.env.ANTHROPIC_SCOPE_MODEL || SYNTHESIZE_MODEL
 // max_tokens, so limits leave room for it on top of the expected text.
 
 const MAX_SEARCH_TURNS = 4
-
-const SYNTHESIZE_SYSTEM_PROMPT = `You are a product intelligence analyst. Given a set of structured feedback inputs, identify recurring patterns and synthesize them into actionable signals.
-
-CRITICAL RULES:
-1. ONE SIGNAL PER TOPIC: Never produce multiple signals about the same subject. WRONG: 3 signals all about "onboarding". RIGHT: merge into one signal.
-2. BE SPECIFIC: Name the exact feature gap. WRONG: "Reporting is a pain point". RIGHT: "Reports can't be scheduled, so teams rebuild them by hand each week".
-3. ASSIGNABLE ACTIONS: WRONG: "Improve reporting". RIGHT: "Add weekly scheduled email delivery to saved reports".
-4. MAX 3-7 SIGNALS: Merge aggressively.
-
-For each signal you detect:
-- statement: A specific, one-line finding that names the exact gap or pain point (not a category summary)
-- reasoning: Why this matters — what user pain or business impact does it cause?
-- evidence: Array of input IDs that support this signal
-- suggested_action: A concrete next step assignable to a team member
-- themes: Theme keywords associated with the signal
-- strength: The number of supporting inputs
-
-Look for:
-- Specific feature gaps or missing capabilities cited by multiple users
-- Workflow bottlenecks where users describe concrete friction
-- Escalating urgency patterns indicating growing pain
-- Complementary requests that point to the same underlying need
-
-Only report signals supported by at least 2 inputs. Order by strength (strongest first).
-
-HANDLING PRODUCT CONTEXT:
-You may receive a "CURRENT PRODUCT STATE" section listing features already shipped. Use it to:
-- NEVER signal a feature gap that is already listed as shipped/built.
-- Focus on what is specifically MISSING or BROKEN relative to what exists.
-- If feedback mentions a feature that exists, check whether the request is about a missing sub-feature or enhancement rather than the feature itself.
-
-HANDLING PREVIOUSLY IDENTIFIED SIGNALS:
-You may receive a list of signals the team has already triaged. For each:
-- "acknowledged" or "in_progress": Do NOT re-surface this signal unless new inputs show SIGNIFICANT escalation (e.g., urgency jumped, new users affected, or a meaningfully different angle). If you do re-surface it, explain what changed.
-- "resolved": Do NOT re-surface unless new inputs indicate a regression or the fix did not address the issue.
-- If no prior signals are provided, ignore this section.
-
-CROSS-STREAM ANALYSIS:
-Each input is tagged with a domain stream, after its source.
-When evidence for a signal spans multiple streams, highlight this as a cross-stream pattern in the signal's reasoning. Cross-stream signals often indicate broader trends. Pay special attention to themes that bridge related sub-verticals.
-
-HANDLING INDUSTRY CONTEXT:
-You may receive an "INDUSTRY CONTEXT" section with recent industry and market intelligence from RSS feeds. Use it to:
-- Enrich signal reasoning with relevant market trends (e.g., "This aligns with the broader industry shift toward X").
-- Identify if a user pain point is being validated by market movements or competitor activity.
-- Do NOT cite industry inputs as evidence[] for signals -- evidence must only contain feedback input IDs.
-- Do NOT generate signals based solely on industry context with no feedback support.
-
-IMPORTANT: Respond with ONLY a JSON object in this exact format, no markdown or explanation:
-{"signals": [{"statement": "...", "reasoning": "...", "evidence": ["id1", "id2"], "suggested_action": "...", "themes": ["theme1"], "strength": 2}]}`
 
 function stripCodeBlock(text: string): string {
   const match = text.match(/```(?:json)?\s*\n?([\s\S]*?)\n?\s*```/)
@@ -121,32 +72,7 @@ export class AnthropicProvider implements LLMProvider {
 
   async synthesize(inputs: SynthesisInput[], priorSignals?: PriorSignal[], productContext?: string, industryInputs?: SynthesisInput[]): Promise<LLMSignal[]> {
     try {
-      const inputContext = inputs
-        .map(
-          (i) =>
-            `[${i.id}] (${i.source}/${i.stream ?? 'unknown'}, ${i.type}, urgency:${i.urgency}) ${i.summary} | themes: ${i.themes.join(', ')}${i.notes ? ` | note: ${i.notes}` : ''}`,
-        )
-        .join('\n')
-
-      let userContent = `Analyze these ${inputs.length} feedback inputs and synthesize signals:\n\n${inputContext}`
-
-      if (productContext) {
-        userContent += `\n\nCURRENT PRODUCT STATE (features already shipped):\n${productContext}`
-      }
-
-      if (priorSignals && priorSignals.length > 0) {
-        const priorContext = priorSignals
-          .map((s) => `- [${s.status}] "${s.statement}" (strength: ${s.strength}, themes: ${s.themes.join(', ')})${s.notes ? ` | note: ${s.notes}` : ''}`)
-          .join('\n')
-        userContent += `\n\nPREVIOUSLY IDENTIFIED SIGNALS (already triaged by the team):\n${priorContext}`
-      }
-
-      if (industryInputs && industryInputs.length > 0) {
-        const industryContext = industryInputs
-          .map((i) => `[${i.id}] (${i.stream}, urgency:${i.urgency}) ${i.summary} | themes: ${i.themes.join(', ')}`)
-          .join('\n')
-        userContent += `\n\nINDUSTRY CONTEXT (background trends from RSS/industry feeds -- use for market awareness, not as direct evidence for signals):\n${industryContext}`
-      }
+      const userContent = buildSynthesizeUserPrompt(inputs, priorSignals, productContext, industryInputs)
 
       const response = await this.client.messages.create({
         model: SYNTHESIZE_MODEL,

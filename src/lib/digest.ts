@@ -10,6 +10,8 @@ export type DigestSignal = LLMSignal & {
   account_count?: number
   arr_total?: number
   impact_score?: number | null
+  /** Titles of work already in hand */
+  related_work?: string[]
 }
 
 /**
@@ -69,6 +71,10 @@ export function renderDigest(
     lines.push('')
     if (signal.suggested_action) {
       lines.push(`> **Action:** ${signal.suggested_action}`)
+      lines.push('')
+    }
+    if (signal.related_work?.length) {
+      lines.push(`**Already in Linear:** ${signal.related_work.join('; ')}`)
       lines.push('')
     }
     lines.push(signal.themes.map((t) => `\`${t}\``).join(' '))

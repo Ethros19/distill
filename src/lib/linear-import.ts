@@ -12,7 +12,7 @@ import {
   formatProjectUpdate,
 } from '@/lib/linear-format'
 import { inputs } from '@/lib/schema'
-import { LINEAR_SOURCES } from '@/lib/source-doctor/checks'
+import { LINEAR_SOURCES } from '@/lib/source-roles'
 import { structureNow } from '@/lib/structure-later'
 
 /** Import past Linear activity, for what the webhook missed or predates it. */

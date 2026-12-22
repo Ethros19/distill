@@ -18,6 +18,7 @@ import { loadBriefContext, renderBriefPayload } from '@/lib/agent-brief'
 import { isLinearConfigured } from '@/lib/linear'
 import { getSignalAccounts } from '@/lib/account-impact'
 import { formatRevenue, validEvidenceIds } from '@/lib/accounts'
+import { workTitle } from '@/lib/related-work'
 import { signalOrderBy } from '@/lib/signal-ranking'
 import type { Metadata } from 'next'
 
@@ -83,6 +84,17 @@ export default async function SignalDetailPage({
           .where(inArray(inputs.id, evidenceIds))
       : []
 
+  // Work already in hand, in the order it was matched
+  const workIds = validEvidenceIds(signal.relatedWork ?? [])
+  const workRows =
+    workIds.length > 0
+      ? await db
+          .select({ id: inputs.id, rawContent: inputs.rawContent, summary: inputs.summary })
+          .from(inputs)
+          .where(inArray(inputs.id, workIds))
+      : []
+  const relatedWork = workIds.flatMap((id) => workRows.find((row) => row.id === id) ?? [])
+
   // Known accounts behind the evidence (empty until accounts are set up)
   const accountInfo = await getSignalAccounts(signal)
   const briefPayload = renderBriefPayload(
@@ -125,6 +137,10 @@ export default async function SignalDetailPage({
       contextLines.push('')
       contextLines.push(input.summary ?? input.rawContent)
     })
+  }
+  if (relatedWork.length > 0) {
+    contextLines.push('', '## Related work in Linear')
+    relatedWork.forEach((item) => contextLines.push(`- ${workTitle(item.rawContent)}`))
   }
   const contextText = contextLines.join('\n')
 
@@ -231,6 +247,26 @@ export default async function SignalDetailPage({
             <span className="shrink-0">&rarr;</span>
             <span>{signal.suggestedAction}</span>
           </div>
+        </div>
+      )}
+
+      {/* Work already in hand */}
+      {relatedWork.length > 0 && (
+        <div
+          className="animate-fade-up space-y-2"
+          style={{ animationDelay: '155ms' }}
+        >
+          <h2 className="text-sm font-medium uppercase tracking-wider text-dim">
+            Related work in Linear
+          </h2>
+          <ul className="divide-y divide-edge overflow-hidden rounded-xl border border-edge bg-panel">
+            {relatedWork.map((item) => (
+              <li key={item.id} className="px-4 py-3">
+                <p className="text-sm font-medium text-ink">{workTitle(item.rawContent)}</p>
+                {item.summary && <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-dim">{item.summary}</p>}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
