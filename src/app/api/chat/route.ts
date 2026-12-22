@@ -8,6 +8,8 @@ export const maxDuration = 60
 
 const MAX_MESSAGES = 50
 const MAX_CONTENT_CHARS = 8000
+// Our own earlier answers come back as history, and can run up to max_tokens long
+const MAX_ANSWER_CHARS = 60_000
 const MAX_TURNS = 6 // agentic tool-use round trips per request
 
 interface ClientMessage {
@@ -33,8 +35,9 @@ function parseMessages(body: unknown): ClientMessage[] | { error: string } {
     if (typeof content !== 'string' || content.trim().length === 0) {
       return { error: 'Each message must have non-empty string content.' }
     }
-    if (content.length > MAX_CONTENT_CHARS) {
-      return { error: `Message too long (max ${MAX_CONTENT_CHARS} characters).` }
+    const limit = role === 'assistant' ? MAX_ANSWER_CHARS : MAX_CONTENT_CHARS
+    if (content.length > limit) {
+      return { error: `Message too long (max ${limit} characters).` }
     }
     messages.push({ role, content })
   }

@@ -1,16 +1,9 @@
 'use client'
 
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
+import { useRef, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
 import { marked } from 'marked'
 import DOMPurify from 'isomorphic-dompurify'
-
-interface ChatMessage {
-  role: 'user' | 'assistant'
-  content: string
-  tools?: string[]
-  streaming?: boolean
-  interrupted?: boolean
-}
+import { clearChat, getServerSnapshot, getSnapshot, sendMessage, setDraft, subscribe } from '../lib/chat-store'
 
 const TOOL_LABELS: Record<string, string> = {
   get_intelligence_briefing: 'Reading the intelligence briefing',
@@ -77,10 +70,7 @@ function GroupIcon({ name }: { name: 'globe' | 'layers' }) {
 }
 
 export function ChatClient({ companyName }: { companyName?: string }) {
-  const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [input, setInput] = useState('')
-  const [streaming, setStreaming] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { messages, draft, streaming, error } = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -108,106 +98,22 @@ export function ChatClient({ companyName }: { companyName?: string }) {
     el.style.height = Math.min(el.scrollHeight, 160) + 'px'
   }
 
-  useEffect(resizeTextarea, [input])
+  useEffect(resizeTextarea, [draft])
 
-  const updateLastAssistant = useCallback((updater: (msg: ChatMessage) => ChatMessage) => {
-    setMessages((prev) => {
-      const copy = [...prev]
-      const last = copy[copy.length - 1]
-      if (last?.role === 'assistant') copy[copy.length - 1] = updater(last)
-      return copy
-    })
-  }, [])
-
-  const send = useCallback(
-    async (text: string) => {
-      const trimmed = text.trim()
-      if (!trimmed || streaming) return
-
-      setError(null)
-      setInput('')
-      stickToBottom.current = true
-
-      const history = messages.map((m) => ({ role: m.role, content: m.content }))
-      const apiMessages = [...history, { role: 'user', content: trimmed }]
-
-      setMessages((prev) => [
-        ...prev,
-        { role: 'user', content: trimmed },
-        { role: 'assistant', content: '', tools: [], streaming: true },
-      ])
-      setStreaming(true)
-
-      let receivedText = false
-      try {
-        const res = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: apiMessages }),
-        })
-
-        if (!res.ok || !res.body) {
-          const data = await res.json().catch(() => ({}))
-          setError((data as { error?: string }).error ?? 'Request failed. Please try again.')
-          setMessages((prev) => prev.slice(0, -1))
-          return
-        }
-
-        const reader = res.body.getReader()
-        const decoder = new TextDecoder()
-        let buffer = ''
-
-        for (;;) {
-          const { done, value } = await reader.read()
-          if (done) break
-          buffer += decoder.decode(value, { stream: true })
-          const lines = buffer.split('\n')
-          buffer = lines.pop() ?? ''
-
-          for (const line of lines) {
-            if (!line.trim()) continue
-            let event: { type: string; value?: string; name?: string; message?: string }
-            try {
-              event = JSON.parse(line)
-            } catch {
-              continue
-            }
-
-            if (event.type === 'text' && event.value) {
-              receivedText = true
-              updateLastAssistant((m) => ({ ...m, content: m.content + event.value }))
-            } else if (event.type === 'tool' && event.name) {
-              updateLastAssistant((m) => ({ ...m, tools: [...(m.tools ?? []), event.name!] }))
-            } else if (event.type === 'error') {
-              setError(event.message ?? 'Something went wrong.')
-            }
-          }
-        }
-      } catch {
-        // Keep any partial answer and flag it; only hard-fail if nothing streamed.
-        if (receivedText) {
-          updateLastAssistant((m) => ({ ...m, interrupted: true }))
-        } else {
-          setError('Connection lost. Please try again.')
-          setMessages((prev) => prev.slice(0, -1))
-        }
-      } finally {
-        setStreaming(false)
-        updateLastAssistant((m) => ({ ...m, streaming: false }))
-      }
-    },
-    [messages, streaming, updateLastAssistant],
-  )
+  function send(text: string) {
+    stickToBottom.current = true
+    void sendMessage(text)
+  }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    send(input)
+    send(draft)
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      send(input)
+      send(draft)
     }
   }
 
@@ -346,18 +252,25 @@ export function ChatClient({ companyName }: { companyName?: string }) {
           <div className="rounded-xl border border-edge bg-canvas transition-colors focus-within:border-accent focus-within:ring-1 focus-within:ring-accent">
             <textarea
               ref={textareaRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
               onKeyDown={handleKeyDown}
               rows={1}
               placeholder={`Ask about ${companyName ? `${companyName}'s ` : ''}industry trends or internal signals…`}
               className="block max-h-40 w-full resize-none bg-transparent px-3.5 py-3 text-sm text-ink placeholder:text-muted focus:outline-none"
             />
             <div className="flex items-center justify-between px-3 pb-2">
-              <span className="text-[11px] text-muted">Enter to send &middot; Shift+Enter for a new line</span>
+              <div className="flex items-center gap-3 text-[11px] text-muted">
+                <span>Enter to send &middot; Shift+Enter for a new line</span>
+                {!empty && (
+                  <button type="button" onClick={clearChat} className="font-medium text-dim hover:text-ink">
+                    New chat
+                  </button>
+                )}
+              </div>
               <button
                 type="submit"
-                disabled={streaming || !input.trim()}
+                disabled={streaming || !draft.trim()}
                 className="rounded-lg bg-ink px-4 py-1.5 text-sm font-medium text-canvas transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 {streaming ? 'Sending…' : 'Send'}
