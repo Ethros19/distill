@@ -6,7 +6,7 @@ import { getStreams, deriveStreamMaps } from '@/lib/stream-config'
 import { trendDirection } from '../../streams/lib/stream-intelligence'
 import type { TrendDirection } from '../../streams/lib/types'
 
-const SYNOPSIS_MODEL = process.env.ANTHROPIC_STRUCTURE_MODEL || 'claude-haiku-4-5-20251001'
+const SYNOPSIS_MODEL = process.env.ANTHROPIC_STRUCTURE_MODEL || 'claude-haiku-5-5'
 
 // In-memory cache for stream insights (survives across requests in the same serverless instance)
 const insightCache = new Map<string, { insight: StreamInsight; expiresAt: number }>()
@@ -71,7 +71,8 @@ async function generateStreamInsight(
     const client = new Anthropic({ apiKey })
     const response = await client.messages.create({
       model: SYNOPSIS_MODEL,
-      max_tokens: 400,
+      max_tokens: 2048,
+      output_config: { effort: 'low' },
       messages: [
         {
           role: 'user',

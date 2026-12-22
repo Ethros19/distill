@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
         for (let turn = 0; turn < MAX_TURNS; turn++) {
           const messageStream = client.messages.stream({
             model,
-            max_tokens: 2048,
+            max_tokens: 8192,
             system,
             messages: convo,
             tools: anthropicTools,

@@ -7,10 +7,13 @@ import { LLMError, LLMRateLimitError, LLMOverloadedError } from '../llm/errors'
 import { buildStreamPromptList, STREAM_VALUES } from '../stream-utils'
 import { SCOPE_SYSTEM_PROMPT, buildScopeUserPrompt, finalizeAgentSpec } from '../llm/agent-brief-prompt'
 
-const STRUCTURE_MODEL = process.env.ANTHROPIC_STRUCTURE_MODEL || 'claude-haiku-4-5-20251001'
-const SYNTHESIZE_MODEL = process.env.ANTHROPIC_SYNTHESIZE_MODEL || 'claude-sonnet-4-6'
-const NARRATIVE_MODEL = process.env.ANTHROPIC_NARRATIVE_MODEL || 'claude-opus-4-6'
+const STRUCTURE_MODEL = process.env.ANTHROPIC_STRUCTURE_MODEL || 'claude-haiku-5-5'
+const SYNTHESIZE_MODEL = process.env.ANTHROPIC_SYNTHESIZE_MODEL || 'claude-sonnet-5-6'
+const NARRATIVE_MODEL = process.env.ANTHROPIC_NARRATIVE_MODEL || 'claude-opus-5-6'
 const SCOPE_MODEL = process.env.ANTHROPIC_SCOPE_MODEL || SYNTHESIZE_MODEL
+
+// Claude 5.x models think adaptively by default, and thinking counts toward
+// max_tokens, so limits leave room for it on top of the expected text.
 
 const STRUCTURE_SYSTEM_PROMPT = `You are a product feedback analyst. Given raw feedback content, its source channel, and contributor, extract structured fields.
 
@@ -96,7 +99,8 @@ export class AnthropicProvider implements LLMProvider {
     try {
       const response = await this.client.messages.create({
         model: STRUCTURE_MODEL,
-        max_tokens: 1024,
+        max_tokens: 4096,
+        output_config: { effort: 'low' },
         system: STRUCTURE_SYSTEM_PROMPT,
         messages: [
           {
@@ -161,7 +165,7 @@ export class AnthropicProvider implements LLMProvider {
 
       const response = await this.client.messages.create({
         model: SYNTHESIZE_MODEL,
-        max_tokens: 4096,
+        max_tokens: 16000,
         system: SYNTHESIZE_SYSTEM_PROMPT,
         messages: [
           {
@@ -214,7 +218,7 @@ export class AnthropicProvider implements LLMProvider {
 
       const response = await this.client.messages.create({
         model: NARRATIVE_MODEL,
-        max_tokens: 2048,
+        max_tokens: 16000,
         system: `You are a business intelligence narrator for a product leader. Your job is to surface what the team DOESN'T already know — market shifts, competitive moves, customer behavior changes, and industry trends.
 
 CRITICAL FRAMING RULE: Internal engineering signals (bugs, test gaps, migrations, technical debt, backlog items) are already known and tracked by the team — restating them adds no value. Focus on what the team doesn't already know: industry movements, competitive shifts, customer sentiment patterns, and market timing. Only reference internal signals when connecting them to an external trend (e.g., "the industry is moving toward X, which makes our current gap in Y more urgent").
@@ -277,7 +281,7 @@ Rules:
     try {
       const response = await this.client.messages.create({
         model: SCOPE_MODEL,
-        max_tokens: 2048,
+        max_tokens: 16000,
         system: SCOPE_SYSTEM_PROMPT,
         messages: [{ role: 'user', content: buildScopeUserPrompt(input) }],
       })
@@ -309,7 +313,8 @@ Rules:
     try {
       const response = await this.client.messages.create({
         model: STRUCTURE_MODEL,
-        max_tokens: 300,
+        max_tokens: 2048,
+        output_config: { effort: 'low' },
         system: EXPLAIN_SYSTEM_PROMPT,
         messages: [{ role: 'user', content: buildExplainUserPrompt(input) }],
       })

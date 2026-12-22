@@ -4,7 +4,7 @@ import { db } from '@/lib/db'
 import { settings } from '@/lib/schema'
 import { eq } from 'drizzle-orm'
 
-const CHAT_MODEL = process.env.ANTHROPIC_CHAT_MODEL || 'claude-sonnet-4-6'
+const CHAT_MODEL = process.env.ANTHROPIC_CHAT_MODEL || 'claude-sonnet-5-6'
 
 /**
  * Thrown when chat can't run with the current configuration (wrong provider,

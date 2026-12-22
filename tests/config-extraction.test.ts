@@ -65,7 +65,7 @@ describe('Anthropic provider model configuration', () => {
     await provider.structure({ content: 'test feedback', source: 'email', contributor: 'user@test.com' })
 
     expect(mockMessagesCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ model: 'claude-haiku-4-5-20251001' }),
+      expect.objectContaining({ model: 'claude-haiku-5-5' }),
     )
   })
 
@@ -97,7 +97,7 @@ describe('Anthropic provider model configuration', () => {
     ])
 
     expect(mockMessagesCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ model: 'claude-sonnet-4-6' }),
+      expect.objectContaining({ model: 'claude-sonnet-5-6' }),
     )
   })
 
