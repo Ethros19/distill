@@ -29,10 +29,6 @@ export class MockProvider implements LLMProvider {
     ]
   }
 
-  async generateNarrative(_signals: LLMSignal[], _industryContext: SynthesisInput[], _productContext?: string): Promise<string> {
-    return '## Synthesis Narrative\n\nMock narrative for testing.'
-  }
-
   async scopeSignal(input: ScopeSignalInput): Promise<AgentSpec> {
     // Deterministic draft built from the signal, run through the same validation as real providers
     const quoted = input.evidence.find((e) => e.excerpt.trim().length >= 8)

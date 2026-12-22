@@ -2,9 +2,10 @@ import { db } from '@/lib/db'
 import { inputs, syntheses, signals, settings } from '@/lib/schema'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import type { SynthesisInput, LLMSignal, PriorSignal } from '@/lib/llm/types'
-import { and, eq, gte, lt, ne, or, inArray, notInArray, desc } from 'drizzle-orm'
+import { and, eq, gte, lt, ne, or, inArray, isNotNull, isNull, notInArray, desc, type SQL } from 'drizzle-orm'
 import type { LLMProvider } from '@/lib/llm/provider'
-import { CONVERSATION_SOURCES, WORK_SOURCES } from '@/lib/source-roles'
+import { CONVERSATION_SOURCES, NEWS_SOURCES, WORK_SOURCES } from '@/lib/source-roles'
+import { overviewToMarkdown, writeOverview, type Overview } from '@/lib/overview'
 import { matchRelatedWork } from '@/lib/related-work'
 import { getStreams } from '@/lib/stream-config'
 import { refreshSignalImpact } from '@/lib/account-impact'
@@ -30,6 +31,9 @@ export type SynthesisResult =
 // ---------------------------------------------------------------------------
 // Orchestrator
 // ---------------------------------------------------------------------------
+
+/** Wider items read per topic */
+const WIDER_LIMIT = 50
 
 function toSynthesisInput(row: typeof inputs.$inferSelect): SynthesisInput {
   return {
@@ -58,8 +62,8 @@ export function checkCitations(found: LLMSignal[], known: Set<string>): LLMSigna
   })
 }
 
-/** Read the period and find its signals, without saving anything. Null when there is nothing to read. */
-export async function findSignals(periodStart: Date, periodEnd: Date, provider: LLMProvider) {
+/** Everything a run reads. Null when there is nothing. */
+export async function loadSynthesisInputs(periodStart: Date, periodEnd: Date) {
   // Query processed inputs within the period
   const inputRows = await db
     .select()
@@ -71,25 +75,23 @@ export async function findSignals(periodStart: Date, periodEnd: Date, provider: 
         eq(inputs.status, 'processed'),
         notInArray(inputs.source, WORK_SOURCES),
         // A conversation always counts, even when it was filed as "not feedback"
-        or(eq(inputs.isFeedback, true), inArray(inputs.source, CONVERSATION_SOURCES)),
+        or(
+          and(eq(inputs.isFeedback, true), notInArray(inputs.source, NEWS_SOURCES)),
+          inArray(inputs.source, CONVERSATION_SOURCES),
+        ),
       ),
     )
 
-  // Nothing to read: no AI call
-  if (inputRows.length === 0) return null
-
   // Map DB rows to SynthesisInput format for LLM provider
-  const synthesisInputs: SynthesisInput[] = inputRows.map((row) => ({
+  const inside: SynthesisInput[] = inputRows.map((row) => ({
     ...toSynthesisInput(row),
     content: CONVERSATION_SOURCES.includes(row.source) ? row.rawContent : undefined,
   }))
 
-  // Query non-feedback industry inputs from all configured streams
-  // High-volume streams get a lower query limit to avoid prompt bloat
+  // The wider picture: news, newsletters and articles. Each group has its own
+  // limit, so a busy topic can't push the others out.
   const streams = await getStreams()
-  const highVolumeStreams = streams.filter((s) => s.highVolume).map((s) => s.id)
-  const coreStreams = streams.filter((s) => s.id !== 'product' && !s.highVolume).map((s) => s.id)
-  const queries = [
+  const wider = (group: SQL | undefined, limit: number) =>
     db
       .select()
       .from(inputs)
@@ -98,35 +100,26 @@ export async function findSignals(periodStart: Date, periodEnd: Date, provider: 
           gte(inputs.createdAt, periodStart),
           lt(inputs.createdAt, periodEnd),
           eq(inputs.status, 'processed'),
-          eq(inputs.isFeedback, false),
           notInArray(inputs.source, [...WORK_SOURCES, ...CONVERSATION_SOURCES]),
-          inArray(inputs.stream, coreStreams),
+          or(eq(inputs.isFeedback, false), inArray(inputs.source, NEWS_SOURCES)),
+          group,
         ),
       )
       .orderBy(desc(inputs.urgency), desc(inputs.createdAt))
-      .limit(50),
-    ...highVolumeStreams.map((stream) =>
-      db
-        .select()
-        .from(inputs)
-        .where(
-          and(
-            gte(inputs.createdAt, periodStart),
-            lt(inputs.createdAt, periodEnd),
-            eq(inputs.status, 'processed'),
-            eq(inputs.isFeedback, false),
-            notInArray(inputs.source, [...WORK_SOURCES, ...CONVERSATION_SOURCES]),
-            eq(inputs.stream, stream),
-          ),
-        )
-        .orderBy(desc(inputs.urgency), desc(inputs.createdAt))
-        .limit(20),
-    ),
-  ]
-  const results = await Promise.all(queries)
-  const industryRows = results.flat()
+      .limit(limit)
+  const widerRows = await Promise.all([
+    ...streams.filter((s) => s.id !== 'product').map((s) => wider(eq(inputs.stream, s.id), WIDER_LIMIT)),
+    // Newsletters and articles often match no topic
+    wider(isNull(inputs.stream), WIDER_LIMIT),
+  ])
+  const market: SynthesisInput[] = widerRows.flat().map((row) => ({
+    ...toSynthesisInput(row),
+    contributor: row.contributor,
+    content: NEWS_SOURCES.includes(row.source) ? undefined : row.rawContent,
+  }))
 
-  const industryInputs: SynthesisInput[] = industryRows.map(toSynthesisInput)
+  // Nothing to read: no AI call
+  if (inputRows.length === 0 && market.length === 0) return null
 
   // Query prior signals that have been triaged (not 'new') for cross-synthesis dedup
   const priorSignalRows = await db
@@ -155,13 +148,16 @@ export async function findSignals(periodStart: Date, periodEnd: Date, provider: 
     .where(eq(settings.key, 'product_context'))
   const productContext = ctxRow?.value || undefined
 
-  const found = await provider.synthesize(synthesisInputs, priorSignals, productContext, industryInputs)
-  return {
-    signals: checkCitations(found, new Set(inputRows.map((row) => row.id))),
-    inputCount: inputRows.length,
-    industryInputs,
-    productContext,
-  }
+  return { inside, market, priorSignals, productContext }
+}
+
+type SynthesisInputs = NonNullable<Awaited<ReturnType<typeof loadSynthesisInputs>>>
+
+/** Signals from inside the company: its calls and feedback */
+export async function findSignals({ inside, priorSignals, productContext }: SynthesisInputs, provider: LLMProvider): Promise<LLMSignal[]> {
+  if (inside.length === 0) return []
+  const found = await provider.synthesize(inside, priorSignals, productContext)
+  return checkCitations(found, new Set(inside.map((i) => i.id)))
 }
 
 export async function runSynthesis(options?: {
@@ -171,9 +167,12 @@ export async function runSynthesis(options?: {
   const { periodStart, periodEnd } = calculatePeriod(options?.now)
   const provider = await getLLMProviderAsync()
 
-  const found = await findSignals(periodStart, periodEnd, provider)
-  if (!found) return { status: 'skipped', reason: 'no inputs in period', inputCount: 0 }
-  const { signals: llmSignals, inputCount, industryInputs, productContext } = found
+  const read = await loadSynthesisInputs(periodStart, periodEnd)
+  if (!read) return { status: 'skipped', reason: 'no inputs in period', inputCount: 0 }
+  const inputCount = read.inside.length + read.market.length
+
+  // Both take minutes, so they run together. A failed overview does not lose the signals.
+  const [llmSignals, overview] = await Promise.all([findSignals(read, provider), tryOverview(read, provider)])
 
   // Insert synthesis record
   const [synthesisRecord] = await db
@@ -184,7 +183,9 @@ export async function runSynthesis(options?: {
       inputCount,
       signalCount: llmSignals.length,
       trigger: options?.trigger ?? 'cron',
-      industryInputIds: industryInputs.map((i) => i.id),
+      overview,
+      digestMarkdown: overview ? overviewToMarkdown(overview) : null,
+      industryInputIds: read.market.map((i) => i.id),
     })
     .returning()
 
@@ -217,11 +218,7 @@ export async function runSynthesis(options?: {
     }
   }
 
-  // Both are supplementary: a failure is logged and does not break the run
-  await Promise.all([
-    linkRelatedWork(ids, llmSignals, provider),
-    writeNarrative(synthesisRecord.id, llmSignals, industryInputs, productContext, provider),
-  ])
+  await linkRelatedWork(ids, llmSignals, provider)
 
   return {
     status: 'completed',
@@ -231,7 +228,7 @@ export async function runSynthesis(options?: {
   }
 }
 
-/** Attach work already in hand to the saved signals */
+/** Attach work already in hand to the saved signals. A failure does not break the run. */
 async function linkRelatedWork(ids: string[], found: LLMSignal[], provider: LLMProvider) {
   // Rows come back in insert order, so ids line up with the signals
   if (ids.length === 0 || ids.length !== found.length) return
@@ -247,18 +244,18 @@ async function linkRelatedWork(ids: string[], found: LLMSignal[], provider: LLMP
   }
 }
 
-async function writeNarrative(
-  synthesisId: string,
-  found: LLMSignal[],
-  industryInputs: SynthesisInput[],
-  productContext: string | undefined,
-  provider: LLMProvider,
-) {
+async function tryOverview({ inside, market, productContext }: SynthesisInputs, provider: LLMProvider): Promise<Overview | null> {
   try {
-    const narrative = await provider.generateNarrative(found, industryInputs, productContext)
-    await db.update(syntheses).set({ digestMarkdown: narrative }).where(eq(syntheses.id, synthesisId))
-    console.log(`[synthesis] narrative generated: ${narrative.length} chars`)
+    const recent = await db
+      .select({ overview: syntheses.overview })
+      .from(syntheses)
+      .where(isNotNull(syntheses.overview))
+      .orderBy(desc(syntheses.createdAt))
+      .limit(3)
+    const alreadyTold = recent.flatMap((row) => row.overview?.items.map((item) => item.title) ?? [])
+    return await writeOverview({ inside, market, productContext, alreadyTold }, provider)
   } catch (err) {
-    console.error('[synthesis] narrative generation failed:', err instanceof Error ? err.message : err)
+    console.error('[synthesis] overview failed:', err instanceof Error ? err.message : err)
+    return null
   }
 }

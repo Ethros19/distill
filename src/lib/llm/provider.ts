@@ -5,8 +5,11 @@ import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal,
 export interface GenerateTextInput {
   system: string
   prompt: string
-  /** 'fast' for short, frequent work; 'best' where quality matters more than cost */
-  quality: 'fast' | 'best'
+  /**
+   * 'fast' for short, frequent work; 'best' where quality matters more than
+   * cost; 'deep' for the weekly synthesis, on the strongest model
+   */
+  quality: 'fast' | 'best' | 'deep'
 }
 
 export interface LLMProvider {
@@ -17,10 +20,7 @@ export interface LLMProvider {
   structure(input: RawInput): Promise<StructuredInput>
 
   /** Cluster structured inputs into actionable signals */
-  synthesize(inputs: SynthesisInput[], priorSignals?: PriorSignal[], productContext?: string, industryInputs?: SynthesisInput[]): Promise<LLMSignal[]>
-
-  /** Generate a synthesis narrative connecting signals to industry context */
-  generateNarrative(signals: LLMSignal[], industryContext: SynthesisInput[], productContext?: string): Promise<string>
+  synthesize(inputs: SynthesisInput[], priorSignals?: PriorSignal[], productContext?: string): Promise<LLMSignal[]>
 
   /** Scope one signal into a task brief a coding agent can pick up */
   scopeSignal(input: ScopeSignalInput): Promise<AgentSpec>

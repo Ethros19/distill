@@ -69,14 +69,12 @@ export async function GET(request: NextRequest) {
       .from(syntheses)
       .where(eq(syntheses.id, result.synthesisId))
 
-    // renderDigest produces a signal-listing format for the email only.
-    // The AI-generated cross-stream narrative is already stored in
-    // digestMarkdown by runSynthesis → generateNarrative. Do NOT overwrite it.
     const emailMarkdown = renderDigest(
       llmSignals,
       synthesisRecord.periodStart,
       synthesisRecord.periodEnd,
       result.inputCount,
+      synthesisRecord.overview ? synthesisRecord.digestMarkdown : null,
     )
 
     const html = digestToHtml(emailMarkdown)

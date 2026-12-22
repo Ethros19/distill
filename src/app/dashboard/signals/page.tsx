@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { Suspense } from 'react'
 import { db } from '@/lib/db'
 import { syntheses, signals, SIGNAL_STATUSES } from '@/lib/schema'
 import { eq, desc, gte, lt, and, or, ilike, getTableColumns } from 'drizzle-orm'
@@ -7,6 +8,7 @@ import Link from 'next/link'
 import { SignalCard } from '../components/signal-card'
 import { periodLabels, startOfPeriod, endOfPeriod } from '../lib/periods'
 import { signalStatusLabel } from '../components/format-utils'
+import { SignalTrendSection } from '../components/signal-trend-section'
 import { StatusFilterTabs } from '../components/status-filter-tabs'
 import { SignalSearch } from '../components/signal-search'
 import { SignalSortTabs } from '../components/signal-sort-tabs'
@@ -88,12 +90,12 @@ export default async function SignalsPage({
     <div className="space-y-8">
       <div className="animate-fade-up">
         <h1 className="font-display text-lg font-semibold text-ink">
-          Signals
+          Internal signals
         </h1>
         <p className="mt-1 text-sm text-muted">
           {signalRows.length === 0
             ? 'No signals yet.'
-            : `${signalRows.length} signal${signalRows.length === 1 ? '' : 's'} detected.`}
+            : `${signalRows.length} signal${signalRows.length === 1 ? '' : 's'} from your calls and feedback.`}
         </p>
       </div>
 
@@ -179,6 +181,12 @@ export default async function SignalsPage({
             </div>
           )}
         </div>
+      )}
+
+      {latest && !isFiltered && (
+        <Suspense fallback={<div className="h-48 animate-pulse rounded-xl border border-edge bg-panel" />}>
+          <SignalTrendSection />
+        </Suspense>
       )}
 
       {!latest && !isFiltered && (

@@ -37,8 +37,10 @@ export type StructuredInput = z.infer<typeof StructuredInputSchema>
 export interface SynthesisInput {
   id: string
   summary: string
-  /** Full text, for conversations */
+  /** Full text, for conversations and long articles */
   content?: string
+  /** Who published or sent it */
+  contributor?: string
   type: string
   themes: string[]
   urgency: number

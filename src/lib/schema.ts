@@ -1,3 +1,4 @@
+import type { Overview } from './overview'
 import { relations } from 'drizzle-orm'
 import {
   pgTable,
@@ -95,7 +96,10 @@ export const syntheses = pgTable('syntheses', {
   periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
   inputCount: integer('input_count').notNull(),
   signalCount: integer('signal_count').notNull(),
+  /** Plain-text version of the overview */
   digestMarkdown: text('digest_markdown'),
+  /** The front page (see lib/overview.ts) */
+  overview: jsonb('overview').$type<Overview>(),
   trigger: varchar('trigger', { length: 20 }).notNull(),
   industryInputIds: jsonb('industry_input_ids').$type<string[]>(),
 })

@@ -43,6 +43,8 @@ export function renderDigest(
   periodStart: Date,
   periodEnd: Date,
   inputCount: number,
+  /** The week's overview, in Markdown. Leads the email. */
+  overview?: string | null,
 ): string {
   const dateRange = formatDateRange(periodStart, periodEnd)
   const sorted = [...signals].sort(
@@ -54,6 +56,7 @@ export function renderDigest(
     `# Distill Weekly Digest`,
     `**${dateRange}**`,
     '',
+    ...(overview ? [overview, '', '---', '', '# Internal signals', ''] : []),
     `${signals.length} signals detected from ${inputCount} inputs`,
     '',
   ]

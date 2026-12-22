@@ -51,7 +51,7 @@ export default async function DashboardLayout({
           </div>
           <nav className="flex items-center gap-1">
             <NavLink href="/dashboard" exact>
-              Dashboard
+              Overview
             </NavLink>
             <NavLink href="/dashboard/signals">
               Signals

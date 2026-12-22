@@ -7,14 +7,14 @@ import { calculatePeriod } from '@/lib/synthesis'
 
 // Mock db module. `where` resolves to the next queued result (default: no rows)
 // and also supports the `.orderBy().limit()` chain the industry queries use.
-const { mockWhere, mockInsert, mockValues, mockReturning, mockUpdateSet, mockSynthesize, mockGenerateNarrative, mockRefreshSignalImpact } = vi.hoisted(() => ({
+const { mockWhere, mockInsert, mockValues, mockReturning, mockUpdateSet, mockSynthesize, mockGenerateText, mockRefreshSignalImpact } = vi.hoisted(() => ({
   mockWhere: vi.fn((): unknown => []),
   mockInsert: vi.fn(),
   mockValues: vi.fn(),
   mockReturning: vi.fn(),
   mockUpdateSet: vi.fn(),
   mockSynthesize: vi.fn(),
-  mockGenerateNarrative: vi.fn(),
+  mockGenerateText: vi.fn(),
   mockRefreshSignalImpact: vi.fn(),
 }))
 
@@ -48,7 +48,7 @@ vi.mock('@/lib/db', () => ({
 vi.mock('@/lib/llm/provider-factory', () => ({
   getLLMProviderAsync: async () => ({
     synthesize: mockSynthesize,
-    generateNarrative: mockGenerateNarrative,
+    generateText: mockGenerateText,
   }),
 }))
 
@@ -77,6 +77,8 @@ vi.mock('drizzle-orm', () => ({
   ne: (...args: unknown[]) => args,
   or: (...args: unknown[]) => args,
   inArray: (...args: unknown[]) => args,
+  isNotNull: (...args: unknown[]) => args,
+  isNull: (...args: unknown[]) => ['isNull', ...args],
   notInArray: (...args: unknown[]) => ['notInArray', ...args],
   desc: (...args: unknown[]) => args,
 }))
@@ -254,6 +256,31 @@ describe('runSynthesis', () => {
         themes: ['ui', 'accessibility'],
         urgency: 3,
         source: 'email',
+      })
+    })
+
+    describe('with market news', () => {
+      const news = { id: 'news-1', summary: 'A rival launched', type: 'observation', themes: [], urgency: 2, source: 'rss', contributor: 'Trade News', rawContent: 'x', stream: null }
+      const answer = {
+        bottom_line: 'A rival moved.',
+        items: [{ title: 'A rival launched', what: 'It did.', why: 'Input 1 asked for it.', action: '', market: ['news-1', 'made-up'], inside: ['input-1'] }],
+      }
+      // Streams, then the first group of news
+      beforeEach(() => mockWhere.mockResolvedValueOnce([]).mockResolvedValueOnce([news]))
+
+      it('keeps news out of the signals and saves the overview', async () => {
+        mockGenerateText.mockResolvedValueOnce(JSON.stringify(answer))
+        await runSynthesis()
+        expect(mockSynthesize.mock.calls[0][0].map((i: { id: string }) => i.id)).not.toContain('news-1')
+        const saved = mockValues.mock.calls[0][0]
+        expect(saved.overview.items[0]).toMatchObject({ market: ['news-1'], inside: ['input-1'] })
+        expect(saved.digestMarkdown).toContain('A rival launched')
+      })
+
+      it('keeps the signals when the overview fails', async () => {
+        mockGenerateText.mockRejectedValueOnce(new Error('down'))
+        expect(await runSynthesis()).toMatchObject({ status: 'completed', signalCount: 2 })
+        expect(mockValues.mock.calls[0][0].overview).toBeNull()
       })
     })
 

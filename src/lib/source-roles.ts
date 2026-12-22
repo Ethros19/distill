@@ -12,3 +12,6 @@ export const WORK_SOURCES = LINEAR_SOURCES
 
 /** Someone talking to the team: the strongest evidence there is */
 export const CONVERSATION_SOURCES = ['granola', 'meeting', 'phone_call']
+
+/** Published news: market context even when it reads like product feedback */
+export const NEWS_SOURCES = ['rss']

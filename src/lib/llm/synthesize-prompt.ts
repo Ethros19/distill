@@ -45,11 +45,6 @@ You may receive a list of signals the team has already triaged. For each:
 CROSS-STREAM ANALYSIS:
 Each input is tagged with a domain stream, after its source. When evidence for a signal spans multiple streams, say so in its reasoning: it often indicates a broader trend.
 
-HANDLING INDUSTRY CONTEXT:
-You may receive an "INDUSTRY CONTEXT" section with recent industry and market news. Use it to:
-- Enrich reasoning with relevant market trends or competitor activity.
-- Do NOT cite industry inputs as evidence, and do NOT generate a signal from industry context alone.
-
 IMPORTANT: Respond with ONLY a JSON object in this exact format, no markdown or explanation:
 {"signals": [{"statement": "...", "reasoning": "...", "evidence": ["id1", "id2"], "suggested_action": "...", "themes": ["theme1"], "strength": 2}]}`
 
@@ -66,7 +61,6 @@ export function buildSynthesizeUserPrompt(
   inputs: SynthesisInput[],
   priorSignals?: PriorSignal[],
   productContext?: string,
-  industryInputs?: SynthesisInput[],
 ): string {
   const conversations = inputs.filter(isConversation)
   const other = inputs.filter((i) => !isConversation(i))
@@ -93,13 +87,6 @@ export function buildSynthesizeUserPrompt(
     parts.push(
       `PREVIOUSLY IDENTIFIED SIGNALS (already triaged by the team):\n${priorSignals
         .map((s) => `- [${s.status}] "${s.statement}" (strength: ${s.strength}, themes: ${s.themes.join(', ')})${s.notes ? ` | note: ${s.notes}` : ''}`)
-        .join('\n')}`,
-    )
-  }
-  if (industryInputs && industryInputs.length > 0) {
-    parts.push(
-      `INDUSTRY CONTEXT (background news: use for market awareness, not as evidence):\n${industryInputs
-        .map((i) => `(${i.stream}, urgency:${i.urgency}) ${i.summary} | themes: ${i.themes.join(', ')}`)
         .join('\n')}`,
     )
   }

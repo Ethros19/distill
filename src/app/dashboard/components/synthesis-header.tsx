@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { Synthesis } from '@/lib/schema'
+import type { ReactNode } from 'react'
 import { TriggerButton } from './trigger-button'
 
 function formatDateRange(start: Date, end: Date): string {
@@ -53,11 +54,14 @@ export function SynthesisHeader({
   synthesisCount = 0,
   unprocessedCount = 0,
   unsynthesizedCount = 0,
+  brief,
 }: {
   synthesis: Synthesis | null
   synthesisCount?: number
   unprocessedCount?: number
   unsynthesizedCount?: number
+  /** The written overview, when this run has one */
+  brief?: ReactNode
 }) {
   if (!synthesis) {
     return (
@@ -101,11 +105,11 @@ export function SynthesisHeader({
   return (
     <div className="card-elevated rounded-xl border border-edge bg-panel p-6">
       {/* Header row */}
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-3">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="h-2 w-2 rounded-full bg-accent shadow-[0_0_8px_var(--accent)]" />
           <h3 className="text-xs font-semibold uppercase tracking-wider text-dim">
-            Latest Synthesis
+            This week
           </h3>
           <span className="font-mono text-xs text-muted">{dateRange}</span>
           <span
@@ -118,7 +122,7 @@ export function SynthesisHeader({
             {synthesis.trigger}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {synthesisCount > 1 && (
             <Link
               href="/dashboard/synthesis"
@@ -133,7 +137,9 @@ export function SynthesisHeader({
       </div>
 
       {/* Narrative prose or fallback stats */}
-      {synthesis.digestMarkdown ? (
+      {brief ? (
+        brief
+      ) : synthesis.digestMarkdown ? (
         <NarrativeProse markdown={synthesis.digestMarkdown} />
       ) : (
         <div className="flex items-center gap-6 text-sm">

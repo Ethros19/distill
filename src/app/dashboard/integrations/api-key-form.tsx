@@ -154,8 +154,8 @@ export function ApiKeyForm({ envProvider, envModel = DEFAULT_SYNTHESIZE_MODEL, o
 
         {provider === 'anthropic' && (
           <div>
-            <span className="mb-1.5 block text-xs font-medium text-dim">Model for finding signals</span>
-            <div className="flex gap-2" role="group" aria-label="Model for finding signals">
+            <span className="mb-1.5 block text-xs font-medium text-dim">Model for the weekly overview and signals</span>
+            <div className="flex gap-2" role="group" aria-label="Model for the weekly overview and signals">
               {SYNTHESIZE_MODELS.map((m) => (
                 <button
                   key={m.value}

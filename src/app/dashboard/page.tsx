@@ -7,11 +7,12 @@ import { WORK_SOURCES } from '@/lib/source-roles'
 import { getEmailConfig } from '@/lib/integration-config'
 import { DashboardIntelligence } from './components/dashboard-intelligence'
 import { SetupChecklist, getSetupStatus, isSetupComplete } from './components/setup-checklist'
+import { OverviewBrief } from './components/overview-brief'
 import { SynthesisHeader } from './components/synthesis-header'
 import { formatRelativeTime } from './components/synthesis-header'
 
 export default async function DashboardPage() {
-  const [[latest], [{ value: unprocessedCount }], [{ value: totalSignals }], [{ value: synthesisCount }], setupStatus] = await Promise.all([
+  const [[latest], [{ value: unprocessedCount }], [{ value: synthesisCount }], setupStatus] = await Promise.all([
     db
       .select()
       .from(syntheses)
@@ -21,9 +22,6 @@ export default async function DashboardPage() {
       .select({ value: count() })
       .from(inputs)
       .where(eq(inputs.status, 'unprocessed')),
-    db
-      .select({ value: count() })
-      .from(signals),
     db
       .select({ value: count() })
       .from(syntheses),
@@ -63,7 +61,7 @@ export default async function DashboardPage() {
         <div>
           <h2 className="font-display text-3xl text-ink">Intelligence Overview</h2>
           <p className="mt-1 text-sm text-dim">
-            {lastSynthesisLabel} &middot; {totalSignals} signals active
+            What happened in your market, and what it means for you &middot; {lastSynthesisLabel}
           </p>
         </div>
       </div>
@@ -75,6 +73,7 @@ export default async function DashboardPage() {
           synthesisCount={synthesisCount}
           unprocessedCount={unprocessedCount}
           unsynthesizedCount={unsynthesizedCount}
+          brief={latest?.overview ? <OverviewBrief overview={latest.overview} synthesisId={latest.id} /> : undefined}
         />
       </div>
 
