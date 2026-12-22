@@ -21,16 +21,11 @@ function makeChainable(): Record<string, (...args: unknown[]) => unknown> {
   return chain
 }
 
-const mockTxFromResult = vi.fn()
-const mockTxDeleteResult = vi.fn()
-
-function makeTxChainable(): Record<string, (...args: unknown[]) => unknown> {
-  const chain: Record<string, (...args: unknown[]) => unknown> = {}
-  chain.from = () => chain
-  chain.where = () => chain
-  chain.then = (...args: unknown[]) => (args[0] as (v: unknown) => void)(mockTxFromResult())
-  return chain
-}
+const { mockBatch, mockExecute, mockRefreshSignalImpact } = vi.hoisted(() => ({
+  mockBatch: vi.fn(),
+  mockExecute: vi.fn((query: unknown) => query),
+  mockRefreshSignalImpact: vi.fn(),
+}))
 
 vi.mock('@/lib/db', () => ({
   db: {
@@ -38,16 +33,13 @@ vi.mock('@/lib/db', () => ({
     delete: (table: unknown) => ({
       where: (cond: unknown) => mockDeleteResult(),
     }),
-    transaction: async (fn: (tx: unknown) => Promise<void>) => {
-      const tx = {
-        select: () => makeTxChainable(),
-        delete: () => ({
-          where: (cond: unknown) => mockTxDeleteResult(),
-        }),
-      }
-      return fn(tx)
-    },
+    execute: mockExecute,
+    batch: mockBatch,
   },
+}))
+
+vi.mock('@/lib/account-impact', () => ({
+  refreshSignalImpact: mockRefreshSignalImpact,
 }))
 
 vi.mock('@/lib/schema', () => ({
@@ -89,8 +81,9 @@ import { NextRequest } from 'next/server'
 // Helper
 // ---------------------------------------------------------------------------
 
-function makeRequest(id: string) {
-  return new NextRequest(`http://localhost/api/inputs/${id}`, {
+function makeRequest(id: string, options: { force?: boolean } = {}) {
+  const query = options.force ? '?force=true' : ''
+  return new NextRequest(`http://localhost/api/inputs/${id}${query}`, {
     method: 'DELETE',
   })
 }
@@ -109,6 +102,8 @@ describe('DELETE /api/inputs/:id', () => {
     // Default: select returns result via mockFromResult
     mockFromResult.mockReturnValue([])
     mockDeleteResult.mockResolvedValue(undefined)
+    mockBatch.mockResolvedValue([])
+    mockRefreshSignalImpact.mockResolvedValue(undefined)
   })
 
   it('returns 400 for invalid UUID format', async () => {
@@ -130,28 +125,60 @@ describe('DELETE /api/inputs/:id', () => {
 
   it('returns 409 when input is referenced in signals', async () => {
     const id = '00000000-0000-0000-0000-000000000002'
-    // First call (outside tx): input exists
+    // First select: input exists
     mockFromResult.mockReturnValueOnce([{ id }])
-    // Second call (inside tx): dependent signals found
-    mockTxFromResult.mockReturnValueOnce([{ id: 'signal-1' }])
+    // Second select: dependent signals found
+    mockFromResult.mockReturnValueOnce([{ id: 'signal-1' }])
 
     const res = await DELETE(makeRequest(id), makeParams(id))
     expect(res.status).toBe(409)
     const data = await res.json()
     expect(data.error).toContain('referenced in synthesized signals')
+    expect(mockDeleteResult).not.toHaveBeenCalled()
+    expect(mockBatch).not.toHaveBeenCalled()
   })
 
   it('returns 200 on successful delete', async () => {
     const id = '00000000-0000-0000-0000-000000000003'
-    // First call (outside tx): input exists
+    // First select: input exists
     mockFromResult.mockReturnValueOnce([{ id }])
-    // Second call (inside tx): no dependent signals
-    mockTxFromResult.mockReturnValueOnce([])
+    // Second select: no dependent signals
+    mockFromResult.mockReturnValueOnce([])
 
     const res = await DELETE(makeRequest(id), makeParams(id))
     expect(res.status).toBe(200)
     const data = await res.json()
-    expect(data.success).toBe(true)
+    expect(data).toEqual({ success: true, strippedSignals: 0 })
+    expect(mockDeleteResult).toHaveBeenCalledOnce()
+    expect(mockBatch).not.toHaveBeenCalled()
+  })
+
+  it('force delete strips evidence and deletes in one batch, then re-weights signals', async () => {
+    const id = '00000000-0000-0000-0000-000000000004'
+    mockFromResult.mockReturnValueOnce([{ id }])
+    mockFromResult.mockReturnValueOnce([{ id: 'signal-1' }, { id: 'signal-2' }])
+
+    const res = await DELETE(makeRequest(id, { force: true }), makeParams(id))
+    expect(res.status).toBe(200)
+    const data = await res.json()
+    expect(data).toEqual({ success: true, strippedSignals: 2 })
+
+    expect(mockBatch).toHaveBeenCalledOnce()
+    expect(mockBatch.mock.calls[0][0]).toHaveLength(2)
+    expect(mockRefreshSignalImpact).toHaveBeenCalledWith(['signal-1', 'signal-2'])
+  })
+
+  it('force delete still succeeds when re-weighting fails', async () => {
+    const id = '00000000-0000-0000-0000-000000000005'
+    mockFromResult.mockReturnValueOnce([{ id }])
+    mockFromResult.mockReturnValueOnce([{ id: 'signal-1' }])
+    mockRefreshSignalImpact.mockRejectedValueOnce(new Error('weighting failed'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await DELETE(makeRequest(id, { force: true }), makeParams(id))
+    expect(res.status).toBe(200)
+    const data = await res.json()
+    expect(data).toEqual({ success: true, strippedSignals: 1 })
   })
 })
 

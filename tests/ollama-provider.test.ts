@@ -8,6 +8,7 @@ const mockStructuredResponse = {
   themes: ['dark_mode', 'ui', 'accessibility'],
   urgency: 3,
   confidence: 0.85,
+  is_feedback: true,
 }
 
 const mockSynthesisResponse = {

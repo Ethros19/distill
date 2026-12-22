@@ -52,6 +52,7 @@ describe('OpenAIProvider', () => {
       themes: ['ui', 'accessibility'],
       urgency: 3,
       confidence: 0.9,
+      is_feedback: true,
     }
 
     it('returns valid StructuredInput from OpenAI response', async () => {
@@ -252,6 +253,7 @@ describe('OpenAIProvider', () => {
         themes: ['test'],
         urgency: 1,
         confidence: 0.5,
+        is_feedback: true,
       }
       mockCreate.mockResolvedValueOnce({
         choices: [{ message: { content: JSON.stringify(validResponse) } }],

@@ -25,6 +25,12 @@ vi.mock('@/lib/email', () => ({
   sendDigestEmail: (...args: unknown[]) => mockSendDigestEmail(...args),
 }))
 
+// Mock feed poller (the route polls feeds before synthesizing)
+const mockPollAllDueFeeds = vi.fn()
+vi.mock('@/lib/feed-poller', () => ({
+  pollAllDueFeeds: (...args: unknown[]) => mockPollAllDueFeeds(...args),
+}))
+
 // Mock db module
 const mockDbSelectWhere = vi.fn()
 const mockDbUpdateSet = vi.fn()
@@ -79,6 +85,7 @@ describe('Synthesis cron route', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     process.env.CRON_SECRET = 'test-secret'
+    mockPollAllDueFeeds.mockResolvedValue({ newItems: 0, feedsPolled: 0 })
 
     const mod = await import('@/app/api/cron/synthesis/route')
     GET = mod.GET
@@ -117,6 +124,28 @@ describe('Synthesis cron route', () => {
 
       const body = await response.json()
       expect(body.status).toBe('skipped')
+    })
+
+    it('polls due feeds before running synthesis', async () => {
+      const order: string[] = []
+      mockPollAllDueFeeds.mockImplementationOnce(async () => {
+        order.push('poll')
+        return { newItems: 3, feedsPolled: 2 }
+      })
+      mockRunSynthesis.mockImplementationOnce(async () => {
+        order.push('synthesize')
+        return { status: 'skipped', reason: 'no inputs in period', inputCount: 0 }
+      })
+
+      await GET(makeRequest('Bearer test-secret'))
+
+      expect(order).toEqual(['poll', 'synthesize'])
+    })
+
+    it('does not poll feeds when unauthorized', async () => {
+      await GET(makeRequest('Bearer wrong-token'))
+
+      expect(mockPollAllDueFeeds).not.toHaveBeenCalled()
     })
   })
 
@@ -285,11 +314,11 @@ describe('Synthesis cron route', () => {
       expect(mockDigestToHtml).toHaveBeenCalledWith('# Digest Markdown')
     })
 
-    it('stores digest markdown in synthesis record', async () => {
+    it('does not overwrite the AI narrative stored in digestMarkdown', async () => {
       await GET(makeRequest('Bearer test-secret'))
 
-      expect(mockDbUpdateSet).toHaveBeenCalledOnce()
-      expect(mockDbUpdateSet).toHaveBeenCalledWith({ digestMarkdown: '# Digest Markdown' })
+      // runSynthesis stores the narrative; the email digest must not replace it
+      expect(mockDbUpdateSet).not.toHaveBeenCalled()
     })
 
     it('calls sendDigestEmail with markdown and html', async () => {

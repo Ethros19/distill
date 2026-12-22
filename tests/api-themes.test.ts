@@ -1,38 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { NextRequest } from 'next/server'
 
 // ---------------------------------------------------------------------------
 // Mocks
 // ---------------------------------------------------------------------------
 
-const mockFromResult = vi.fn()
+const { mockExecute } = vi.hoisted(() => ({ mockExecute: vi.fn() }))
 
 vi.mock('@/lib/db', () => ({
-  db: {
-    select: (cols?: unknown) => ({
-      from: (table: unknown) => mockFromResult(),
-    }),
-  },
+  db: { execute: mockExecute },
 }))
 
-vi.mock('@/lib/schema', () => ({
-  syntheses: { id: 'id', periodEnd: 'period_end' },
-  signals: {
-    id: 'id',
-    synthesisId: 'synthesis_id',
-    statement: 'statement',
-    reasoning: 'reasoning',
-    evidence: 'evidence',
-    suggestedAction: 'suggested_action',
-    themes: 'themes',
-    strength: 'strength',
-  },
-}))
-
+// Capture the SQL text so the test can check the aggregation query's shape.
 vi.mock('drizzle-orm', () => ({
-  eq: (...args: unknown[]) => args,
-  gte: (...args: unknown[]) => args,
-  lte: (...args: unknown[]) => args,
+  sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({
+    text: strings.join('?'),
+    values,
+  }),
 }))
 
 // ---------------------------------------------------------------------------
@@ -50,12 +33,14 @@ describe('GET /api/themes', () => {
     vi.clearAllMocks()
   })
 
-  it('returns themes sorted by occurrence count', async () => {
-    mockFromResult.mockReturnValueOnce([
-      { themes: ['ui', 'accessibility'] },
-      { themes: ['ui', 'performance'] },
-      { themes: ['performance', 'auth'] },
-    ])
+  it('returns the aggregated theme rows from the database', async () => {
+    mockExecute.mockResolvedValueOnce({
+      rows: [
+        { name: 'ui', count: 2 },
+        { name: 'performance', count: 2 },
+        { name: 'auth', count: 1 },
+      ],
+    })
 
     const response = await getThemes()
     const data = await response.json()
@@ -63,13 +48,12 @@ describe('GET /api/themes', () => {
     expect(data.themes).toEqual([
       { name: 'ui', count: 2 },
       { name: 'performance', count: 2 },
-      { name: 'accessibility', count: 1 },
       { name: 'auth', count: 1 },
     ])
   })
 
   it('returns empty array when no signals exist', async () => {
-    mockFromResult.mockReturnValueOnce([])
+    mockExecute.mockResolvedValueOnce({ rows: [] })
 
     const response = await getThemes()
     const data = await response.json()
@@ -77,32 +61,17 @@ describe('GET /api/themes', () => {
     expect(data.themes).toEqual([])
   })
 
-  it('handles signals with null themes', async () => {
-    mockFromResult.mockReturnValueOnce([
-      { themes: ['ui'] },
-      { themes: null },
-      { themes: ['ui', 'auth'] },
-    ])
+  it('counts each theme occurrence in SQL, skipping empty themes, most frequent first', async () => {
+    mockExecute.mockResolvedValueOnce({ rows: [] })
 
-    const response = await getThemes()
-    const data = await response.json()
+    await getThemes()
 
-    expect(data.themes).toEqual([
-      { name: 'ui', count: 2 },
-      { name: 'auth', count: 1 },
-    ])
-  })
-
-  it('counts duplicate themes across signals correctly', async () => {
-    mockFromResult.mockReturnValueOnce([
-      { themes: ['billing', 'billing'] }, // same theme repeated in one signal
-      { themes: ['billing'] },
-    ])
-
-    const response = await getThemes()
-    const data = await response.json()
-
-    // Each occurrence is counted
-    expect(data.themes).toEqual([{ name: 'billing', count: 3 }])
+    expect(mockExecute).toHaveBeenCalledTimes(1)
+    const query = mockExecute.mock.calls[0][0] as { text: string }
+    const text = query.text.replace(/\s+/g, ' ')
+    expect(text).toContain('jsonb_array_elements_text(themes)')
+    expect(text).toContain('count(*)::int AS count')
+    expect(text).toContain('WHERE themes IS NOT NULL AND jsonb_array_length(themes) > 0')
+    expect(text).toContain('ORDER BY count DESC')
   })
 })

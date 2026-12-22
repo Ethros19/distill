@@ -5,17 +5,29 @@ import { calculatePeriod } from '@/lib/synthesis'
 // Mocks
 // ---------------------------------------------------------------------------
 
-// Mock db module
-const mockSelect = vi.fn()
-const mockFrom = vi.fn()
-const mockWhere = vi.fn()
-const mockInsert = vi.fn()
-const mockValues = vi.fn()
-const mockReturning = vi.fn()
+// Mock db module. `where` resolves to the next queued result (default: no rows)
+// and also supports the `.orderBy().limit()` chain the industry queries use.
+const { mockWhere, mockInsert, mockValues, mockReturning, mockUpdateSet, mockSynthesize, mockGenerateNarrative, mockRefreshSignalImpact } = vi.hoisted(() => ({
+  mockWhere: vi.fn((): unknown => []),
+  mockInsert: vi.fn(),
+  mockValues: vi.fn(),
+  mockReturning: vi.fn(),
+  mockUpdateSet: vi.fn(),
+  mockSynthesize: vi.fn(),
+  mockGenerateNarrative: vi.fn(),
+  mockRefreshSignalImpact: vi.fn(),
+}))
 
 vi.mock('@/lib/db', () => ({
   db: {
-    select: () => ({ from: (table: unknown) => ({ where: mockWhere }) }),
+    select: () => ({
+      from: () => ({
+        where: () => {
+          const result = Promise.resolve(mockWhere())
+          return Object.assign(result, { orderBy: () => ({ limit: () => result }) })
+        },
+      }),
+    }),
     insert: (table: unknown) => {
       mockInsert(table)
       return { values: (vals: unknown) => {
@@ -23,22 +35,34 @@ vi.mock('@/lib/db', () => ({
         return { returning: mockReturning }
       }}
     },
+    update: () => ({
+      set: (vals: unknown) => {
+        mockUpdateSet(vals)
+        return { where: () => Promise.resolve() }
+      },
+    }),
   },
 }))
 
 // Mock LLM provider factory
-const mockSynthesize = vi.fn()
 vi.mock('@/lib/llm/provider-factory', () => ({
-  getLLMProvider: () => ({
+  getLLMProviderAsync: async () => ({
     synthesize: mockSynthesize,
+    generateNarrative: mockGenerateNarrative,
   }),
+}))
+
+// Account weighting runs after signals are inserted; it is covered by its own tests
+vi.mock('@/lib/account-impact', () => ({
+  refreshSignalImpact: mockRefreshSignalImpact,
 }))
 
 // Mock schema (pass through real tables as identifiers for mock tracking)
 vi.mock('@/lib/schema', () => ({
-  inputs: Symbol('inputs'),
-  syntheses: Symbol('syntheses'),
-  signals: Symbol('signals'),
+  inputs: { createdAt: 'created_at', status: 'status', isFeedback: 'is_feedback', stream: 'stream', urgency: 'urgency' },
+  syntheses: { id: 'id' },
+  signals: { id: 'id', status: 'status', statement: 'statement', themes: 'themes', strength: 'strength', notes: 'notes' },
+  settings: { key: 'key', value: 'value' },
 }))
 
 // Mock drizzle-orm operators (they just return their args for test assertions)
@@ -47,6 +71,9 @@ vi.mock('drizzle-orm', () => ({
   eq: (...args: unknown[]) => args,
   gte: (...args: unknown[]) => args,
   lt: (...args: unknown[]) => args,
+  ne: (...args: unknown[]) => args,
+  inArray: (...args: unknown[]) => args,
+  desc: (...args: unknown[]) => args,
 }))
 
 // ---------------------------------------------------------------------------
@@ -238,11 +265,13 @@ describe('runSynthesis', () => {
     it('inserts correct signal records', async () => {
       await runSynthesis({ trigger: 'cron' })
 
-      // Total insert calls: 1 synthesis + 2 signals = 3
-      expect(mockValues).toHaveBeenCalledTimes(3)
+      // One insert for the synthesis record, then one batch insert for all signals
+      expect(mockValues).toHaveBeenCalledTimes(2)
+      const signalBatch = mockValues.mock.calls[1][0]
+      expect(signalBatch).toHaveLength(2)
 
       // Signal 1
-      const signal1Values = mockValues.mock.calls[1][0]
+      const signal1Values = signalBatch[0]
       expect(signal1Values.synthesisId).toBe('synthesis-uuid-1')
       expect(signal1Values.statement).toBe('UI improvements are a top priority')
       expect(signal1Values.reasoning).toBe('Multiple users mentioned UI-related feedback')
@@ -252,7 +281,7 @@ describe('runSynthesis', () => {
       expect(signal1Values.strength).toBe(2)
 
       // Signal 2
-      const signal2Values = mockValues.mock.calls[2][0]
+      const signal2Values = signalBatch[1]
       expect(signal2Values.synthesisId).toBe('synthesis-uuid-1')
       expect(signal2Values.statement).toBe('Performance issues need attention')
       expect(signal2Values.evidence).toEqual(['input-2'])
@@ -331,7 +360,7 @@ describe('runSynthesis', () => {
     it('signal record maps suggested_action to suggestedAction', async () => {
       await runSynthesis({ trigger: 'cron' })
 
-      const signalValues = mockValues.mock.calls[1][0]
+      const [signalValues] = mockValues.mock.calls[1][0]
       expect(signalValues.suggestedAction).toBe('Audit auth flow')
       expect(signalValues.themes).toEqual(['auth', 'reliability'])
     })
@@ -339,7 +368,7 @@ describe('runSynthesis', () => {
     it('signal evidence is stored as array of input IDs', async () => {
       await runSynthesis({ trigger: 'cron' })
 
-      const signalValues = mockValues.mock.calls[1][0]
+      const [signalValues] = mockValues.mock.calls[1][0]
       expect(Array.isArray(signalValues.evidence)).toBe(true)
       expect(signalValues.evidence).toEqual(['input-b'])
     })
@@ -347,7 +376,7 @@ describe('runSynthesis', () => {
     it('signal themes is stored as array of strings', async () => {
       await runSynthesis({ trigger: 'cron' })
 
-      const signalValues = mockValues.mock.calls[1][0]
+      const [signalValues] = mockValues.mock.calls[1][0]
       expect(Array.isArray(signalValues.themes)).toBe(true)
       expect(signalValues.themes).toEqual(['auth', 'reliability'])
     })

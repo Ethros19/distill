@@ -14,6 +14,7 @@ vi.mock('@anthropic-ai/sdk', () => ({
   default: class {
     messages = { create: mockMessagesCreate }
     static RateLimitError = class extends Error {}
+    static APIError = class extends Error {}
   },
 }))
 
@@ -38,7 +39,7 @@ describe('Anthropic provider model configuration', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockMessagesCreate.mockResolvedValue({
-      content: [{ type: 'text', text: '{"summary":"test","type":"observation","themes":["test"],"urgency":1,"confidence":0.9}' }],
+      content: [{ type: 'text', text: '{"summary":"test","type":"observation","themes":["test"],"urgency":1,"confidence":0.9,"is_feedback":true}' }],
     })
   })
 
