@@ -52,7 +52,7 @@ describe('renderDigest', () => {
     expect(md).toContain('**Strength: 5**')
     expect(md).toContain('**Strength: 3**')
     expect(md).toContain('Multiple users requested a dark theme')
-    expect(md).toContain('**Evidence:** input-1, input-3')
+    expect(md).toContain('**Evidence:** 2 inputs')
     expect(md).toContain('> **Action:** Add dark mode toggle to settings')
     expect(md).toContain('`ui`')
     expect(md).toContain('`accessibility`')

@@ -64,10 +64,13 @@ export function renderDigest(
     lines.push('')
     lines.push(signal.reasoning)
     lines.push('')
-    lines.push(`**Evidence:** ${signal.evidence.join(', ')}`)
+    const count = signal.evidence.length
+    lines.push(`**Evidence:** ${count} input${count === 1 ? '' : 's'}`)
     lines.push('')
-    lines.push(`> **Action:** ${signal.suggested_action}`)
-    lines.push('')
+    if (signal.suggested_action) {
+      lines.push(`> **Action:** ${signal.suggested_action}`)
+      lines.push('')
+    }
     lines.push(signal.themes.map((t) => `\`${t}\``).join(' '))
     lines.push('')
   }

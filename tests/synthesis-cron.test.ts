@@ -372,16 +372,18 @@ describe('Synthesis cron route', () => {
 
       mockSendDigestEmail.mockResolvedValueOnce({
         sent: false,
-        recipients: [],
+        recipients: ['a@b.com'],
+        error: 'domain is not verified',
       })
     })
 
-    it('returns 200 with digestSent false when email fails', async () => {
+    it('returns 500 with the reason when the email fails, but keeps the synthesis', async () => {
       const response = await GET(makeRequest('Bearer test-secret'))
-      expect(response.status).toBe(200)
+      expect(response.status).toBe(500)
 
       const body = await response.json()
       expect(body.status).toBe('completed')
+      expect(body.digestError).toBe('domain is not verified')
       expect(body.digestSent).toBe(false)
     })
   })
@@ -391,11 +393,11 @@ describe('Synthesis cron route', () => {
   // -------------------------------------------------------------------------
 
   describe('error handling', () => {
-    it('returns 200 with error status when runSynthesis throws', async () => {
+    it('returns 500 with error status when runSynthesis throws', async () => {
       mockRunSynthesis.mockRejectedValueOnce(new Error('LLM rate limit exceeded'))
 
       const response = await GET(makeRequest('Bearer test-secret'))
-      expect(response.status).toBe(200)
+      expect(response.status).toBe(500)
 
       const body = await response.json()
       expect(body).toEqual({
@@ -408,7 +410,7 @@ describe('Synthesis cron route', () => {
       mockRunSynthesis.mockRejectedValueOnce('string error')
 
       const response = await GET(makeRequest('Bearer test-secret'))
-      expect(response.status).toBe(200)
+      expect(response.status).toBe(500)
 
       const body = await response.json()
       expect(body).toEqual({

@@ -9,7 +9,7 @@ Open-source signal intelligence for product teams. Collects feedback from email,
 
 1. **Collect** -- feedback arrives via email webhook, paste, article URLs, RSS feeds, LinkedIn posts, or Linear events
 2. **Structure** -- AI extracts summary, type, themes, urgency, and domain stream from each input
-3. **Synthesize** -- a daily cron clusters recent inputs into signals (recurring patterns backed by evidence)
+3. **Synthesize** -- a weekly cron, or the Run Synthesis button, clusters recent inputs into signals (recurring patterns backed by evidence)
 4. **Deliver** -- digest email goes out, dashboard shows everything, Linear issues get created, MCP server lets you chat with your data
 
 Your data stays on your infrastructure. There is no hosted service.
@@ -33,7 +33,7 @@ Your data stays on your infrastructure. There is no hosted service.
                                        │
                               ┌────────┴────────┐
                               ▼                  ▼
-                     Daily Synthesis      Manual Trigger
+                     Weekly Synthesis     Manual Trigger
                      (6:30am + 7am UTC)   (POST /api/synthesis)
                               │
                     ┌─────────┼─────────┐
@@ -315,7 +315,7 @@ Configured in `vercel.json`. Requires `CRON_SECRET` env var.
 | Job | Schedule | What it does |
 |-----|----------|--------------|
 | `/api/cron/daily` | 6:30am UTC daily | Retries structuring for failed/unprocessed inputs, cleans expired sessions |
-| `/api/cron/synthesis` | Not scheduled by default; add it to `vercel.json` to send the digest | Polls RSS feeds, runs synthesis on recent inputs, generates narrative, sends digest email |
+| `/api/cron/synthesis` | 7:00am UTC Mondays | Polls RSS feeds, runs synthesis on recent inputs, generates narrative, sends digest email |
 
 Edit `vercel.json` to change the schedule. Manual synthesis is available via the dashboard button or `POST /api/synthesis`.
 

@@ -7,6 +7,9 @@ import { sendDigestEmail } from '@/lib/email'
 import { pollAllDueFeeds } from '@/lib/feed-poller'
 import { eq } from 'drizzle-orm'
 
+export const maxDuration = 300
+
+/** Weekly: synthesize the last 7 days and email the digest. Failures return a 500 so they show up in Vercel. */
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization')
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
@@ -83,12 +86,12 @@ export async function GET(request: NextRequest) {
       digestSent: emailResult.sent,
       recipients: emailResult.recipients,
       ...(emailResult.error ? { digestError: emailResult.error } : {}),
-    })
+    }, { status: emailResult.error ? 500 : 200 })
   } catch (error) {
     console.error('Weekly cron failed:', error)
     return NextResponse.json({
       status: 'error',
       error: error instanceof Error ? error.message : 'Unknown error',
-    })
+    }, { status: 500 })
   }
 }
