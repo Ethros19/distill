@@ -363,7 +363,7 @@ npm run db:push      # Push schema directly (initial setup + updates)
 npm run db:studio    # Open Drizzle Studio GUI
 ```
 
-Run `npm run db:push` after pulling schema changes. Account weighting, for example, adds an `accounts` table, two columns on `inputs` (`account_id`, `account_matched_by`) and three on `signals` (`account_count`, `arr_total`, `impact_score`). All are additive with safe defaults, so existing data is untouched.
+Run `npm run db:push` after pulling schema changes. Account weighting, for example, adds an `accounts` table, two columns on `inputs` (`account_id`, `account_matched_by`) and three on `signals` (`account_count`, `arr_total`, `impact_score`), and matching Linear work to signals adds `related_work` on `signals`. All are additive with safe defaults, so existing data is untouched.
 
 ## Project Structure
 
