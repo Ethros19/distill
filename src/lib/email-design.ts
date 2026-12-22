@@ -1,0 +1,82 @@
+import { z } from 'zod'
+
+/** How the weekly emails look and what goes in them. Safe to import from client components. */
+
+/** "acme.com" is what people type, so https:// is added for them */
+const link = z
+  .string()
+  .trim()
+  .max(500)
+  .transform((v) => (v && !/^https?:\/\//i.test(v) ? `https://${v}` : v))
+  .pipe(z.union([z.literal(''), z.url({ protocol: /^https?$/, hostname: /\./, error: 'Enter a full web address' })]))
+  .default('')
+const text = (max: number) => z.string().trim().max(max).default('')
+const on = z.boolean().default(true)
+
+export const SOCIALS = [
+  { key: 'website', label: 'Website' },
+  { key: 'linkedin', label: 'LinkedIn' },
+  { key: 'x', label: 'X' },
+  { key: 'instagram', label: 'Instagram' },
+  { key: 'facebook', label: 'Facebook' },
+  { key: 'youtube', label: 'YouTube' },
+  { key: 'tiktok', label: 'TikTok' },
+] as const
+
+export const EmailDesignSchema = z.object({
+  look: z
+    .object({
+      color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Choose a colour').default('#4f46e5'),
+      font: z.enum(['sans', 'serif']).default('sans'),
+      logo: on,
+    })
+    .prefault({}),
+  newsletter: z
+    .object({
+      /** Printed at the top, and in front of the subject line */
+      name: text(80),
+      senderName: text(80),
+      replyTo: z.union([z.literal(''), z.email('Enter a valid email address')]).default(''),
+      welcome: text(1000),
+      stories: z.number().int().min(1).max(10).default(6),
+      why: on,
+      sources: on,
+      also: on,
+      buttonLabel: text(40),
+      buttonUrl: link,
+      closing: text(1000),
+      socials: z.object({ website: link, linkedin: link, x: link, instagram: link, facebook: link, youtube: link, tiktok: link }).prefault({}),
+      /** Such as the company's postal address */
+      footer: text(500),
+    })
+    .prefault({}),
+  signals: z
+    .object({
+      note: text(1000),
+      overview: on,
+      nextSteps: on,
+      also: on,
+      /** How many signals, strongest first. 0 for all, null for none. */
+      limit: z.number().int().min(0).max(50).nullable().default(0),
+      reasoning: on,
+      accounts: on,
+      actions: on,
+      work: on,
+      themes: on,
+    })
+    .prefault({}),
+})
+
+export type EmailDesign = z.infer<typeof EmailDesignSchema>
+
+/** Saved settings, with defaults for anything missing or no longer valid */
+export function readDesign(saved: string | undefined): EmailDesign {
+  try {
+    const parsed = EmailDesignSchema.safeParse(JSON.parse(saved ?? '{}'))
+    if (parsed.success) return parsed.data
+    console.error('[email] saved design is not valid, using defaults')
+  } catch {
+    console.error('[email] saved design is not JSON, using defaults')
+  }
+  return EmailDesignSchema.parse({})
+}

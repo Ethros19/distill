@@ -1,164 +1,135 @@
 import { describe, it, expect } from 'vitest'
-import { renderDigest, renderNewsletter, digestToHtml } from '@/lib/digest'
-import type { LLMSignal } from '@/lib/llm/types'
+import { UNSUBSCRIBE, renderNewsletter, renderSignals, type DigestSignal, type NewsletterContent, type SignalsContent } from '@/lib/digest'
+import { EmailDesignSchema, readDesign } from '@/lib/email-design'
 
-const mockSignals: LLMSignal[] = [
-  {
-    statement: 'Users want dark mode',
-    reasoning: 'Multiple users requested a dark theme for better accessibility.',
-    evidence: ['input-1', 'input-3'],
-    suggested_action: 'Add dark mode toggle to settings',
-    themes: ['ui', 'accessibility'],
-    strength: 3,
+const periodStart = new Date('2026-03-17T09:00:00Z')
+const periodEnd = new Date('2026-03-24T09:00:00Z')
+const design = (patch: object = {}) => EmailDesignSchema.parse(patch)
+const brand = { companyName: 'Acme & Co', logoUrl: 'https://distill.example/email-logo?v=1' }
+
+const darkMode: DigestSignal = {
+  statement: 'Users want dark mode',
+  reasoning: 'Asked for <b>twice</b>.',
+  evidence: ['1', '2'],
+  suggested_action: 'Add a toggle',
+  themes: ['user_interface'],
+  strength: 3,
+  account_count: 2,
+  arr_total: 165_000,
+  impact_score: 12.5,
+  related_work: ['ACME-1: Dark mode'],
+}
+const slowLogin: DigestSignal = { statement: 'Login is slow', reasoning: 'Reports.', evidence: ['3'], suggested_action: '', themes: [], strength: 5 }
+const signals: SignalsContent = {
+  periodStart,
+  periodEnd,
+  inputCount: 10,
+  overview: {
+    bottomLine: 'A busy week.',
+    items: [{ title: 'A rival raised prices', what: 'It did.', why: 'Dana asked about it.', action: 'Call Dana', market: ['m'], inside: ['c'] }],
+    also: [{ text: 'A small fact.', market: ['m'] }],
+    marketRead: 4,
   },
-  {
-    statement: 'Login performance is degrading',
-    reasoning: 'Several bug reports about slow login times.',
-    evidence: ['input-2', 'input-4', 'input-5'],
-    suggested_action: 'Profile and optimize auth flow',
-    themes: ['performance', 'auth'],
-    strength: 5,
+  signals: [slowLogin, darkMode],
+}
+const newsletter: NewsletterContent = {
+  periodStart,
+  periodEnd,
+  newsletter: {
+    headline: 'A week of price rises',
+    intro: 'Hello.',
+    items: [
+      { title: 'Prices go up', what: 'It happened.', why: 'You may pay more.', market: ['m1', 'm2'] },
+      { title: 'Second story', what: 'So did this.', why: 'Also useful.', market: [] },
+    ],
+    also: [{ text: 'A small fact.', market: [] }],
   },
-]
+  links: new Map([['m1', { url: 'https://news.example/a_(b)?x=1&y=2', label: 'news.example' }]]),
+}
 
-describe('renderDigest', () => {
-  const periodStart = new Date('2026-03-17T09:00:00Z')
-  const periodEnd = new Date('2026-03-24T09:00:00Z')
-
-  it('produces Markdown with header and date range', () => {
-    const md = renderDigest(mockSignals, periodStart, periodEnd, 10)
-
-    expect(md).toContain('# Distill Weekly Signals')
-    expect(md).toContain('Mar 17')
-    expect(md).toContain('Mar 24')
+describe('renderSignals', () => {
+  it('holds the overview and every signal by default, most important first', () => {
+    const html = renderSignals(signals, design(), brand)
+    for (const text of ['Mar 17', 'Mar 24, 2026', 'Internal only', 'A busy week.', 'Dana asked', 'Call Dana', 'A small fact.', '2 signals from 10 inputs', '2 accounts · $165K ARR', 'Add a toggle', 'ACME-1', 'user interface', 'Acme &amp; Co', UNSUBSCRIBE]) {
+      expect(html).toContain(text)
+    }
+    expect(html.indexOf('Users want dark mode')).toBeLessThan(html.indexOf('Login is slow'))
   })
 
-  it('includes signal count and input count summary', () => {
-    const md = renderDigest(mockSignals, periodStart, periodEnd, 10)
-
-    expect(md).toContain('2 signals detected from 10 inputs')
+  it('escapes what the AI and customers wrote', () => {
+    expect(renderSignals(signals, design(), brand)).toContain('&lt;b&gt;twice&lt;/b&gt;')
   })
 
-  it('renders each signal with statement as h2', () => {
-    const md = renderDigest(mockSignals, periodStart, periodEnd, 10)
-
-    expect(md).toContain('## Users want dark mode')
-    expect(md).toContain('## Login performance is degrading')
+  it.each([
+    ['overview', { overview: false }, 'A busy week.'],
+    ['nextSteps', { nextSteps: false }, 'Call Dana'],
+    ['also', { also: false }, 'A small fact.'],
+    ['reasoning', { reasoning: false }, 'Reports.'],
+    ['accounts', { accounts: false }, 'ARR'],
+    ['actions', { actions: false }, 'Add a toggle'],
+    ['work', { work: false }, 'ACME-1'],
+    ['themes', { themes: false }, 'user interface'],
+    ['no signals', { limit: null }, 'Users want dark mode'],
+    ['the top one', { limit: 1 }, 'Login is slow'],
+  ])('leaves out %s when it is off', (_name, patch, text) => {
+    expect(renderSignals(signals, design(), brand)).toContain(text)
+    expect(renderSignals(signals, design({ signals: patch }), brand)).not.toContain(text)
   })
 
-  it('includes strength, reasoning, evidence, action, and themes', () => {
-    const md = renderDigest(mockSignals, periodStart, periodEnd, 10)
-
-    expect(md).toContain('**Strength: 5**')
-    expect(md).toContain('**Strength: 3**')
-    expect(md).toContain('Multiple users requested a dark theme')
-    expect(md).toContain('**Evidence:** 2 inputs')
-    expect(md).toContain('> **Action:** Add dark mode toggle to settings')
-    expect(md).toContain('`ui`')
-    expect(md).toContain('`accessibility`')
-  })
-
-  it('sorts signals by strength descending', () => {
-    const md = renderDigest(mockSignals, periodStart, periodEnd, 10)
-
-    const loginPos = md.indexOf('## Login performance is degrading')
-    const darkModePos = md.indexOf('## Users want dark mode')
-    // strength 5 should appear before strength 3
-    expect(loginPos).toBeLessThan(darkModePos)
-  })
-
-  it('includes footer with generation date', () => {
-    const md = renderDigest(mockSignals, periodStart, periodEnd, 10)
-
-    expect(md).toContain('---')
-    expect(md).toContain('Generated by Distill on')
-  })
-
-  it('handles empty signals array', () => {
-    const md = renderDigest([], periodStart, periodEnd, 0)
-
-    expect(md).toContain('# Distill Weekly Signals')
-    expect(md).toContain('0 signals detected from 0 inputs')
-    // No signal headings
-    expect(md).not.toContain('## ')
-  })
-})
-
-describe('digestToHtml', () => {
-  it('converts Markdown to HTML with h1 and h2 tags', () => {
-    const md = renderDigest(mockSignals, new Date('2026-03-17T09:00:00Z'), new Date('2026-03-24T09:00:00Z'), 10)
-    const html = digestToHtml(md)
-
-    expect(html).toContain('<h1>')
-    expect(html).toContain('<h2>')
-  })
-
-  it('wraps output in HTML email wrapper', () => {
-    const html = digestToHtml('# Test')
-
-    expect(html).toContain('<!DOCTYPE html>')
-    expect(html).toContain('<html>')
-    expect(html).toContain('</html>')
-    expect(html).toContain('<body>')
-    expect(html).toContain('</body>')
-  })
-
-  it('includes inline styles for email readability', () => {
-    const html = digestToHtml('# Test')
-
-    expect(html).toContain('font-family')
-    expect(html).toContain('max-width')
-  })
-})
-
-describe('renderDigest with account weighting', () => {
-  const periodStart = new Date('2026-03-17T09:00:00Z')
-  const periodEnd = new Date('2026-03-24T09:00:00Z')
-
-  it('shows accounts and ARR on weighted signals only', () => {
-    const md = renderDigest(
-      [
-        { ...mockSignals[0], account_count: 2, arr_total: 165_000, impact_score: 12.5 },
-        mockSignals[1],
-      ],
-      periodStart,
-      periodEnd,
-      10,
-    )
-    expect(md).toContain('**Strength: 3** · 2 accounts · $165K ARR')
-    expect(md).toContain('**Strength: 5**\n')
-  })
-
-  it('orders by impact score when present, falling back to strength', () => {
-    const md = renderDigest(
-      [
-        { ...mockSignals[0], account_count: 1, arr_total: 0, impact_score: 9 },
-        mockSignals[1],
-      ],
-      periodStart,
-      periodEnd,
-      10,
-    )
-    expect(md.indexOf('Users want dark mode')).toBeLessThan(md.indexOf('Login performance is degrading'))
-    expect(md).toContain('**Strength: 3** · 1 account\n')
+  it('works without an overview', () => {
+    expect(renderSignals({ ...signals, overview: null }, design(), brand)).toContain('Login is slow')
   })
 })
 
 describe('renderNewsletter', () => {
-  const newsletter = {
-    headline: 'A week of price rises',
-    intro: 'Hello.',
-    items: [{ title: 'Prices go up', what: 'It happened.', why: 'You may pay more.', market: ['m1', 'm2'] }],
-    also: [{ text: 'A small fact.', market: ['m3'] }],
-  }
+  it('links published sources only, and never mentions signals', () => {
+    const html = renderNewsletter(newsletter, design(), brand)
+    expect(html.match(/Source:/g)).toHaveLength(1)
+    expect(html).toContain('href="https://news.example/a_(b)?x=1&amp;y=2"')
+    expect(html).toContain(brand.logoUrl)
+    expect(html).not.toMatch(/signal|internal|Distill/)
+  })
 
-  it('links published sources and stays silent about the rest', () => {
-    const links = new Map([['m1', { url: 'https://news.example/a_(b)', label: 'news.example' }]])
-    const md = renderNewsletter(newsletter, new Date('2026-03-17T09:00:00Z'), new Date('2026-03-24T09:00:00Z'), links)
-    expect(md.match(/Source:/g)).toHaveLength(1)
-    expect(md).not.toMatch(/signal|internal|Distill/i)
-    const html = digestToHtml(md)
-    expect(html).toContain('href="https://news.example/a_(b)"')
-    for (const text of ['A week of price rises', 'You may pay more.', 'A small fact.']) expect(html).toContain(text)
+  it('adds what the company typed, safely', () => {
+    const html = renderNewsletter(
+      newsletter,
+      design({
+        look: { color: '#ffee00', font: 'serif', logo: false },
+        newsletter: { name: 'The Acme Weekly', welcome: 'Hi <all>\n\nSecond', closing: 'Bye', buttonLabel: 'Book', buttonUrl: 'acme.example/demo', socials: { linkedin: 'linkedin.com/company/acme' }, footer: '1 Main St\nLondon' },
+      }),
+      brand,
+    )
+    for (const text of ['The Acme Weekly', 'Hi &lt;all&gt;', 'Second', 'Bye', 'https://acme.example/demo', 'https://linkedin.com/company/acme', '1 Main St<br>London', 'Georgia']) {
+      expect(html).toContain(text)
+    }
+    expect(html).not.toContain('<img')
+    // Yellow can't be read as text on white, or under white text
+    expect(html).not.toContain('color:#ffee00;text-decoration')
+    expect(html).toContain('background:#ffee00;color:#111111')
+  })
+
+  it('leaves out what is turned off, and a button without a link', () => {
+    const html = renderNewsletter(newsletter, design({ newsletter: { stories: 1, why: false, sources: false, also: false, buttonLabel: 'Book' } }), brand)
+    expect(html).not.toMatch(/Second story|Why it matters|Source:|A small fact|Book/)
+  })
+})
+
+describe('email design', () => {
+  it.each(['javascript:alert(1)', 'not a link', 'https://'])('refuses %s as a link', (buttonUrl) => {
+    expect(EmailDesignSchema.safeParse({ newsletter: { buttonUrl } }).success).toBe(false)
+  })
+  it('refuses a colour that could carry other styles', () => {
+    expect(EmailDesignSchema.safeParse({ look: { color: 'red;background:url(x)' } }).success).toBe(false)
+  })
+  it('falls back to defaults for missing or broken settings', () => {
+    const error = console.error
+    console.error = () => {}
+    for (const saved of [undefined, 'nope', '{"look":{"color":"bad"}}']) expect(readDesign(saved)).toEqual(design())
+    console.error = error
+    expect(readDesign('{"look":{"font":"serif"}}').look).toMatchObject({ font: 'serif', logo: true })
+  })
+  it('gives the same result when saved settings are read again', () => {
+    const once = design({ newsletter: { buttonUrl: 'acme.example' } })
+    expect(design(once)).toEqual(once)
   })
 })

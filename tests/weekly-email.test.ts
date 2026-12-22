@@ -1,0 +1,55 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { results } = vi.hoisted(() => ({ results: [] as unknown[][] }))
+/** Every query answers with the next queued result, whatever is chained onto it */
+vi.mock('@/lib/db', () => {
+  const query = (): unknown =>
+    new Proxy(() => {}, {
+      get: (_t, key) => (key === 'then' ? (done: (v: unknown) => void) => done(results.shift() ?? []) : query()),
+      apply: () => query(),
+    })
+  return { db: { select: () => query() } }
+})
+
+import { EmailDesignSchema } from '@/lib/email-design'
+import { buildLatest, getEmailLogo } from '@/lib/weekly-email'
+
+const design = EmailDesignSchema.parse({ newsletter: { name: 'The Weekly', replyTo: 'hi@acme.example' } })
+const brand = [{ key: 'company_name', value: 'Acme' }]
+const run = {
+  id: 'r',
+  periodStart: new Date('2026-03-17T09:00:00Z'),
+  periodEnd: new Date('2026-03-24T09:00:00Z'),
+  overview: { newsletter: { headline: 'H', intro: 'I', items: [{ title: 'T', what: 'W', why: 'Y', market: ['m1', 'm2'] }], also: [] } },
+}
+
+beforeEach(() => void (results.length = 0))
+
+describe('buildLatest', () => {
+  it('builds the newsletter under the company name, linking only published pages', async () => {
+    results.push(brand, [run], [
+      { id: 'm1', source: 'rss', feedUrl: 'https://www.news.example/a' },
+      { id: 'm2', source: 'email', feedUrl: 'https://private.example' },
+    ])
+    const letter = await buildLatest('newsletter', design, 'https://distill.example')
+    expect(letter).toMatchObject({ subject: 'The Weekly: H', fromName: 'Acme', replyTo: 'hi@acme.example', sample: false })
+    expect(letter.html).toContain('news.example')
+    expect(letter.html).not.toContain('private.example')
+  })
+
+  it.each(['newsletter', 'signals'] as const)('shows a sample %s before the first synthesis', async (edition) => {
+    results.push(brand, [])
+    const letter = await buildLatest(edition, design, 'https://distill.example')
+    expect(letter.sample).toBe(true)
+    expect(letter.html).toContain('sample text')
+  })
+})
+
+describe('getEmailLogo', () => {
+  it('serves a PNG but never an SVG', async () => {
+    results.push([{ value: `data:image/png;base64,${Buffer.from('png').toString('base64')}` }], [{ value: 'data:image/svg+xml;base64,AAAA' }], [])
+    expect(await getEmailLogo()).toEqual({ type: 'image/png', bytes: Buffer.from('png') })
+    expect(await getEmailLogo()).toBeNull()
+    expect(await getEmailLogo()).toBeNull()
+  })
+})

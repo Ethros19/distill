@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { EDITIONS, EDITION_INFO, type Edition } from '@/lib/editions'
+import { SUBSCRIPTIONS, SUBSCRIPTION_INFO, type Subscription } from '@/lib/editions'
 import { ROLES, ROLE_INFO, type Role } from '@/lib/permissions'
 import { formatTimeAgo } from '../components/format-utils'
 
@@ -17,7 +17,7 @@ interface Person {
   edition: Choice
 }
 
-type Choice = Edition | 'off'
+type Choice = Subscription | 'off'
 
 type Kind = Role | 'emailOnly'
 
@@ -54,8 +54,8 @@ function EditionSelect({ label, value, disabled, onChange }: { label: string; va
       onChange={(e) => onChange(e.target.value as Choice)}
       className="rounded-lg border border-edge bg-canvas px-2 py-1 text-xs text-ink disabled:opacity-50"
     >
-      {EDITIONS.map((e) => (
-        <option key={e} value={e}>Email: {EDITION_INFO[e].label}</option>
+      {SUBSCRIPTIONS.map((e) => (
+        <option key={e} value={e}>Email: {SUBSCRIPTION_INFO[e].label}</option>
       ))}
       <option value="off">Email: Off</option>
     </select>
@@ -87,7 +87,7 @@ function AddPerson() {
       const { emailed } = await send('/api/people', 'POST', { name, email: email.trim(), role, edition })
       setNotice(
         role === 'emailOnly'
-          ? `Added. ${email.trim()} will get the next ${edition === 'signals' ? 'Signals email' : 'newsletter'}.`
+          ? `Added. ${email.trim()} will get the next ${{ newsletter: 'newsletter', signals: 'Signals email', both: 'newsletter and Signals email', off: '' }[edition]}.`
           : emailed
           ? `Added. We emailed ${email.trim()} a link to sign in.`
           : `Added, but the email didn't go out. Send them this link: ${window.location.origin}/login`,
@@ -136,9 +136,9 @@ function AddPerson() {
       </fieldset>
       <fieldset>
         <legend className="mb-1 text-xs font-medium text-dim">Weekly email</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           {[
-            ...EDITIONS.map((value) => ({ value: value as Choice, ...EDITION_INFO[value] })),
+            ...SUBSCRIPTIONS.map((value) => ({ value: value as Choice, ...SUBSCRIPTION_INFO[value] })),
             ...(role === 'emailOnly' ? [] : [{ value: 'off' as Choice, label: 'None', description: 'They can turn it on later' }]),
           ].map(({ value, label, description }) => (
             <label

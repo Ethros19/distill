@@ -1,4 +1,4 @@
-import type { Edition } from './editions'
+import type { Subscription } from './editions'
 import type { Overview } from './overview'
 import { relations } from 'drizzle-orm'
 import {
@@ -193,8 +193,8 @@ export const digestSubscribers = pgTable('digest_subscribers', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   email: text('email').notNull().unique(),
   name: text('name'),
-  /** 'signals' is internal only; 'newsletter' is safe for anyone */
-  edition: varchar('edition', { length: 20 }).$type<Edition>().notNull().default('newsletter'),
+  /** 'newsletter' is safe for anyone; 'signals', and so 'both', is internal only */
+  edition: varchar('edition', { length: 20 }).$type<Subscription>().notNull().default('newsletter'),
   /** False once they turn it off, so their version is still known if they come back */
   active: boolean('active').notNull().default(true),
 })

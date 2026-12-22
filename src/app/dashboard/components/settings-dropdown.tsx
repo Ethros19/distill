@@ -48,7 +48,7 @@ export function SettingsDropdown({ isAccountAdmin }: { isAccountAdmin: boolean }
           <Link
             href="/dashboard/settings"
             className={`flex items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-panel-alt ${
-              pathname.startsWith('/dashboard/settings') ? 'text-ink' : 'text-dim'
+              pathname === '/dashboard/settings' ? 'text-ink' : 'text-dim'
             }`}
           >
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -56,6 +56,18 @@ export function SettingsDropdown({ isAccountAdmin }: { isAccountAdmin: boolean }
               <circle cx="8" cy="8.25" r="2" stroke="currentColor" strokeWidth="1.2" />
             </svg>
             Settings
+          </Link>
+          <Link
+            href="/dashboard/settings/email"
+            className={`flex items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-panel-alt ${
+              pathname.startsWith('/dashboard/settings/email') ? 'text-ink' : 'text-dim'
+            }`}
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="1.75" y="3.25" width="12.5" height="9.5" rx="1.25" stroke="currentColor" strokeWidth="1.2" />
+              <path d="M2 4.5l6 4.25 6-4.25" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+            </svg>
+            Email settings
           </Link>
           {isAccountAdmin && (
             <>

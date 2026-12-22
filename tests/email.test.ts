@@ -11,13 +11,12 @@ vi.mock('@/lib/integration-config', () => ({ getEmailConfig: () => config() }))
 
 vi.mock('@/lib/subscribers', () => ({ listSubscribers: () => subscribers() }))
 
-import { sendDigestEmail } from '@/lib/email'
+import { UNSUBSCRIBE } from '@/lib/digest'
+import { sendDigestEmail, sendTestEmail } from '@/lib/email'
 
 const digest = {
-  signals: { subject: 'Signals', html: '<body>Private</body>' },
-  newsletter: { subject: 'News', html: '<body>Public</body>', fromName: 'Acme "Inc" <x>' },
-  periodStart: new Date('2026-03-17T09:00:00Z'),
-  periodEnd: new Date('2026-03-24T09:00:00Z'),
+  signals: { subject: 'Signals', html: `<body>Private ${UNSUBSCRIBE}</body>` },
+  newsletter: { subject: 'News', html: `<body>Public ${UNSUBSCRIBE}</body>`, replyTo: 'hi@acme.example', fromName: 'Acme "Inc" <x>' },
   origin: 'https://distill.example',
 }
 const ready = { apiKey: 're_test', from: 'Acme <signals@acme.example>' }
@@ -39,10 +38,12 @@ describe('sendDigestEmail', () => {
     expect(await sendDigestEmail(digest)).toEqual({ sent: true, recipients: ['a@acme.example', 'b@acme.example'] })
     const [first, second] = send.mock.calls[0][0]
     expect(first).toMatchObject({ from: ready.from, to: 'a@acme.example' })
-    expect(first.subject).toContain('Mar 17')
-    expect(first.html).toContain('https://distill.example/unsubscribe?id=id-a')
+    expect(first.subject).toBe('Signals')
+    expect(first.replyTo).toBeUndefined()
+    expect(second.replyTo).toBe('hi@acme.example')
+    expect(first.html).toContain('https://distill.example/unsubscribe?id=id-a&edition=signals')
     expect(first.html).not.toContain('id-b')
-    expect(second.headers['List-Unsubscribe']).toBe('<https://distill.example/api/unsubscribe?id=id-b>')
+    expect(second.headers['List-Unsubscribe']).toBe('<https://distill.example/api/unsubscribe?id=id-b&edition=newsletter>')
   })
 
   it('sends each person only the version chosen for them', async () => {
@@ -55,6 +56,15 @@ describe('sendDigestEmail', () => {
       ['b@acme.example', false, '"Acme Inc x" <signals@acme.example>'],
       ['d@acme.example', false, '"Acme Inc x" <signals@acme.example>'],
     ])
+  })
+
+  it('sends two separate emails to someone who gets both, each with its own way out', async () => {
+    subscribers.mockResolvedValue([{ ...people[0], edition: 'both' }])
+    send.mockResolvedValueOnce({ data: { data: [] }, error: null })
+    expect((await sendDigestEmail(digest)).recipients).toEqual(['a@acme.example', 'a@acme.example'])
+    const [news, signals] = send.mock.calls[0][0]
+    expect(news.html).toContain('Public https://distill.example/unsubscribe?id=id-a&edition=newsletter')
+    expect(signals.html).toContain('Private https://distill.example/unsubscribe?id=id-a&edition=signals')
   })
 
   it('never falls back to Signals when there is no newsletter', async () => {
@@ -99,5 +109,17 @@ describe('sendDigestEmail', () => {
   it('reports a failed request without throwing', async () => {
     send.mockRejectedValueOnce(new Error('network down'))
     expect(await sendDigestEmail(digest)).toMatchObject({ sent: false, error: 'network down' })
+  })
+})
+
+describe('sendTestEmail', () => {
+  it('goes only to the addresses given, marked as a test', async () => {
+    send.mockResolvedValueOnce({ data: { data: [] }, error: null })
+    const result = await sendTestEmail([digest.newsletter, digest.signals], ['me@acme.example'], 'https://distill.example')
+    expect(result).toEqual({ sent: true, recipients: ['me@acme.example', 'me@acme.example'] })
+    expect(subscribers).not.toHaveBeenCalled()
+    const sent = send.mock.calls[0][0]
+    expect(sent.map((m: { subject: string }) => m.subject)).toEqual(['[Test] News', '[Test] Signals'])
+    expect(sent[0].html).not.toContain(UNSUBSCRIBE)
   })
 })

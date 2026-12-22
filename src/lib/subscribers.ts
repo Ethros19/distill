@@ -1,6 +1,6 @@
 import { asc, eq, inArray } from 'drizzle-orm'
 import { db } from './db'
-import type { Edition } from './editions'
+import { EDITIONS, type Edition, type Subscription } from './editions'
 import { parseRecipients } from './integration-config'
 import { digestSubscribers, settings, type DigestSubscriber } from './schema'
 
@@ -31,7 +31,7 @@ export async function listSubscribers(): Promise<DigestSubscriber[]> {
 }
 
 /** False when they were already on the list */
-export async function addSubscriber(email: string, name: string, edition: Edition): Promise<boolean> {
+export async function addSubscriber(email: string, name: string, edition: Subscription): Promise<boolean> {
   await importOldRecipients()
   const added = await db
     .insert(digestSubscribers)
@@ -42,7 +42,7 @@ export async function addSubscriber(email: string, name: string, edition: Editio
 }
 
 /** Choose someone's version, and turn their email on */
-export async function setEdition(email: string, name: string, edition: Edition): Promise<void> {
+export async function setEdition(email: string, name: string, edition: Subscription): Promise<void> {
   await importOldRecipients()
   await db
     .insert(digestSubscribers)
@@ -57,6 +57,13 @@ export async function resubscribe(email: string, name: string): Promise<void> {
     .insert(digestSubscribers)
     .values({ email: normal(email), name: name.trim() || null })
     .onConflictDoUpdate({ target: digestSubscribers.email, set: { active: true } })
+}
+
+/** Stop one email, or everything when it is the only one they get or none is named */
+export async function unsubscribeFrom(person: DigestSubscriber, edition: string | null): Promise<void> {
+  const other = EDITIONS.find((e) => e !== edition)
+  if (person.edition !== 'both' || !EDITIONS.includes(edition as Edition) || !other) return unsubscribe(person.email)
+  await db.update(digestSubscribers).set({ edition: other }).where(eq(digestSubscribers.id, person.id))
 }
 
 export async function unsubscribe(email: string): Promise<void> {

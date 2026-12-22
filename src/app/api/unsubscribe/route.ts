@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { findSubscriber, unsubscribe } from '@/lib/subscribers'
+import { findSubscriber, unsubscribeFrom } from '@/lib/subscribers'
 
 /**
- * Stop the weekly email. Open to anyone holding the link from their own email:
+ * Stop a weekly email. Open to anyone holding the link from their own email:
  * mail apps post here for their Unsubscribe button, and /unsubscribe posts its form.
  */
 export async function POST(request: NextRequest) {
   const id = request.nextUrl.searchParams.get('id') ?? ''
   const subscriber = await findSubscriber(id)
-  if (subscriber) await unsubscribe(subscriber.email)
+  if (subscriber) await unsubscribeFrom(subscriber, request.nextUrl.searchParams.get('edition'))
 
   // Mail apps need a plain answer; people get a page
   const oneClick = (await request.text()).includes('List-Unsubscribe=One-Click')
@@ -20,6 +20,6 @@ export async function POST(request: NextRequest) {
 /** Links get opened by scanners, so opening one only leads to the page with the button */
 export async function GET(request: NextRequest) {
   const url = new URL('/unsubscribe', request.url)
-  url.searchParams.set('id', request.nextUrl.searchParams.get('id') ?? '')
+  for (const key of ['id', 'edition']) url.searchParams.set(key, request.nextUrl.searchParams.get(key) ?? '')
   return NextResponse.redirect(url)
 }

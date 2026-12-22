@@ -154,7 +154,7 @@ The synthesis also considers:
 
 A weekly email goes to everyone who has it switched on. An Account Admin manages this on the People page.
 
-There are two versions, chosen for each person:
+There are two versions, and each person gets one or both. **Email settings** in the settings menu controls what they include and how they look, shows a live preview, and sends test copies. The versions are:
 - **Newsletter:** the week's market news, written for customers and followers. It is made from the news alone, never from calls, signals or company plans. A week without market news has no newsletter.
 - **Signals:** internal only. The full overview with what calls and feedback add, then every signal with its strength, accounts and suggested action.
 

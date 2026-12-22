@@ -11,16 +11,8 @@ vi.mock('@/lib/synthesis', () => ({
   runSynthesis: (...args: unknown[]) => mockRunSynthesis(...args),
 }))
 
-// Mock digest module
-const mockRenderDigest = vi.fn()
-const mockDigestToHtml = vi.fn()
-vi.mock('@/lib/digest', () => ({
-  renderDigest: (...args: unknown[]) => mockRenderDigest(...args),
-  renderNewsletter: (newsletter: unknown, _s: unknown, _e: unknown, links: Map<string, unknown>) => JSON.stringify([newsletter, [...links]]),
-  digestToHtml: (...args: unknown[]) => mockDigestToHtml(...args),
-}))
-
-vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }) }))
+const mockBuildLetters = vi.fn()
+vi.mock('@/lib/weekly-email', () => ({ buildLetters: (...args: unknown[]) => mockBuildLetters(...args) }))
 
 // Mock email module
 const mockSendDigestEmail = vi.fn()
@@ -57,14 +49,11 @@ vi.mock('@/lib/db', () => ({
 
 // Mock schema
 vi.mock('@/lib/schema', () => ({
-  inputs: { id: Symbol('inputs.id') },
-  signals: { synthesisId: Symbol('signals.synthesisId') },
   syntheses: { id: Symbol('syntheses.id') },
 }))
 
 // Mock drizzle-orm operators
 vi.mock('drizzle-orm', () => ({
-  inArray: (...args: unknown[]) => args,
   eq: (...args: unknown[]) => args,
 }))
 
@@ -179,17 +168,6 @@ describe('Synthesis cron route', () => {
       })
     })
 
-    it('does not call renderDigest when skipped', async () => {
-      mockRunSynthesis.mockResolvedValueOnce({
-        status: 'skipped',
-        reason: 'no inputs in period',
-        inputCount: 0,
-      })
-
-      await GET(makeRequest('Bearer test-secret'))
-      expect(mockRenderDigest).not.toHaveBeenCalled()
-    })
-
     it('does not call sendDigestEmail when skipped', async () => {
       mockRunSynthesis.mockResolvedValueOnce({
         status: 'skipped',
@@ -207,79 +185,20 @@ describe('Synthesis cron route', () => {
   // -------------------------------------------------------------------------
 
   describe('complete flow', () => {
-    const mockSignalRows = [
-      {
-        id: 'signal-1',
-        synthesisId: 'test-uuid',
-        statement: 'Users want dark mode',
-        reasoning: 'Multiple users requested it',
-        evidence: ['input-1', 'input-2'],
-        suggestedAction: 'Add dark mode toggle',
-        themes: ['ui', 'accessibility'],
-        strength: 2,
-      },
-      {
-        id: 'signal-2',
-        synthesisId: 'test-uuid',
-        statement: 'Login is slow',
-        reasoning: 'Reported with high urgency',
-        evidence: ['input-3'],
-        suggestedAction: 'Optimize auth flow',
-        themes: ['performance'],
-        strength: 1,
-      },
-      {
-        id: 'signal-3',
-        synthesisId: 'test-uuid',
-        statement: 'Billing UX confusing',
-        reasoning: 'Multiple complaints',
-        evidence: ['input-4', 'input-5'],
-        suggestedAction: 'Redesign billing page',
-        themes: ['billing', 'ux'],
-        strength: 2,
-      },
-    ]
-
-    const mockSynthesisRecord = {
-      id: 'test-uuid',
-      createdAt: new Date('2026-03-24T09:00:00Z'),
-      periodStart: new Date('2026-03-17T09:00:00Z'),
-      periodEnd: new Date('2026-03-24T09:00:00Z'),
-      inputCount: 10,
-      signalCount: 3,
-      digestMarkdown: null,
-      trigger: 'cron',
-    }
+    const run = { id: 'test-uuid', overview: null as unknown }
+    const letters = { signals: { subject: 'S', html: 's' }, newsletter: null }
 
     beforeEach(() => {
-      mockRunSynthesis.mockResolvedValueOnce({
-        status: 'completed',
-        synthesisId: 'test-uuid',
-        signalCount: 3,
-        inputCount: 10,
-      })
-
-      // First db.select().from().where() call returns signal rows
-      // Second db.select().from().where() call returns synthesis record
-      mockDbSelectWhere
-        .mockResolvedValueOnce(mockSignalRows)
-        .mockResolvedValueOnce([mockSynthesisRecord])
-
-      mockRenderDigest.mockReturnValueOnce('# Digest Markdown')
-      mockDigestToHtml.mockReturnValueOnce('<h1>Digest HTML</h1>')
-      mockDbUpdateWhere.mockResolvedValueOnce(undefined)
-      mockSendDigestEmail.mockResolvedValueOnce({
-        sent: true,
-        recipients: ['a@b.com'],
-      })
+      mockRunSynthesis.mockResolvedValue({ status: 'completed', synthesisId: 'test-uuid', signalCount: 3, inputCount: 10 })
+      mockDbSelectWhere.mockResolvedValue([run])
+      mockBuildLetters.mockResolvedValue(letters)
+      mockSendDigestEmail.mockResolvedValue({ sent: true, recipients: ['a@b.com'] })
     })
 
-    it('returns completed response with correct fields', async () => {
+    it('sends the emails for this run and reports who got them', async () => {
       const response = await GET(makeRequest('Bearer test-secret'))
       expect(response.status).toBe(200)
-
-      const body = await response.json()
-      expect(body).toEqual({
+      expect(await response.json()).toEqual({
         status: 'completed',
         synthesisId: 'test-uuid',
         inputCount: 10,
@@ -287,135 +206,24 @@ describe('Synthesis cron route', () => {
         digestSent: true,
         recipients: ['a@b.com'],
       })
-    })
-
-    it('calls renderDigest with mapped signal data', async () => {
-      await GET(makeRequest('Bearer test-secret'))
-
-      expect(mockRenderDigest).toHaveBeenCalledOnce()
-      const [signals, periodStart, periodEnd, inputCount] = mockRenderDigest.mock.calls[0]
-
-      expect(signals).toHaveLength(3)
-      expect(signals[0]).toEqual({
-        statement: 'Users want dark mode',
-        reasoning: 'Multiple users requested it',
-        evidence: ['input-1', 'input-2'],
-        suggested_action: 'Add dark mode toggle',
-        themes: ['ui', 'accessibility'],
-        strength: 2,
-        related_work: [],
-      })
-
-      expect(periodStart).toEqual(new Date('2026-03-17T09:00:00Z'))
-      expect(periodEnd).toEqual(new Date('2026-03-24T09:00:00Z'))
-      expect(inputCount).toBe(10)
-    })
-
-    it('calls digestToHtml with rendered markdown', async () => {
-      await GET(makeRequest('Bearer test-secret'))
-
-      expect(mockDigestToHtml).toHaveBeenCalledOnce()
-      expect(mockDigestToHtml).toHaveBeenCalledWith('# Digest Markdown')
-    })
-
-    it('does not overwrite the AI narrative stored in digestMarkdown', async () => {
-      await GET(makeRequest('Bearer test-secret'))
-
-      // runSynthesis stores the narrative; the email digest must not replace it
+      expect(mockBuildLetters).toHaveBeenCalledWith(run, 'http://localhost')
+      expect(mockSendDigestEmail).toHaveBeenCalledExactlyOnceWith({ ...letters, origin: 'http://localhost' })
+      // The run itself is never rewritten
       expect(mockDbUpdateSet).not.toHaveBeenCalled()
     })
 
-    it('calls sendDigestEmail with the rendered html', async () => {
-      await GET(makeRequest('Bearer test-secret'))
-
-      expect(mockSendDigestEmail).toHaveBeenCalledOnce()
-      const [options] = mockSendDigestEmail.mock.calls[0]
-      expect(options.signals.html).toBe('<h1>Digest HTML</h1>')
-      expect(options.signals.subject).toContain('3 signals')
-      expect(options.newsletter).toBeNull()
-      expect(options.periodStart).toEqual(new Date('2026-03-17T09:00:00Z'))
-      expect(options.periodEnd).toEqual(new Date('2026-03-24T09:00:00Z'))
-    })
-
-    const newsletter = { headline: 'H', intro: 'I', items: [{ title: 'T', what: 'W', why: 'Y', market: ['m1', 'm2'] }], also: [] }
-    const withOverview = (overview: unknown) =>
-      mockDbSelectWhere.mockReset().mockResolvedValueOnce(mockSignalRows).mockResolvedValueOnce([{ ...mockSynthesisRecord, overview }])
-
-    it('sends the newsletter under the company name, linking only published pages', async () => {
-      withOverview({ newsletter }).mockResolvedValueOnce([
-        { id: 'm1', source: 'rss', feedUrl: 'https://www.news.example/a' },
-        { id: 'm2', source: 'email', feedUrl: 'https://private.example' },
-      ])
-      mockDigestToHtml.mockImplementationOnce((md: string) => md)
-      await GET(makeRequest('Bearer test-secret'))
-      const [options] = mockSendDigestEmail.mock.calls[0]
-      expect(options.newsletter).toMatchObject({ subject: 'H', fromName: 'Acme' })
-      expect(options.newsletter.html).toContain('news.example')
-      expect(options.newsletter.html).not.toContain('private.example')
-    })
-
     it('reports a newsletter that could not be written, and still sends Signals', async () => {
-      withOverview({ newsletter: null })
+      mockDbSelectWhere.mockResolvedValue([{ ...run, overview: { newsletter: null } }])
       const response = await GET(makeRequest('Bearer test-secret'))
       expect(response.status).toBe(500)
       expect(await response.json()).toMatchObject({ digestSent: true, digestError: expect.stringContaining('newsletter') })
     })
-  })
-
-  // -------------------------------------------------------------------------
-  // Email failure graceful degradation
-  // -------------------------------------------------------------------------
-
-  describe('email failure', () => {
-    beforeEach(() => {
-      mockRunSynthesis.mockResolvedValueOnce({
-        status: 'completed',
-        synthesisId: 'test-uuid',
-        signalCount: 2,
-        inputCount: 5,
-      })
-
-      mockDbSelectWhere
-        .mockResolvedValueOnce([{
-          id: 'signal-1',
-          synthesisId: 'test-uuid',
-          statement: 'Test signal',
-          reasoning: 'Test reason',
-          evidence: ['input-1'],
-          suggestedAction: 'Test action',
-          themes: ['test'],
-          strength: 1,
-        }])
-        .mockResolvedValueOnce([{
-          id: 'test-uuid',
-          createdAt: new Date(),
-          periodStart: new Date('2026-03-17T09:00:00Z'),
-          periodEnd: new Date('2026-03-24T09:00:00Z'),
-          inputCount: 5,
-          signalCount: 2,
-          digestMarkdown: null,
-          trigger: 'cron',
-        }])
-
-      mockRenderDigest.mockReturnValueOnce('# Digest')
-      mockDigestToHtml.mockReturnValueOnce('<h1>Digest</h1>')
-      mockDbUpdateWhere.mockResolvedValueOnce(undefined)
-
-      mockSendDigestEmail.mockResolvedValueOnce({
-        sent: false,
-        recipients: ['a@b.com'],
-        error: 'domain is not verified',
-      })
-    })
 
     it('returns 500 with the reason when the email fails, but keeps the synthesis', async () => {
+      mockSendDigestEmail.mockResolvedValue({ sent: false, recipients: [], error: 'domain is not verified' })
       const response = await GET(makeRequest('Bearer test-secret'))
       expect(response.status).toBe(500)
-
-      const body = await response.json()
-      expect(body.status).toBe('completed')
-      expect(body.digestError).toBe('domain is not verified')
-      expect(body.digestSent).toBe(false)
+      expect(await response.json()).toMatchObject({ status: 'completed', digestSent: false, digestError: 'domain is not verified' })
     })
   })
 

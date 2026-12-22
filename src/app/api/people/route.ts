@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { PersonExistsError, addPerson, getAccess } from '@/lib/auth'
 import { sendWelcome } from '@/lib/auth-email'
 import { getWorkspaceProfile } from '@/lib/company-config'
-import { EDITIONS } from '@/lib/editions'
+import { SUBSCRIPTIONS } from '@/lib/editions'
 import { ROLES, hasRole } from '@/lib/permissions'
 import { addSubscriber, setEdition } from '@/lib/subscribers'
 
@@ -12,7 +12,7 @@ const AddSchema = z.object({
   name: z.string().trim().max(100).default(''),
   // Email-only people get the weekly email and can't sign in
   role: z.enum([...ROLES, 'emailOnly']),
-  edition: z.enum([...EDITIONS, 'off']).default('off'),
+  edition: z.enum([...SUBSCRIPTIONS, 'off']).default('off'),
 })
 
 /** Add someone who can sign in (and email them a link), or someone who only gets the weekly email */
