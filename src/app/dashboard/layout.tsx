@@ -42,12 +42,12 @@ export default async function DashboardLayout({
                 className="rounded-md"
               />
             )}
-            <h1 className="font-display text-2xl tracking-tight text-ink">
-              {companyName || 'Distill'}
-            </h1>
-            <span className="hidden text-sm text-muted sm:inline">
-              {companyName ? 'Signal Intelligence' : 'Signal Intelligence'}
-            </span>
+            <div>
+              <h1 className="font-display text-2xl leading-tight tracking-tight text-ink">
+                {companyName || 'Distill'}
+              </h1>
+              <p className="hidden text-sm leading-tight text-muted sm:block">Signal Intelligence</p>
+            </div>
           </div>
           <nav className="flex items-center gap-1">
             <NavLink href="/dashboard" exact>
