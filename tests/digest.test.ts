@@ -1,11 +1,12 @@
+import { existsSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import { UNSUBSCRIBE, renderNewsletter, renderSignals, type DigestSignal, type NewsletterContent, type SignalsContent } from '@/lib/digest'
-import { EmailDesignSchema, readDesign } from '@/lib/email-design'
+import { EmailDesignSchema, SOCIALS, readDesign } from '@/lib/email-design'
 
 const periodStart = new Date('2026-03-17T09:00:00Z')
 const periodEnd = new Date('2026-03-24T09:00:00Z')
 const design = (patch: object = {}) => EmailDesignSchema.parse(patch)
-const brand = { companyName: 'Acme & Co', logoUrl: 'https://distill.example/email-logo?v=1' }
+const brand = { companyName: 'Acme & Co', logoUrl: 'https://distill.example/email-logo?v=1', base: 'https://distill.example' }
 
 const darkMode: DigestSignal = {
   statement: 'Users want dark mode',
@@ -95,14 +96,15 @@ describe('renderNewsletter', () => {
       newsletter,
       design({
         look: { color: '#ffee00', font: 'serif', logo: false },
-        newsletter: { name: 'The Acme Weekly', welcome: 'Hi <all>\n\nSecond', closing: 'Bye', buttonLabel: 'Book', buttonUrl: 'acme.example/demo', socials: { linkedin: 'linkedin.com/company/acme' }, footer: '1 Main St\nLondon' },
+        newsletter: { name: 'The Acme Weekly', welcome: 'Hi <all>\n\nSecond', closing: 'Bye', buttonLabel: 'Book', buttonUrl: 'acme.example/demo', socials: { linkedin: 'linkedin.com/company/acme' }, address: '1 Main St\nLondon', footer: 'Thanks <3' },
       }),
       brand,
     )
-    for (const text of ['The Acme Weekly', 'Hi &lt;all&gt;', 'Second', 'Bye', 'https://acme.example/demo', 'https://linkedin.com/company/acme', '1 Main St<br>London', 'Georgia']) {
+    for (const text of ['The Acme Weekly', 'Hi &lt;all&gt;', 'Second', 'Bye', 'https://acme.example/demo', 'https://linkedin.com/company/acme', '1 Main St<br>London', 'Thanks &lt;3', 'src="https://distill.example/email/linkedin.png" alt="LinkedIn"', 'Georgia']) {
       expect(html).toContain(text)
     }
-    expect(html).not.toContain('<img')
+    expect(html).not.toContain('email-logo')
+    expect(html).not.toContain('instagram.png')
     // Yellow can't be read as text on white, or under white text
     expect(html).not.toContain('color:#ffee00;text-decoration')
     expect(html).toContain('background:#ffee00;color:#111111')
@@ -115,6 +117,9 @@ describe('renderNewsletter', () => {
 })
 
 describe('email design', () => {
+  it('has a picture for every social link', () => {
+    for (const { key } of SOCIALS) expect(existsSync(`public/email/${key}.png`), key).toBe(true)
+  })
   it.each(['javascript:alert(1)', 'not a link', 'https://'])('refuses %s as a link', (buttonUrl) => {
     expect(EmailDesignSchema.safeParse({ newsletter: { buttonUrl } }).success).toBe(false)
   })

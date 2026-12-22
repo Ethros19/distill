@@ -46,7 +46,8 @@ export const EmailDesignSchema = z.object({
       buttonUrl: link,
       closing: text(1000),
       socials: z.object({ website: link, linkedin: link, x: link, instagram: link, facebook: link, youtube: link, tiktok: link }).prefault({}),
-      /** Such as the company's postal address */
+      /** The company's postal address */
+      address: text(300),
       footer: text(500),
     })
     .prefault({}),

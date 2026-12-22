@@ -51,6 +51,7 @@ export async function getEmailBrand(base: string): Promise<Brand & { logo: 'none
   const ready = logo !== undefined && LOGO.test(logo.value)
   return {
     companyName: name,
+    base,
     // Mail apps keep images for a long time, so a new logo needs a new address
     logoUrl: ready ? `${base}/email-logo?v=${logo.updatedAt.getTime()}` : null,
     logo: ready ? 'ready' : logo?.value ? 'unsupported' : 'none',

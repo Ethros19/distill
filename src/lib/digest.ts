@@ -39,6 +39,8 @@ export interface NewsletterContent {
 export interface Brand {
   companyName?: string
   logoUrl?: string | null
+  /** Where this site is, for the pictures it serves */
+  base?: string
 }
 
 /** Stands in for each person's own link until the email is sent */
@@ -94,15 +96,23 @@ function page(design: EmailDesign, brand: Brand, name: string, body: string, foo
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+@media (max-width: 600px) {
+  .outer { padding: 0 !important; }
+  .pad { padding-left: 20px !important; padding-right: 20px !important; }
+  .title { font-size: 24px !important; }
+  .button { display: block !important; text-align: center !important; }
+}
+</style>
 </head>
-<body style="margin:0;padding:0;background:#f4f5f7;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;"><tr><td align="center" style="padding:24px 12px;">
-<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;background:#ffffff;border-top:5px solid ${color};font-family:${FONTS[font]};">
-<tr><td style="padding:24px 32px 0;font-size:16px;font-weight:bold;color:#111111;">${image}<span style="vertical-align:middle;">${esc(name)}</span></td></tr>
-<tr><td style="padding:20px 32px 16px;">
+<body style="margin:0;padding:0;background:#f4f5f7;-webkit-text-size-adjust:100%;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;"><tr><td class="outer" align="center" style="padding:24px 12px;">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;background:#ffffff;border-top:5px solid ${color};font-family:${FONTS[font]};word-break:break-word;overflow-wrap:anywhere;">
+<tr><td class="pad" style="padding:24px 32px 0;font-size:16px;font-weight:bold;color:#111111;">${image}<span style="vertical-align:middle;">${esc(name)}</span></td></tr>
+<tr><td class="pad" style="padding:20px 32px 16px;">
 ${body}
 </td></tr>
-<tr><td style="padding:20px 32px 28px;border-top:1px solid #e5e5e5;">
+<tr><td class="pad" style="padding:20px 32px 28px;border-top:1px solid #e5e5e5;">
 ${footer}
 </td></tr>
 </table>
@@ -111,7 +121,7 @@ ${footer}
 </html>`
 }
 
-const h1 = (text: string) => `<h1 style="margin:0 0 6px;font-size:28px;line-height:1.25;color:#111111;">${esc(text)}</h1>`
+const h1 = (text: string) => `<h1 class="title" style="margin:0 0 6px;font-size:28px;line-height:1.25;color:#111111;">${esc(text)}</h1>`
 const unsubscribe = `<a href="${UNSUBSCRIBE}" style="color:#666666;text-decoration:underline;">Unsubscribe</a> from this weekly email.`
 
 /** For anyone: takes nothing but the newsletter, links to published sources, and what the company typed in */
@@ -135,14 +145,19 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links }: 
       ? [k.section('Also this week'), ...newsletter.also.map((fact) => k.p(esc(fact.text)) + sources(fact.market))]
       : []),
     set.buttonLabel && set.buttonUrl
-      ? `<p style="margin:28px 0;"><a href="${esc(set.buttonUrl)}" style="display:inline-block;padding:12px 22px;background:${design.look.color};color:${k.onColor};font-size:16px;font-weight:bold;text-decoration:none;border-radius:6px;">${esc(set.buttonLabel)}</a></p>`
+      ? `<p style="margin:28px 0;"><a class="button" href="${esc(set.buttonUrl)}" style="display:inline-block;padding:12px 22px;background:${design.look.color};color:${k.onColor};font-size:16px;font-weight:bold;text-decoration:none;border-radius:6px;">${esc(set.buttonLabel)}</a></p>`
       : '',
     k.typed(set.closing),
   ].join('\n')
 
-  const socials = SOCIALS.filter(({ key }) => set.socials[key]).map(({ key, label }) => k.a(set.socials[key], label))
+  // White pictures on the brand colour. The name shows instead when a mail app blocks pictures.
+  const socials = SOCIALS.filter(({ key }) => set.socials[key]).map(
+    ({ key, label }) =>
+      `<a href="${esc(set.socials[key])}" title="${label}" style="display:inline-block;margin:0 8px 8px 0;background:${k.ink};border-radius:20px;color:#ffffff;font-size:11px;line-height:40px;text-align:center;text-decoration:none;"><img src="${esc(brand.base ?? '')}/email/${key}.png" alt="${label}" width="40" height="40" style="display:block;border:0;"></a>`,
+  )
   const footer = [
-    socials.length > 0 ? k.p(socials.join(' &nbsp;&middot;&nbsp; '), 'font-size:14px;') : '',
+    socials.length > 0 ? `<div style="margin:0 0 10px;">${socials.join('')}</div>` : '',
+    set.address ? k.small(esc(set.address).replace(/\n/g, '<br>')) : '',
     set.footer ? k.small(esc(set.footer).replace(/\n/g, '<br>')) : '',
     k.small(unsubscribe),
   ].join('\n')

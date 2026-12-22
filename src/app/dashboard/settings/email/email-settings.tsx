@@ -81,6 +81,7 @@ export function EmailSettings({
   const [preview, setPreview] = useState<Preview | null>(null)
   const [previewError, setPreviewError] = useState('')
   const [to, setTo] = useState(you)
+  const [phone, setPhone] = useState(false)
   const [busy, setBusy] = useState<'save' | 'test' | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -231,7 +232,7 @@ export function EmailSettings({
                 </Field>
               </div>
             </Card>
-            <Card title="Links and footer">
+            <Card title="Social links, address and footer">
               <div className="grid gap-3 sm:grid-cols-2">
                 {SOCIALS.map(({ key, label }) => (
                   <Field key={key} label={label}>
@@ -239,7 +240,10 @@ export function EmailSettings({
                   </Field>
                 ))}
               </div>
-              <Field label="Footer text" hint="Add your postal address if customers get this. Many countries require one.">
+              <Field label="Postal address" hint="Shown at the bottom. Many countries require one in emails to customers.">
+                <textarea rows={2} maxLength={300} value={newsletter.address} onChange={(e) => setNewsletter({ address: e.target.value })} placeholder={'1 Main Street\nYour city'} className={FIELD} />
+              </Field>
+              <Field label="Footer text">
                 <textarea rows={2} maxLength={500} value={newsletter.footer} onChange={(e) => setNewsletter({ footer: e.target.value })} className={FIELD} />
               </Field>
             </Card>
@@ -309,11 +313,23 @@ export function EmailSettings({
 
         <div className="overflow-hidden rounded-xl border border-edge bg-panel">
           <div className="space-y-0.5 border-b border-edge px-4 py-3 text-xs text-muted">
+            <div className="float-right ml-3 flex rounded-lg border border-edge p-0.5">
+              {([false, true] as const).map((p) => (
+                <button
+                  key={String(p)}
+                  aria-pressed={phone === p}
+                  onClick={() => setPhone(p)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium ${phone === p ? 'bg-accent text-white' : 'text-dim hover:text-ink'}`}
+                >
+                  {p ? 'Phone' : 'Computer'}
+                </button>
+              ))}
+            </div>
             <p className="text-sm font-medium text-ink">{preview?.subject ?? 'Loading preview\u2026'}</p>
             {preview && <p>From {preview.fromName ?? 'Distill'}. {preview.sample ? 'This is sample content until your first synthesis.' : 'Shown with your latest content.'}</p>}
             {previewError && <p role="alert" className="text-sig-high">{previewError}</p>}
           </div>
-          <iframe title="Email preview" sandbox="" srcDoc={preview?.html ?? ''} className="h-[70vh] w-full bg-white" />
+          <iframe title="Email preview" sandbox="" srcDoc={preview?.html ?? ''} className={`mx-auto block h-[70vh] w-full bg-white ${phone ? 'max-w-[375px] border-x border-edge' : ''}`} />
         </div>
       </div>
     </div>
