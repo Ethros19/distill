@@ -2,6 +2,8 @@ export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
 import { ApiKeyForm } from './api-key-form'
+import { GranolaSyncButton } from './granola-sync-button'
+import { isGranolaConfigured } from '@/lib/granola'
 import { getIntakeAddress, linkedInForwardingSteps } from '@/lib/intake-email'
 
 interface Integration {
@@ -17,7 +19,7 @@ interface Integration {
   showStepsWhenConnected?: boolean
 }
 
-function getIntegrations(): Integration[] {
+function getIntegrations({ hasGranola }: { hasGranola: boolean }): Integration[] {
   const hasLinear = !!(process.env.LINEAR_API_KEY && process.env.LINEAR_TEAM_ID)
   const hasLinearWebhook = !!process.env.LINEAR_WEBHOOK_SECRET
   const hasLinearIntake = process.env.LINEAR_INTAKE_ENABLED === 'true' && hasLinear
@@ -66,6 +68,23 @@ function getIntegrations(): Integration[] {
         'First, set up Linear (Push) and Linear (Two-Way Sync) above',
         'Set LINEAR_INTAKE_ENABLED=true as an environment variable',
         'New Linear events will be ingested as inputs and AI-structured automatically',
+      ],
+    },
+    {
+      name: 'Granola (Call Notes)',
+      anchor: 'granola',
+      description: hasGranola
+        ? 'Imports Granola meeting notes from the folders you choose in Settings, every morning. Calls are linked to accounts by attendee email domain.'
+        : 'Import Granola meeting notes (AI summary and your private notes) as inputs, so customer calls feed signals. Calls are linked to accounts by attendee email domain.',
+      status: hasGranola ? 'connected' : 'not_configured',
+      category: 'intake',
+      configKeys: ['GRANOLA_API_KEY'],
+      setupSteps: [
+        'Granola API keys need a Business or Enterprise plan',
+        'In the Granola desktop app, go to Settings \u2192 Connectors \u2192 API keys and create a key with the "Personal notes" scope',
+        'Paste it in Distill Settings \u2192 Granola Call Notes (stored encrypted), or set GRANOLA_API_KEY',
+        'In Distill Settings \u2192 Granola Call Notes, switch on the folders to import (nothing is imported until you do)',
+        'Notes sync daily; use "Sync now" here for an immediate import. A newly selected folder looks back 14 days (GRANOLA_LOOKBACK_DAYS)',
       ],
     },
     {
@@ -201,8 +220,8 @@ function StatusBadge({ status }: { status: Integration['status'] }) {
   )
 }
 
-export default function IntegrationsPage() {
-  const integrations = getIntegrations()
+export default async function IntegrationsPage() {
+  const integrations = getIntegrations({ hasGranola: await isGranolaConfigured() })
   const grouped = categoryOrder.map((cat) => ({
     category: cat,
     label: categoryLabels[cat],
@@ -290,6 +309,10 @@ export default function IntegrationsPage() {
                           </div>
                         )}
                       </div>
+                    )}
+
+                    {integration.anchor === 'granola' && integration.status === 'connected' && (
+                      <GranolaSyncButton />
                     )}
 
                     {integration.status === 'connected' && integration.setupSteps && !integration.showStepsWhenConnected && (

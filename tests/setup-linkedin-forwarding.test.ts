@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 // The checklist module also exports its DB query; keep the DB out of these tests.
 vi.mock('@/lib/db', () => ({ db: {} }))
+vi.mock('@/lib/granola', () => ({ isGranolaConfigured: async () => false }))
 
 import {
   LINKEDIN_FORWARDING_FILTER,
@@ -166,10 +167,10 @@ describe('setup checklist LinkedIn step', () => {
 // ---------------------------------------------------------------------------
 
 describe('Integrations page LinkedIn card', () => {
-  it('shows the forwarding steps with the configured address, even once Resend is connected', () => {
+  it('shows the forwarding steps with the configured address, even once Resend is connected', async () => {
     vi.stubEnv('RESEND_API_KEY', 're_test')
     vi.stubEnv('INTAKE_EMAIL_ADDRESS', ADDRESS)
-    const html = renderToStaticMarkup(createElement(IntegrationsPage))
+    const html = renderToStaticMarkup(await IntegrationsPage())
 
     expect(html).toContain('id="linkedin"')
     expect(html).toContain('LinkedIn (Email Forwarding)')
@@ -177,10 +178,10 @@ describe('Integrations page LinkedIn card', () => {
     expect(html).toContain(LINKEDIN_NOTIFICATION_SENDER)
   })
 
-  it('names the variable to set when no address is configured', () => {
+  it('names the variable to set when no address is configured', async () => {
     vi.stubEnv('RESEND_API_KEY', '')
     vi.stubEnv('INTAKE_EMAIL_ADDRESS', '')
-    const html = renderToStaticMarkup(createElement(IntegrationsPage))
+    const html = renderToStaticMarkup(await IntegrationsPage())
     expect(html).toContain('LinkedIn (Email Forwarding)')
     expect(html).toContain('set INTAKE_EMAIL_ADDRESS')
   })

@@ -6,6 +6,10 @@
       "schedule": "30 6 * * *"
     },
     {
+      "path": "/api/cron/granola",
+      "schedule": "0 6 * * *"
+    },
+    {
       "path": "/api/cron/feeds",
       "schedule": "0 10 * * *"
     }

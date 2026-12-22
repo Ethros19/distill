@@ -202,6 +202,7 @@ function normalizeName(name: string): string {
 const PLACEHOLDER_CONTRIBUTORS: ReadonlySet<string> = new Set([
   'linkedin',
   'linkedin notification',
+  'granola',
   'linear',
   'customer',
   'dashboard',
