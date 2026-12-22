@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { getSecretSetting } from '@/lib/secrets'
 import { db } from '@/lib/db'
 import { settings } from '@/lib/schema'
 import { eq } from 'drizzle-orm'
@@ -40,7 +41,7 @@ export async function getChatClient(): Promise<{ client: Anthropic; model: strin
     )
   }
 
-  const apiKey = (await getSetting('api_key_anthropic')) || process.env.ANTHROPIC_API_KEY
+  const apiKey = (await getSecretSetting('api_key_anthropic')) || process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
     throw new ChatUnavailableError(
       'Anthropic API key not configured. Set it in Integrations or as the ANTHROPIC_API_KEY env var.',

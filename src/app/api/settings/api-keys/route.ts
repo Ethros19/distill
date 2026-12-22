@@ -1,38 +1,53 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { settings } from '@/lib/schema'
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
+import {
+  SECRET_SETTING_KEYS,
+  SecretsNotConfiguredError,
+  deleteSecretSetting,
+  getSecretSetting,
+  isSecretsConfigured,
+  maskSecret,
+  setSecretSetting,
+  type SecretSettingKey,
+} from '@/lib/secrets'
 
-const ALLOWED_KEYS = [
-  'llm_provider',
-  'api_key_anthropic',
-  'api_key_openai',
-  'ollama_base_url',
-  'api_key_linear',
-  'linear_team_id',
-] as const
+/** Plain configuration values (not credentials) */
+const PLAIN_KEYS = ['llm_provider', 'ollama_base_url', 'linear_team_id'] as const
 
-function maskKey(value: string): string {
-  if (value.length <= 8) return '••••••••'
-  return '••••••••' + value.slice(-4)
+const ALLOWED_KEYS: readonly string[] = [...PLAIN_KEYS, ...SECRET_SETTING_KEYS]
+
+function isSecretKey(key: string): key is SecretSettingKey {
+  return (SECRET_SETTING_KEYS as readonly string[]).includes(key)
 }
 
 export async function GET() {
-  const allSettings = await db.select().from(settings)
   const result: Record<string, string> = {}
 
-  for (const row of allSettings) {
-    if (ALLOWED_KEYS.includes(row.key as typeof ALLOWED_KEYS[number])) {
-      // Mask actual API keys, but show non-secret values in full
-      if (row.key === 'llm_provider') {
-        result[row.key] = row.value
-      } else if (row.value) {
-        result[row.key] = maskKey(row.value)
-        result[`${row.key}_set`] = 'true'
-      }
+  const plainRows = await db
+    .select()
+    .from(settings)
+    .where(inArray(settings.key, [...PLAIN_KEYS]))
+  for (const row of plainRows) {
+    if (row.key === 'llm_provider') {
+      result[row.key] = row.value
+    } else if (row.value) {
+      result[row.key] = maskSecret(row.value)
+      result[`${row.key}_set`] = 'true'
     }
   }
 
+  // Credentials are decrypted server-side only to build the mask
+  for (const key of SECRET_SETTING_KEYS) {
+    const value = await getSecretSetting(key)
+    if (value) {
+      result[key] = maskSecret(value)
+      result[`${key}_set`] = 'true'
+    }
+  }
+
+  result.secrets_storage = isSecretsConfigured() ? 'encrypted' : 'unavailable'
   return NextResponse.json(result)
 }
 
@@ -47,11 +62,8 @@ export async function PUT(request: NextRequest) {
   const updates: { key: string; value: string }[] = []
 
   for (const [key, value] of Object.entries(body)) {
-    if (!ALLOWED_KEYS.includes(key as typeof ALLOWED_KEYS[number])) {
-      return NextResponse.json(
-        { error: `Invalid key: ${key}` },
-        { status: 422 },
-      )
+    if (!ALLOWED_KEYS.includes(key)) {
+      return NextResponse.json({ error: `Invalid key: ${key}` }, { status: 422 })
     }
 
     // Don't save masked values (user didn't change the field)
@@ -60,17 +72,22 @@ export async function PUT(request: NextRequest) {
     }
 
     if (typeof value !== 'string') {
-      return NextResponse.json(
-        { error: `Value for ${key} must be a string` },
-        { status: 422 },
-      )
+      return NextResponse.json({ error: `Value for ${key} must be a string` }, { status: 422 })
     }
 
     updates.push({ key, value: value.trim() })
   }
 
+  // Refuse before writing anything if a credential can't be encrypted
+  if (updates.some((u) => isSecretKey(u.key) && u.value !== '') && !isSecretsConfigured()) {
+    return NextResponse.json({ error: new SecretsNotConfiguredError().message }, { status: 503 })
+  }
+
   for (const { key, value } of updates) {
-    if (value === '') {
+    if (isSecretKey(key)) {
+      if (value === '') await deleteSecretSetting(key)
+      else await setSecretSetting(key, value)
+    } else if (value === '') {
       // Empty string = remove the setting
       await db.delete(settings).where(eq(settings.key, key))
     } else {

@@ -6,6 +6,7 @@ import type { LLMProvider } from './provider'
 import { db } from '../db'
 import { settings } from '../schema'
 import { eq } from 'drizzle-orm'
+import { getSecretSetting } from '../secrets'
 
 /**
  * Synchronous provider factory using only env vars.
@@ -46,22 +47,12 @@ export async function getLLMProviderAsync(): Promise<LLMProvider> {
 
   switch (providerName) {
     case 'anthropic': {
-      const keyRow = await db
-        .select()
-        .from(settings)
-        .where(eq(settings.key, 'api_key_anthropic'))
-        .then((r) => r[0])
-      const apiKey = keyRow?.value || process.env.ANTHROPIC_API_KEY
+      const apiKey = (await getSecretSetting('api_key_anthropic')) || process.env.ANTHROPIC_API_KEY
       if (!apiKey) throw new Error('Anthropic API key not configured. Set it in Integrations or as ANTHROPIC_API_KEY env var.')
       return new AnthropicProvider(apiKey)
     }
     case 'openai': {
-      const keyRow = await db
-        .select()
-        .from(settings)
-        .where(eq(settings.key, 'api_key_openai'))
-        .then((r) => r[0])
-      const apiKey = keyRow?.value || process.env.OPENAI_API_KEY
+      const apiKey = (await getSecretSetting('api_key_openai')) || process.env.OPENAI_API_KEY
       if (!apiKey) throw new Error('OpenAI API key not configured. Set it in Integrations or as OPENAI_API_KEY env var.')
       return new OpenAIProvider(apiKey)
     }
