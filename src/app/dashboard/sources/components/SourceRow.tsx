@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { FeedSource } from '@/lib/schema'
 import { formatTimeAgo, healthBadge, streamBadgeStyle, streamLabel } from '../../components/format-utils'
 import { CATEGORY_TO_STREAM } from '@/lib/stream-utils'
+import { describeFeedError } from '@/lib/feed-errors'
 
 type SourceRowFeed = FeedSource & { inputCount: number }
 
@@ -26,6 +27,7 @@ export function SourceRow({
   const [showErrorDetail, setShowErrorDetail] = useState(false)
 
   const health = healthBadge(feed)
+  const problem = feed.lastError ? describeFeedError(feed.lastError, feed) : null
   const stream = feed.category ? CATEGORY_TO_STREAM[feed.category] ?? null : null
 
   async function handleToggle() {
@@ -102,7 +104,7 @@ export function SourceRow({
   }
 
   return (
-    <li className="py-3 first:pt-0 last:pb-0">
+    <li id={`feed-${feed.id}`} className="scroll-mt-24 py-3 first:pt-0 last:pb-0">
       <div className="flex items-start justify-between gap-3">
         {/* Left: info */}
         <div className="min-w-0 flex-1">
@@ -128,16 +130,21 @@ export function SourceRow({
             <span>&middot;</span>
             <span>{feed.inputCount} input{feed.inputCount === 1 ? '' : 's'}</span>
           </div>
+          {problem && (
+            <p className="mt-1 text-xs text-muted">
+              <span className="text-sig-high">{problem.summary}</span> {problem.advice}
+            </p>
+          )}
           {feed.lastError && (
             <button
               onClick={() => setShowErrorDetail(!showErrorDetail)}
-              className="mt-1 text-xs text-sig-high hover:underline"
+              className="mt-1 text-xs text-muted hover:underline"
             >
-              {showErrorDetail ? 'Hide error' : 'Show error'}
+              {showErrorDetail ? 'Hide technical detail' : 'Show technical detail'}
             </button>
           )}
           {feed.lastError && showErrorDetail && (
-            <p className="mt-1 text-xs text-sig-high break-all">{feed.lastError}</p>
+            <p className="mt-1 break-all font-mono text-[11px] text-muted">{feed.lastError}</p>
           )}
           {pollResult && (
             <p className="mt-1 text-xs text-sig-low">{pollResult}</p>
@@ -200,7 +207,7 @@ export function SourceRow({
             <button
               onClick={() => setShowConfirm(true)}
               className="rounded-lg p-1.5 text-muted transition-colors hover:bg-panel-alt hover:text-sig-high"
-              title="Delete feed"
+              title="Remove feed"
             >
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
                 <path
@@ -218,7 +225,7 @@ export function SourceRow({
                 disabled={deleting}
                 className="rounded-lg bg-sig-high/10 px-2.5 py-1 text-xs font-medium text-sig-high transition-opacity hover:opacity-80 disabled:opacity-50"
               >
-                {deleting ? 'Deleting\u2026' : 'Delete'}
+                {deleting ? 'Removing\u2026' : 'Remove'}
               </button>
               <button
                 onClick={() => setShowConfirm(false)}

@@ -9,6 +9,7 @@ export type FixAction =
   | 'repoll_feed'
   | 'update_feed_url'
   | 'disable_feed'
+  | 'remove_feed'
   | 'granola_sync'
   | 'granola_remove_missing_folders'
   | 'resend_enable_webhook'
@@ -25,6 +26,8 @@ export interface Fix {
   action: FixAction
   label: string
   params?: Record<string, string>
+  /** Ask this before running it (for fixes that can't be undone) */
+  confirm?: string
 }
 
 export interface Finding {
@@ -36,6 +39,8 @@ export interface Finding {
   title: string
   detail?: string
   fix?: Fix
+  /** Other ways to deal with it, shown after the main fix */
+  moreFixes?: Fix[]
   /** Where to go to fix it by hand */
   href?: string
   /** Raw error (credentials redacted) when the doctor couldn't classify it */
@@ -55,6 +60,21 @@ export interface DoctorReport {
 export interface FixResult {
   ok: boolean
   message: string
+  /** What to offer next when the fix didn't work */
+  next?: Fix[]
+}
+
+export function disableFeedFix(feedId: string): Fix {
+  return { action: 'disable_feed', label: 'Turn off', params: { feedId } }
+}
+
+export function removeFeedFix(feedId: string, name: string): Fix {
+  return {
+    action: 'remove_feed',
+    label: 'Remove',
+    params: { feedId },
+    confirm: `Remove "${name}"? Items it already brought in are kept.`,
+  }
 }
 
 /** Strip anything that looks like a credential before showing or sending an error */

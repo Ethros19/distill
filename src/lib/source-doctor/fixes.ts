@@ -1,7 +1,8 @@
 import { and, asc, eq, ne } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { feedSources, inputs } from '@/lib/schema'
-import { pollAndRecord } from '@/lib/feed-poller'
+import { pollAndRecord, removeFeed } from '@/lib/feed-poller'
+import { describeFeedError } from '@/lib/feed-errors'
 import { structureInput } from '@/lib/structurer'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import {
@@ -11,7 +12,7 @@ import {
   syncGranolaNotes,
 } from '@/lib/granola'
 import { SECRET_SETTING_KEYS, deleteSecretSetting, type SecretSettingKey } from '@/lib/secrets'
-import { redact, type FixAction, type FixResult } from './types'
+import { disableFeedFix, redact, removeFeedFix, type FixAction, type FixResult } from './types'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MAX_RETRY_INPUTS = 25
@@ -71,10 +72,16 @@ async function loadFeed(feedId: string) {
 }
 
 async function repollFeed(feedId: string): Promise<FixResult> {
-  const result = await pollAndRecord(await loadFeed(feedId))
-  return result.ok
-    ? { ok: true, message: `Polled: ${result.newItems} new item${result.newItems === 1 ? '' : 's'}` }
-    : { ok: false, message: `Still failing: ${redact(result.error)}` }
+  const feed = await loadFeed(feedId)
+  const result = await pollAndRecord(feed)
+  if (result.ok) return { ok: true, message: `Polled: ${result.newItems} new item${result.newItems === 1 ? '' : 's'}` }
+
+  const { summary, advice } = describeFeedError(result.error, feed)
+  return {
+    ok: false,
+    message: `Still not working. ${summary} ${advice}`,
+    next: [disableFeedFix(feedId), removeFeedFix(feedId, feed.name)],
+  }
 }
 
 async function updateFeedUrl(feedId: string, url: string): Promise<FixResult> {
@@ -96,13 +103,19 @@ async function updateFeedUrl(feedId: string, url: string): Promise<FixResult> {
   await loadFeed(feedId)
   await db.update(feedSources).set({ url, lastError: null }).where(eq(feedSources.id, feedId))
   const polled = await repollFeed(feedId)
-  return { ok: polled.ok, message: `Address updated. ${polled.message}` }
+  return { ...polled, message: `Address updated. ${polled.message}` }
 }
 
 async function disableFeed(feedId: string): Promise<FixResult> {
   await loadFeed(feedId)
   await db.update(feedSources).set({ enabled: false }).where(eq(feedSources.id, feedId))
   return { ok: true, message: 'Turned off' }
+}
+
+async function removeDeadFeed(feedId: string): Promise<FixResult> {
+  await loadFeed(feedId)
+  const kept = await removeFeed(feedId)
+  return { ok: true, message: kept > 0 ? `Removed. Its ${kept.toLocaleString()} past items were kept.` : 'Removed.' }
 }
 
 async function granolaSync(): Promise<FixResult> {
@@ -159,6 +172,8 @@ export async function applyFix(action: FixAction, params?: Record<string, string
       return updateFeedUrl(need(params, 'feedId', UUID), need(params, 'url'))
     case 'disable_feed':
       return disableFeed(need(params, 'feedId', UUID))
+    case 'remove_feed':
+      return removeDeadFeed(need(params, 'feedId', UUID))
     case 'granola_sync':
       return granolaSync()
     case 'granola_remove_missing_folders':

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { feedSources } from '@/lib/schema'
-import { pollFeed } from '@/lib/feed-poller'
+import { pollAndRecord } from '@/lib/feed-poller'
+import { describeFeedError } from '@/lib/feed-errors'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -27,27 +28,11 @@ export async function POST(
       return NextResponse.json({ error: 'Feed source not found' }, { status: 404 })
     }
 
-    try {
-      const newItems = await pollFeed(feed)
+    const result = await pollAndRecord(feed)
+    if (result.ok) return NextResponse.json({ newItems: result.newItems })
 
-      // Update lastPolledAt and clear any previous error (pollFeed does not do this)
-      await db
-        .update(feedSources)
-        .set({ lastPolledAt: new Date(), lastError: null })
-        .where(eq(feedSources.id, id))
-
-      return NextResponse.json({ newItems })
-    } catch (pollError) {
-      const message = pollError instanceof Error ? pollError.message : String(pollError)
-
-      // Write error to feed record
-      await db
-        .update(feedSources)
-        .set({ lastError: message })
-        .where(eq(feedSources.id, id))
-
-      return NextResponse.json({ error: message }, { status: 500 })
-    }
+    const { summary, advice } = describeFeedError(result.error, feed)
+    return NextResponse.json({ error: `${summary} ${advice}` }, { status: 502 })
   } catch (error) {
     console.error('Poll feed error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

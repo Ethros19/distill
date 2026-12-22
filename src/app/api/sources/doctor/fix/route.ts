@@ -10,6 +10,7 @@ const ACTIONS: ReadonlySet<FixAction> = new Set<FixAction>([
   'repoll_feed',
   'update_feed_url',
   'disable_feed',
+  'remove_feed',
   'granola_sync',
   'granola_remove_missing_folders',
   'resend_enable_webhook',

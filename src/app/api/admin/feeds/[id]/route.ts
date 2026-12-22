@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { feedSources, inputs } from '@/lib/schema'
+import { feedSources } from '@/lib/schema'
+import { removeFeed } from '@/lib/feed-poller'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const URL_REGEX = /^https?:\/\/.+/i
@@ -125,15 +126,7 @@ export async function DELETE(
       return NextResponse.json({ error: 'Feed source not found' }, { status: 404 })
     }
 
-    // Nullify feedSourceId on related inputs before deleting the feed source.
-    // This preserves historical input records (no cascade delete) while
-    // satisfying the FK constraint (Drizzle default is NO ACTION).
-    await db
-      .update(inputs)
-      .set({ feedSourceId: null })
-      .where(eq(inputs.feedSourceId, id))
-
-    await db.delete(feedSources).where(eq(feedSources.id, id))
+    await removeFeed(id)
 
     return NextResponse.json({ deleted: true })
   } catch (error) {

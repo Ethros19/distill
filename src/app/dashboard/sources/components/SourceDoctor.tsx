@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import type { DoctorReport, Finding } from '@/lib/source-doctor/types'
+import type { DoctorReport, Finding, Fix, FixResult } from '@/lib/source-doctor/types'
 
 function timeAgo(iso: string): string {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000)
@@ -21,33 +21,40 @@ const DOT: Record<Finding['severity'], string> = {
 }
 
 function FindingRow({ finding, onFixed }: { finding: Finding; onFixed: (id: string, message: string) => void }) {
-  const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState<Fix | null>(null)
+  const [result, setResult] = useState<FixResult | null>(null)
 
-  async function fix() {
-    if (!finding.fix) return
-    setBusy(true)
+  // A fix that didn't work can suggest what to try instead
+  const fixes = [...(finding.fix ? [finding.fix] : []), ...(finding.moreFixes ?? [])]
+  for (const next of result?.next ?? []) {
+    if (!fixes.some((f) => f.action === next.action)) fixes.push(next)
+  }
+
+  async function apply(fix: Fix) {
+    setConfirming(null)
+    setBusy(fix.action)
     setResult(null)
     try {
       const res = await fetch('/api/sources/doctor/fix', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: finding.fix.action, params: finding.fix.params, findingId: finding.id }),
+        body: JSON.stringify({ action: fix.action, params: fix.params, findingId: finding.id }),
       })
       const json = await res.json()
-      const outcome = res.ok ? (json as { ok: boolean; message: string }) : { ok: false, message: json.error ?? 'Fix failed' }
+      const outcome: FixResult = res.ok ? json : { ok: false, message: json.error ?? 'Fix failed' }
       setResult(outcome)
       if (outcome.ok) onFixed(finding.id, outcome.message)
     } catch {
       setResult({ ok: false, message: 'Fix failed' })
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
   const resolved = finding.resolved
   return (
-    <li className="flex gap-3 py-3">
+    <li className="flex flex-wrap gap-3 py-3 sm:flex-nowrap">
       <span className={`mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full ${DOT[finding.severity]}`} aria-hidden="true" />
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-sm text-ink">
@@ -74,6 +81,21 @@ function FindingRow({ finding, onFixed }: { finding: Finding; onFixed: (id: stri
           </p>
         )}
         {result && !result.ok && <p className="text-xs text-sig-high">{result.message}</p>}
+        {confirming && (
+          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+            <span className="text-ink">{confirming.confirm}</span>
+            <button
+              type="button"
+              onClick={() => apply(confirming)}
+              className="rounded-md bg-sig-high/10 px-2.5 py-1 font-medium text-sig-high hover:opacity-80"
+            >
+              {confirming.label}
+            </button>
+            <button type="button" onClick={() => setConfirming(null)} className="px-1 text-muted hover:text-ink">
+              Cancel
+            </button>
+          </div>
+        )}
       </div>
       <div className="flex shrink-0 items-start gap-2">
         {finding.href && finding.severity !== 'ok' && (
@@ -81,16 +103,21 @@ function FindingRow({ finding, onFixed }: { finding: Finding; onFixed: (id: stri
             Open
           </Link>
         )}
-        {finding.fix && finding.severity !== 'ok' && (
-          <button
-            type="button"
-            onClick={fix}
-            disabled={busy}
-            className="rounded-md border border-edge px-2.5 py-1 text-xs font-medium text-dim transition-colors hover:bg-panel-alt hover:text-ink disabled:opacity-50"
-          >
-            {busy ? 'Working…' : finding.fix.label}
-          </button>
-        )}
+        {finding.severity !== 'ok' &&
+          !confirming &&
+          fixes.map((fix) => (
+            <button
+              key={fix.action}
+              type="button"
+              onClick={() => (fix.confirm ? setConfirming(fix) : apply(fix))}
+              disabled={busy !== null}
+              className={`rounded-md border border-edge px-2.5 py-1 text-xs font-medium text-dim transition-colors hover:bg-panel-alt disabled:opacity-50 ${
+                fix.action === 'remove_feed' ? 'hover:text-sig-high' : 'hover:text-ink'
+              }`}
+            >
+              {busy === fix.action ? 'Working…' : fix.label}
+            </button>
+          ))}
       </div>
     </li>
   )
@@ -122,7 +149,7 @@ export function SourceDoctor({ initialReport }: { initialReport: DoctorReport | 
       r && {
         ...r,
         findings: r.findings.map((f) =>
-          f.id === id ? { ...f, severity: 'ok', fix: undefined, resolved: { ok: true, message, by: 'manual' } } : f,
+          f.id === id ? { ...f, severity: 'ok', fix: undefined, moreFixes: undefined, resolved: { ok: true, message, by: 'manual' } } : f,
         ),
       },
     )

@@ -1,4 +1,3 @@
-import Parser from 'rss-parser'
 import { and, count, eq, lt, min } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { feedSources, inputs, settings, type FeedSource } from '@/lib/schema'
@@ -11,15 +10,15 @@ import {
   listFolders,
 } from '@/lib/granola'
 import { SECRET_SETTING_KEYS, decryptSecret, isEncrypted, isSecretsConfigured } from '@/lib/secrets'
-import { redact, type Finding } from './types'
+import { FEED_HEADERS, fetchFeed, isFeed } from '@/lib/feed-fetch'
+import { describeFeedError } from '@/lib/feed-errors'
+import { disableFeedFix, redact, removeFeedFix, type Finding } from './types'
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 const PROBE_TIMEOUT_MS = 8_000
 /** Errored feeds probed per run, to stay inside the function time limit */
 const MAX_FEED_PROBES = 15
-
-const parser = new Parser()
 
 function message(error: unknown): string {
   return redact(error instanceof Error ? error.message : String(error))
@@ -103,30 +102,18 @@ export async function checkPipeline(): Promise<Finding[]> {
 
 type Probe =
   | { kind: 'ok' }
-  | { kind: 'moved'; url: string }
-  | { kind: 'discovered'; url: string }
-  | { kind: 'gone'; status: number }
-  | { kind: 'transient'; reason: string }
-  | { kind: 'not_feed' }
-  | { kind: 'unknown'; error: string }
+  /** nearby: a different feed on the same site, which may cover other content */
+  | { kind: 'moved' | 'discovered' | 'nearby'; url: string }
+  | { kind: 'failed'; error: string }
 
 async function fetchText(url: string): Promise<{ status: number; finalUrl: string; type: string; body: string }> {
   const res = await fetch(url, {
     redirect: 'follow',
     signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-    headers: { 'User-Agent': 'Distill source doctor (+https://github.com/Ethros19/distill)', Accept: '*/*' },
+    headers: FEED_HEADERS,
     cache: 'no-store',
   })
   return { status: res.status, finalUrl: res.url || url, type: res.headers.get('content-type') ?? '', body: await res.text() }
-}
-
-async function isFeed(body: string): Promise<boolean> {
-  try {
-    const feed = await parser.parseString(body)
-    return Array.isArray(feed.items)
-  } catch {
-    return false
-  }
 }
 
 /** Find <link rel="alternate" type="application/rss+xml|atom+xml"> on an HTML page */
@@ -146,19 +133,63 @@ function discoverFeedLinks(html: string, base: string): string[] {
   return links
 }
 
+const COMMON_FEED_PATHS = ['feed', 'rss.xml', 'feed.xml', 'atom.xml', 'rss', 'index.xml']
+
+const sameUrl = (a: string, b: string) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '')
+const siteOf = (url: string) => new URL(url).hostname.replace(/^www\./, '')
+
+/** The address of a working feed at `url`, or null */
+async function workingFeed(url: string): Promise<string | null> {
+  try {
+    const res = await fetchText(url)
+    return res.status < 400 && (await isFeed(res.body)) ? res.finalUrl : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Look for another feed on the same site: first any the home page links to,
+ * then the usual addresses. Only for feeds that are gone or were never feeds;
+ * a site that refuses us isn't searched. `taken` are addresses already in use.
+ */
+export async function findNearbyFeed(url: string, taken: string[] = []): Promise<string | null> {
+  const usable = (u: string) => !/comments/i.test(u) && ![url, ...taken].some((t) => sameUrl(t, u))
+  const { origin, pathname } = new URL(url)
+
+  let linked: string[] = []
+  try {
+    const home = await fetchText(origin)
+    if (home.status < 400) linked = discoverFeedLinks(home.body, home.finalUrl)
+  } catch {
+    // no home page: still try the usual addresses
+  }
+
+  // Closest first: /blog/rss.xml before /rss.xml
+  const section = pathname.split('/').filter(Boolean)[0]
+  const folders = section && !/^(feed|rss|atom|index)\b/i.test(section) ? [`${origin}/${section}`, origin] : [origin]
+  const guesses = folders.flatMap((folder) => COMMON_FEED_PATHS.map((path) => `${folder}/${path}`))
+
+  const fromHome = await Promise.all(linked.filter(usable).slice(0, 3).map(workingFeed))
+  const linkedHit = fromHome.find((u) => u && usable(u))
+  if (linkedHit) return linkedHit
+
+  // A guess that redirects to another site isn't this publisher's feed
+  const guessed = await Promise.all(guesses.filter(usable).map(workingFeed))
+  return guessed.find((u) => u && usable(u) && siteOf(u) === siteOf(url)) ?? null
+}
+
 export async function probeFeed(url: string): Promise<Probe> {
   let res
   try {
     res = await fetchText(url)
   } catch (error) {
-    const msg = message(error)
-    if (/timeout|aborted|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed/i.test(msg)) return { kind: 'transient', reason: msg }
-    return { kind: 'unknown', error: msg }
+    // fetch() hides the useful part (e.g. ENOTFOUND) in the cause
+    const cause = error instanceof Error && error.cause ? ` (${message(error.cause)})` : ''
+    return { kind: 'failed', error: message(error) + cause }
   }
 
-  if (res.status === 404 || res.status === 410) return { kind: 'gone', status: res.status }
-  if (res.status === 429 || res.status >= 500) return { kind: 'transient', reason: `HTTP ${res.status}` }
-  if (res.status >= 400) return { kind: 'unknown', error: `HTTP ${res.status} from ${new URL(res.finalUrl).host}` }
+  if (res.status >= 400) return { kind: 'failed', error: `HTTP ${res.status}` }
 
   if (await isFeed(res.body)) {
     const moved = res.finalUrl.replace(/\/+$/, '') !== url.replace(/\/+$/, '')
@@ -175,83 +206,111 @@ export async function probeFeed(url: string): Promise<Probe> {
       }
     }
   }
-  return { kind: 'not_feed' }
+  return { kind: 'failed', error: 'Feed not recognized as RSS 1 or 2.' }
 }
 
-function feedFinding(feed: FeedSource, probe: Probe): Finding | null {
-  const base = {
-    sourceType: 'feeds' as const,
-    sourceName: `RSS: ${feed.name}`,
-    href: '/dashboard/sources#feeds',
+function feedHref(feed: FeedSource): string {
+  return `/dashboard/sources#feed-${feed.id}`
+}
+
+export function feedFinding(feed: FeedSource, probe: Probe): Finding {
+  const base = { sourceType: 'feeds' as const, sourceName: `RSS: ${feed.name}`, href: feedHref(feed) }
+  const pollAgain = { action: 'repoll_feed' as const, label: 'Poll again', params: { feedId: feed.id } }
+
+  if (probe.kind === 'ok') {
+    return {
+      ...base,
+      id: `feed:${feed.id}:recovered`,
+      severity: 'warning',
+      title: 'The last poll failed, but the feed works now',
+      detail: 'Poll again to bring in what was missed.',
+      fix: pollAgain,
+    }
   }
-  switch (probe.kind) {
-    case 'ok':
-      return {
-        ...base,
-        id: `feed:${feed.id}:recovered`,
-        severity: 'warning',
-        title: 'Last poll failed, but the feed works now',
-        detail: feed.lastError ? `Last error: ${redact(feed.lastError)}` : undefined,
-        fix: { action: 'repoll_feed', label: 'Poll again', params: { feedId: feed.id } },
-      }
-    case 'moved':
-    case 'discovered':
-      return {
-        ...base,
-        id: `feed:${feed.id}:moved`,
-        severity: 'error',
-        title: probe.kind === 'moved' ? 'The feed has moved' : 'This address is a web page; found its feed',
-        detail: `Current: ${feed.url}\nWorking feed: ${probe.url}`,
-        fix: { action: 'update_feed_url', label: 'Use the new address', params: { feedId: feed.id, url: probe.url } },
-      }
-    case 'gone':
-      return {
-        ...base,
-        id: `feed:${feed.id}:gone`,
-        severity: 'error',
-        title: `The feed no longer exists (HTTP ${probe.status})`,
-        detail: `${feed.url}\nCheck the site for a new feed address, or turn this source off.`,
-        fix: { action: 'disable_feed', label: 'Turn off', params: { feedId: feed.id } },
-      }
-    case 'transient':
-      return {
-        ...base,
-        id: `feed:${feed.id}:transient`,
-        severity: 'warning',
-        title: 'The feed site is temporarily unreachable',
-        detail: probe.reason,
-        fix: { action: 'repoll_feed', label: 'Poll again', params: { feedId: feed.id } },
-      }
-    case 'not_feed':
-      return {
-        ...base,
-        id: `feed:${feed.id}:not-feed`,
-        severity: 'error',
-        title: "This address doesn't return an RSS or Atom feed",
-        detail: `${feed.url}\nNo feed link was found on the page either. Edit the source with the site's feed address.`,
-      }
-    case 'unknown':
-      return {
-        ...base,
-        id: `feed:${feed.id}:unknown`,
-        severity: 'error',
-        title: 'The feed fails with an error the doctor does not recognise',
-        unknownError: probe.error,
-        fix: { action: 'repoll_feed', label: 'Poll again', params: { feedId: feed.id } },
-      }
+
+  if (probe.kind !== 'failed') {
+    return {
+      ...base,
+      id: `feed:${feed.id}:moved`,
+      severity: 'error',
+      title: {
+        moved: 'The feed has moved',
+        discovered: 'This address is a web page; found its feed',
+        nearby: "This feed doesn't work, but the site has another one",
+      }[probe.kind],
+      detail: [
+        `Current: ${feed.url}`,
+        `Working feed: ${probe.url}`,
+        ...(probe.kind === 'nearby' ? ['Open it first: it may cover different content.'] : []),
+        ...(feed.enabled ? [] : ['This source is turned off, so turn it on after changing the address.']),
+      ].join('\n'),
+      fix: { action: 'update_feed_url', label: 'Use the new address', params: { feedId: feed.id, url: probe.url } },
+      moreFixes: probe.kind === 'nearby' ? [removeFeedFix(feed.id, feed.name)] : undefined,
+    }
   }
+
+  const info = describeFeedError(probe.error, feed)
+  const temporary = info.kind === 'busy' || (info.kind === 'site_down' && !info.dead)
+  const retry = temporary || info.kind === 'unknown'
+  return {
+    ...base,
+    id: `feed:${feed.id}:${info.kind}`,
+    severity: temporary ? 'warning' : 'error',
+    title: info.summary,
+    detail: `${feed.url}\n${info.advice}`,
+    unknownError: info.kind === 'unknown' ? probe.error : undefined,
+    fix: retry ? pollAgain : disableFeedFix(feed.id),
+    moreFixes: temporary ? undefined : [...(retry ? [disableFeedFix(feed.id)] : []), removeFeedFix(feed.id, feed.name)],
+  }
+}
+
+/** Confirm "ok" with the poller's own client, so the doctor never promises a poll that then fails. */
+async function diagnoseFeed(feed: FeedSource, taken: string[]): Promise<Finding> {
+  let probe = await probeFeed(feed.url)
+  if (probe.kind === 'ok') {
+    try {
+      await fetchFeed(feed.url)
+    } catch (error) {
+      probe = { kind: 'failed', error: message(error) }
+    }
+  }
+  if (probe.kind === 'failed' && ['gone', 'not_feed'].includes(describeFeedError(probe.error, feed).kind)) {
+    const url = await findNearbyFeed(feed.url, taken)
+    if (url) probe = { kind: 'nearby', url }
+  }
+  return feedFinding(feed, probe)
 }
 
 export async function checkFeeds(): Promise<Finding[]> {
-  const feeds = await db.select().from(feedSources).where(eq(feedSources.enabled, true))
-  const findings: Finding[] = []
+  const all = await db.select().from(feedSources)
+  const feeds = all.filter((f) => f.enabled)
 
-  const errored = feeds.filter((f) => f.lastError).slice(0, MAX_FEED_PROBES)
-  const probes = await Promise.all(errored.map((f) => probeFeed(f.url)))
-  errored.forEach((feed, i) => {
-    const finding = feedFinding(feed, probes[i])
-    if (finding) findings.push(finding)
-  })
+  const addresses = all.map((f) => f.url)
+  const broken = feeds.filter((f) => f.lastError).slice(0, MAX_FEED_PROBES)
+  const deadAndOff = all.filter((f) => !f.enabled && f.lastError && describeFeedError(f.lastError, f).dead)
+
+  const [findings, offFindings] = await Promise.all([
+    Promise.all(broken.map((f) => diagnoseFeed(f, addresses))),
+    Promise.all(deadAndOff.slice(0, MAX_FEED_PROBES - broken.length).map((f) => diagnoseFeed(f, addresses))),
+  ])
+  const replacements = offFindings.filter((f) => f.fix?.action === 'update_feed_url')
+  findings.push(...replacements)
+
+  // Turned off and broken: nothing left to do but fix the address or clear it out
+  for (const feed of deadAndOff) {
+    if (replacements.some((f) => f.fix?.params?.feedId === feed.id)) continue
+    const info = describeFeedError(feed.lastError!, feed)
+    findings.push({
+      id: `feed:${feed.id}:off-dead`,
+      sourceType: 'feeds',
+      sourceName: `RSS: ${feed.name}`,
+      severity: 'warning',
+      title: `Turned off and not working. ${info.summary}`,
+      detail: `${feed.url}\n${info.advice}`,
+      fix: removeFeedFix(feed.id, feed.name),
+      href: feedHref(feed),
+    })
+  }
 
   // Healthy but not polled for a while: the daily feed job isn't running
   const stale = feeds.filter(
@@ -269,7 +328,7 @@ export async function checkFeeds(): Promise<Finding[]> {
       title: feed.lastPolledAt ? `Not polled since ${ago(feed.lastPolledAt)}` : 'Never polled',
       detail: 'The daily feed job may not be running. Check CRON_SECRET and the Vercel cron logs.',
       fix: { action: 'repoll_feed', label: 'Poll now', params: { feedId: feed.id } },
-      href: '/dashboard/sources#feeds',
+      href: feedHref(feed),
     })
   }
 

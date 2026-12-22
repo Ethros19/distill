@@ -97,9 +97,9 @@ export async function runDoctor({ trigger, autoFix }: { trigger: 'manual' | 'cro
         if (!result) continue
         if (stillOpen.has(f.id)) {
           const open = findings.find((x) => x.id === f.id)!
-          open.resolved = { ...result, by: 'auto' }
+          open.resolved = { ok: result.ok, message: result.message, by: 'auto' }
         } else {
-          findings.push({ ...f, severity: 'ok', fix: undefined, resolved: { ...result, by: 'auto' } })
+          findings.push({ ...f, severity: 'ok', fix: undefined, moreFixes: undefined, resolved: { ok: result.ok, message: result.message, by: 'auto' } })
         }
       }
     }
@@ -135,6 +135,7 @@ export async function markFindingFixed(findingId: string, message: string): Prom
   if (!f) return
   f.severity = 'ok'
   f.fix = undefined
+  f.moreFixes = undefined
   f.resolved = { ok: true, message, by: 'manual' }
   const value = JSON.stringify(report)
   await db.update(settings).set({ value, updatedAt: new Date() }).where(eq(settings.key, REPORT_KEY))

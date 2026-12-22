@@ -1,15 +1,12 @@
 import crypto from 'crypto'
-import Parser from 'rss-parser'
 import { eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { feedSources, inputs, type FeedSource } from '@/lib/schema'
 import { structureInput } from '@/lib/structurer'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import { categoryToStream } from '@/lib/stream-utils'
+import { FEED_TIMEOUT_MS, fetchFeed } from '@/lib/feed-fetch'
 
-const parser = new Parser()
-
-const FEED_TIMEOUT_MS = 8_000
 const MAX_ITEMS_PER_POLL = 50
 
 /**
@@ -18,7 +15,7 @@ const MAX_ITEMS_PER_POLL = 50
  */
 export async function pollFeed(feedSource: FeedSource): Promise<number> {
   const feed = await Promise.race([
-    parser.parseURL(feedSource.url),
+    fetchFeed(feedSource.url),
     new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error('Feed fetch timed out')), FEED_TIMEOUT_MS),
     ),
@@ -171,4 +168,18 @@ export async function pollAndRecord(
       .where(eq(feedSources.id, feed.id))
     return { ok: false, error: message }
   }
+}
+
+/**
+ * Delete a feed source. Items it already brought in are kept, just unlinked
+ * (the foreign key has no cascade). Returns how many were kept.
+ */
+export async function removeFeed(feedId: string): Promise<number> {
+  const kept = await db
+    .update(inputs)
+    .set({ feedSourceId: null })
+    .where(eq(inputs.feedSourceId, feedId))
+    .returning({ id: inputs.id })
+  await db.delete(feedSources).where(eq(feedSources.id, feedId))
+  return kept.length
 }

@@ -1,6 +1,5 @@
 export const recommendedFeeds: Array<{ name: string; url: string; category: string }> = [
   // AI Research & News Outlets
-  { name: 'VentureBeat AI', url: 'https://venturebeat.com/category/ai/feed/', category: 'AI News' },
   { name: 'MIT Technology Review AI', url: 'https://www.technologyreview.com/topic/artificial-intelligence/feed/', category: 'AI Research' },
   { name: 'TechCrunch AI', url: 'https://techcrunch.com/category/artificial-intelligence/feed/', category: 'AI News' },
   { name: 'TLDR AI', url: 'https://tldr.tech/api/rss/ai', category: 'AI Digest' },
@@ -28,6 +27,7 @@ export const recommendedFeeds: Array<{ name: string; url: string; category: stri
 
   // Removed: Hospitality Net - malformed XML attributes, never successfully parsed
   // Removed: The Information - returns 403, paywalled site, will never work
+  // Removed: VentureBeat AI - answers every automated reader with a bot challenge
   // Removed: Bizzabo Blog - malformed XML feed, never successfully parsed
 
   // SaaS / Startup Business News
