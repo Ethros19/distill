@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { SUBSCRIPTIONS, SUBSCRIPTION_INFO, type Subscription } from '@/lib/editions'
 import { ROLES, ROLE_INFO, type Role } from '@/lib/permissions'
 import { formatTimeAgo } from '../components/format-utils'
 
@@ -14,20 +13,18 @@ interface Person {
   verified: boolean
   lastSignIn: Date | null
   isYou: boolean
-  edition: Choice
+  signals: boolean
 }
-
-type Choice = Subscription | 'off'
 
 type Kind = Role | 'emailOnly'
 
 const KINDS: { value: Kind; label: string; description: string }[] = [
   ...ROLES.map((value) => ({ value, ...ROLE_INFO[value] })),
-  { value: 'emailOnly', label: 'Email only', description: "Gets the weekly email. Can't sign in" },
+  { value: 'emailOnly', label: 'Email only', description: "Gets the Signals email. Can't sign in" },
 ]
 
-const setEdition = (email: string, name: string, edition: Choice) =>
-  send('/api/people/weekly-email', 'PUT', { email, name, edition })
+const setSignals = (email: string, name: string, signals: boolean) =>
+  send('/api/people/weekly-email', 'PUT', { email, name, signals })
 
 const FIELD =
   'w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
@@ -45,38 +42,40 @@ async function send(url: string, method: string, body?: unknown) {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.')
 
-function EditionSelect({ label, value, disabled, onChange }: { label: string; value: Choice; disabled: boolean; onChange: (edition: Choice) => void }) {
+function SignalsSwitch({ label, on, disabled, onChange }: { label: string; on: boolean; disabled: boolean; onChange: (on: boolean) => Promise<boolean> }) {
+  // Shows the choice at once: the page itself takes a moment to catch up
+  const [shown, setShown] = useState(on)
+
+  async function change(next: boolean) {
+    setShown(next)
+    if (!(await onChange(next))) setShown(!next)
+  }
+
   return (
-    <select
-      aria-label={`Weekly email for ${label}`}
-      value={value}
-      disabled={disabled}
-      onChange={(e) => onChange(e.target.value as Choice)}
-      className="rounded-lg border border-edge bg-canvas px-2 py-1 text-xs text-ink disabled:opacity-50"
-    >
-      {SUBSCRIPTIONS.map((e) => (
-        <option key={e} value={e}>Email: {SUBSCRIPTION_INFO[e].label}</option>
-      ))}
-      <option value="off">Email: Off</option>
-    </select>
+    <label className="flex items-center gap-1.5 text-xs text-dim">
+      <input
+        type="checkbox"
+        aria-label={`Signals email for ${label}`}
+        checked={shown}
+        disabled={disabled}
+        onChange={(e) => void change(e.target.checked)}
+        className="accent-[var(--accent)]"
+      />
+      Signals email
+    </label>
   )
 }
 
-function AddPerson() {
+function AddUser() {
   const router = useRouter()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Kind>('user')
-  const [edition, setEditionChoice] = useState<Choice>('signals')
+  const [signals, setSignalsOn] = useState(true)
+  const [newsletter, setNewsletter] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-
-  /** People who sign in can read it all anyway; someone outside starts with the version that is safe to share */
-  function chooseRole(next: Kind) {
-    setRole(next)
-    if ((next === 'emailOnly') !== (role === 'emailOnly')) setEditionChoice(next === 'emailOnly' ? 'newsletter' : 'signals')
-  }
 
   async function add(e: React.FormEvent) {
     e.preventDefault()
@@ -84,10 +83,11 @@ function AddPerson() {
     setError('')
     setNotice('')
     try {
-      const { emailed } = await send('/api/people', 'POST', { name, email: email.trim(), role, edition })
+      const { emailed, newsletterError } = await send('/api/people', 'POST', { name, email: email.trim(), role, signals, newsletter })
+      if (newsletterError) setError(`They were added here, but not to the newsletter. ${newsletterError}`)
       setNotice(
         role === 'emailOnly'
-          ? `Added. ${email.trim()} will get the next ${{ newsletter: 'newsletter', signals: 'Signals email', both: 'newsletter and Signals email', off: '' }[edition]}.`
+          ? `Added. ${email.trim()} will get the next Signals email.`
           : emailed
           ? `Added. We emailed ${email.trim()} a link to sign in.`
           : `Added, but the email didn't go out. Send them this link: ${window.location.origin}/login`,
@@ -95,7 +95,8 @@ function AddPerson() {
       setName('')
       setEmail('')
       setRole('user')
-      setEditionChoice('signals')
+      setSignalsOn(true)
+      setNewsletter(false)
       router.refresh()
     } catch (e) {
       setError(message(e))
@@ -106,7 +107,7 @@ function AddPerson() {
 
   return (
     <form onSubmit={add} className="space-y-4 rounded-xl border border-edge bg-panel p-6">
-      <h3 className="text-sm font-medium text-ink">Add someone</h3>
+      <h3 className="text-sm font-medium text-ink">Add a user</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="person-name" className="mb-1 block text-xs font-medium text-dim">Name</label>
@@ -126,7 +127,7 @@ function AddPerson() {
               className={`cursor-pointer rounded-lg border p-3 ${role === r ? 'border-accent bg-accent/5' : 'border-edge hover:bg-panel-alt'}`}
             >
               <span className="flex items-center gap-2 text-sm font-medium text-ink">
-                <input type="radio" name="role" value={r} checked={role === r} onChange={() => chooseRole(r)} className="accent-[var(--accent)]" />
+                <input type="radio" name="role" value={r} checked={role === r} onChange={() => setRole(r)} className="accent-[var(--accent)]" />
                 {label}
               </span>
               <span className="mt-1 block text-xs text-muted">{description}</span>
@@ -134,29 +135,22 @@ function AddPerson() {
           ))}
         </div>
       </fieldset>
-      <fieldset>
-        <legend className="mb-1 text-xs font-medium text-dim">Weekly email</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {[
-            ...SUBSCRIPTIONS.map((value) => ({ value: value as Choice, ...SUBSCRIPTION_INFO[value] })),
-            ...(role === 'emailOnly' ? [] : [{ value: 'off' as Choice, label: 'None', description: 'They can turn it on later' }]),
-          ].map(({ value, label, description }) => (
-            <label
-              key={value}
-              className={`cursor-pointer rounded-lg border p-3 ${edition === value ? 'border-accent bg-accent/5' : 'border-edge hover:bg-panel-alt'}`}
-            >
-              <span className="flex items-center gap-2 text-sm font-medium text-ink">
-                <input type="radio" name="edition" value={value} checked={edition === value} onChange={() => setEditionChoice(value)} className="accent-[var(--accent)]" />
-                {label}
-              </span>
-              <span className="mt-1 block text-xs text-muted">{description}</span>
-            </label>
-          ))}
-        </div>
+      <fieldset className="space-y-2">
+        <legend className="mb-1 text-xs font-medium text-dim">Weekly emails</legend>
+        {role !== 'emailOnly' && (
+          <label className="flex items-center gap-2 text-sm text-ink">
+            <input type="checkbox" checked={signals} onChange={(e) => setSignalsOn(e.target.checked)} className="accent-[var(--accent)]" />
+            Send them the Signals email
+          </label>
+        )}
+        <label className="flex items-center gap-2 text-sm text-ink">
+          <input type="checkbox" checked={newsletter} onChange={(e) => setNewsletter(e.target.checked)} className="accent-[var(--accent)]" />
+          Also add them to the newsletter
+        </label>
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={busy} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50">
-          {busy ? 'Adding\u2026' : 'Add person'}
+          {busy ? 'Adding\u2026' : 'Add user'}
         </button>
         {error && <span role="alert" className="text-xs text-sig-high">{error}</span>}
         {notice && <span role="status" className="text-xs text-dim">{notice}</span>}
@@ -172,15 +166,17 @@ function PersonRow({ person }: { person: Person }) {
   const [error, setError] = useState('')
   const label = person.name || person.email
 
-  async function run(action: () => Promise<unknown>) {
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
     setBusy(true)
     setError('')
     try {
       await action()
       router.refresh()
+      return true
     } catch (e) {
       setError(message(e))
       setConfirming(false)
+      return false
     } finally {
       setBusy(false)
     }
@@ -199,8 +195,8 @@ function PersonRow({ person }: { person: Person }) {
         </p>
         {error && <p role="alert" className="mt-1 text-xs text-sig-high">{error}</p>}
       </div>
-      <div className="flex shrink-0 items-center gap-3">
-        <EditionSelect label={label} value={person.edition} disabled={busy} onChange={(next) => run(() => setEdition(person.email, person.name, next))} />
+      <div className="flex flex-wrap items-center gap-3">
+        <SignalsSwitch label={label} on={person.signals} disabled={busy} onChange={(next) => run(() => setSignals(person.email, person.name, next))} />
         <select
           aria-label={`Role for ${label}`}
           value={person.role}
@@ -238,22 +234,24 @@ function PersonRow({ person }: { person: Person }) {
 interface Reader {
   name: string
   email: string
-  edition: Choice
+  signals: boolean
 }
 
-function EmailOnlyRow({ name, email, edition }: Reader) {
+function EmailOnlyRow({ name, email, signals }: Reader) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  async function run(action: () => Promise<unknown>) {
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
     setBusy(true)
     setError('')
     try {
       await action()
       router.refresh()
+      return true
     } catch (e) {
       setError(message(e))
+      return false
     } finally {
       setBusy(false)
     }
@@ -267,7 +265,7 @@ function EmailOnlyRow({ name, email, edition }: Reader) {
         {error && <p role="alert" className="mt-1 text-xs text-sig-high">{error}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        <EditionSelect label={name || email} value={edition} disabled={busy} onChange={(next) => run(() => setEdition(email, name, next))} />
+        <SignalsSwitch label={name || email} on={signals} disabled={busy} onChange={(next) => run(() => setSignals(email, name, next))} />
         <button
           onClick={() => run(() => send('/api/people/weekly-email', 'DELETE', { email }))}
           disabled={busy}
@@ -281,10 +279,10 @@ function EmailOnlyRow({ name, email, edition }: Reader) {
   )
 }
 
-export function PeopleClient({ people, emailOnly }: { people: Person[]; emailOnly: Reader[] }) {
+export function UsersClient({ people, emailOnly }: { people: Person[]; emailOnly: Reader[] }) {
   return (
     <>
-      <AddPerson />
+      <AddUser />
       <section className="rounded-xl border border-edge bg-panel p-6">
         <h3 className="mb-4 text-sm font-medium text-ink">Can sign in</h3>
         <ul className="divide-y divide-edge-dim">
@@ -295,7 +293,7 @@ export function PeopleClient({ people, emailOnly }: { people: Person[]; emailOnl
       </section>
       {emailOnly.length > 0 && (
         <section className="rounded-xl border border-edge bg-panel p-6">
-          <h3 className="mb-4 text-sm font-medium text-ink">Weekly email only</h3>
+          <h3 className="mb-4 text-sm font-medium text-ink">Signals email only</h3>
           <ul className="divide-y divide-edge-dim">
             {emailOnly.map((p) => (
               <EmailOnlyRow key={p.email} {...p} />

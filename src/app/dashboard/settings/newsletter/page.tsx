@@ -37,7 +37,7 @@ export default async function NewsletterPage() {
         </p>
       </div>
       {'review' in result ? (
-        <NewsletterReview review={result.review} isAccountAdmin={isAccountAdmin} />
+        <NewsletterReview review={result.review} />
       ) : (
         <div role="alert" className="rounded-xl border border-edge bg-panel p-5 text-sm text-ink">
           {result.problem}

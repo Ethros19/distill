@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
-import { NewsletterError, approveDraft, chooseList, draftLatest } from '@/lib/newsletter'
+import { NewsletterError, addReaders, approveDraft, chooseList, draftLatest, removeReader } from '@/lib/newsletter'
 import { hasRole } from '@/lib/permissions'
 
 export const maxDuration = 60
@@ -10,15 +10,24 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('draft') }),
   // Null makes a new list
   z.object({ action: z.literal('list'), listId: z.string().min(1).max(100).nullable() }),
+  z.object({
+    action: z.literal('add'),
+    // Each person takes a couple of requests to Resend, so longer lists are imported there
+    emails: z.array(z.string().trim().pipe(z.email('Check the email addresses.'))).min(1, 'Enter an email address.').max(50, 'Add 50 people at a time at most. For more, import them in Resend.'),
+  }),
+  z.object({ action: z.literal('remove'), email: z.email() }),
   z.object({ action: z.literal('send'), version: z.string().length(64), at: z.iso.datetime().optional() }),
 ])
 
-/** Make or refresh the draft, choose its list, or approve it */
+/** Make or refresh the draft, change its readers, or approve it */
 export async function POST(request: NextRequest) {
   const access = await getAccess(request.headers)
   if (!access || !hasRole(access.role, 'contentAdmin')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   const parsed = Schema.safeParse(await request.json().catch(() => null))
-  if (!parsed.success) return NextResponse.json({ error: 'Reload the page and try again.' }, { status: 422 })
+  if (!parsed.success) {
+    const [issue] = parsed.error.issues
+    return NextResponse.json({ error: issue.path[0] === 'emails' ? issue.message : 'Reload the page and try again.' }, { status: 422 })
+  }
   const body = parsed.data
   if (body.action === 'send' && body.at && Date.parse(body.at) < Date.now()) {
     return NextResponse.json({ error: 'Choose a time in the future.' }, { status: 422 })
@@ -26,6 +35,8 @@ export async function POST(request: NextRequest) {
   try {
     if (body.action === 'draft') await draftLatest(request.nextUrl.origin)
     else if (body.action === 'list') await chooseList(body.listId)
+    else if (body.action === 'add') await addReaders(body.emails)
+    else if (body.action === 'remove') await removeReader(body.email)
     else {
       await approveDraft(body.version, body.at)
       console.log(`[newsletter] approved by user ${access.userId}`)

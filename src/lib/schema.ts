@@ -1,4 +1,3 @@
-import type { Subscription } from './editions'
 import type { Overview } from './overview'
 import { relations } from 'drizzle-orm'
 import {
@@ -185,7 +184,7 @@ export const loginAttempts = pgTable(
 )
 
 // ---------------------------------------------------------------------------
-// digest_subscribers — who gets the weekly email, whether or not they can sign
+// digest_subscribers — who gets the weekly Signals email, whether or not they can sign
 // in (see lib/subscribers.ts). The id is also the secret in unsubscribe links.
 // ---------------------------------------------------------------------------
 export const digestSubscribers = pgTable('digest_subscribers', {
@@ -193,9 +192,9 @@ export const digestSubscribers = pgTable('digest_subscribers', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   email: text('email').notNull().unique(),
   name: text('name'),
-  /** 'newsletter' is safe for anyone; 'signals', and so 'both', is internal only */
-  edition: varchar('edition', { length: 20 }).$type<Subscription>().notNull().default('newsletter'),
-  /** False once they turn it off, so their version is still known if they come back */
+  /** 'signals' for everyone added now. Rows from before the newsletter moved to Resend can say 'both', or 'newsletter' for someone who never got Signals. */
+  edition: varchar('edition', { length: 20 }).$type<'signals' | 'both' | 'newsletter'>().notNull().default('newsletter'),
+  /** False once they turn it off */
   active: boolean('active').notNull().default(true),
 })
 

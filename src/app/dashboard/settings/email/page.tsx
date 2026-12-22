@@ -24,10 +24,12 @@ export default async function EmailSettingsPage() {
           Choose what goes in each weekly email and how it looks.
           {hasRole(access.role, 'accountAdmin') && (
             <>
-              {' '}Choose who gets them on the{' '}
-              <Link href="/dashboard/people" className="text-accent hover:text-ink">People page</Link>.
+              {' '}Choose who gets Signals on the{' '}
+              <Link href="/dashboard/users" className="text-accent hover:text-ink">Users page</Link>.
             </>
           )}
+          {' '}Newsletter readers are on the{' '}
+          <Link href="/dashboard/settings/newsletter" className="text-accent hover:text-ink">Newsletter page</Link>.
         </p>
       </div>
       <EmailSettings initial={design} logo={brand.logo} companyName={brand.companyName ?? ''} you={access.email} />

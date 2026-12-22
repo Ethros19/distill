@@ -6,7 +6,7 @@ export interface FakeBroadcast {
   sent_at: string | null
   [field: string]: unknown
 }
-type Contact = { id: string; email: string; unsubscribed: boolean; segments: string[] }
+type Contact = { id: string; email: string; first_name?: string; unsubscribed: boolean; segments: string[] }
 
 export function fakeResend() {
   let next = 1
@@ -51,6 +51,7 @@ export function fakeResend() {
       return found ? ok(found) : missing
     }
     if (kind === 'topics') {
+      if (body?.name?.length > 50) return fail(422, 'validation_error', 'The `name` field must not have more than 50 characters.')
       if (method === 'POST') state.topics.push({ id: id('topic'), ...body })
       const found = method === 'POST' ? state.topics.at(-1) : state.topics.find((t) => t.id === key)
       return found ? ok(found) : missing
@@ -74,6 +75,7 @@ export function fakeResend() {
     }
     if (kind === 'broadcasts') {
       if (method === 'POST' && !key) {
+        if (body.name?.length > 70) return fail(422, 'validation_error', 'The `name` field must not have more than 70 characters.')
         state.broadcasts.push({ id: id('broadcast'), status: 'draft', scheduled_at: null, sent_at: null, ...body })
         // Asking to send while creating is the one thing that must never happen
         if (body.send) state.sent.push({ id: state.broadcasts.at(-1)!.id, to: ['sent on creation'] })

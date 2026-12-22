@@ -1,19 +1,21 @@
 import { asc, eq, inArray } from 'drizzle-orm'
 import { db } from './db'
-import { EDITIONS, type Edition, type Subscription } from './editions'
 import { parseRecipients } from './integration-config'
 import { digestSubscribers, settings, type DigestSubscriber } from './schema'
 
 /**
- * Who gets the weekly email. People who sign in and people who only get the
- * email are the same here: an address that is on the list.
+ * Who gets the weekly Signals email. People who sign in and people who only get
+ * the email are the same here: an address that is on the list. Newsletter
+ * readers are not here: they are a list in Resend (see lib/newsletter.ts).
  */
+
+const SIGNALS = inArray(digestSubscribers.edition, ['signals', 'both'])
 
 const IMPORTED = 'digest_recipients_imported'
 
 const normal = (email: string) => email.trim().toLowerCase()
 
-/** Carry over the old comma-separated recipients (setting or DIGEST_RECIPIENTS), once, on the version they already get */
+/** Carry over the old comma-separated recipients (setting or DIGEST_RECIPIENTS), once */
 async function importOldRecipients(): Promise<void> {
   const rows = await db.select().from(settings).where(inArray(settings.key, [IMPORTED, 'digest_recipients']))
   if (rows.some((r) => r.key === IMPORTED)) return
@@ -27,43 +29,16 @@ async function importOldRecipients(): Promise<void> {
 
 export async function listSubscribers(): Promise<DigestSubscriber[]> {
   await importOldRecipients()
-  return db.select().from(digestSubscribers).orderBy(asc(digestSubscribers.createdAt))
+  return db.select().from(digestSubscribers).where(SIGNALS).orderBy(asc(digestSubscribers.createdAt))
 }
 
-/** False when they were already on the list */
-export async function addSubscriber(email: string, name: string, edition: Subscription): Promise<boolean> {
-  await importOldRecipients()
-  const added = await db
-    .insert(digestSubscribers)
-    .values({ email: normal(email), name: name.trim() || null, edition })
-    .onConflictDoNothing()
-    .returning({ id: digestSubscribers.id })
-  return added.length > 0
-}
-
-/** Choose someone's version, and turn their email on */
-export async function setEdition(email: string, name: string, edition: Subscription): Promise<void> {
+/** Turn someone's Signals email on, adding them if they are new */
+export async function subscribe(email: string, name: string): Promise<void> {
   await importOldRecipients()
   await db
     .insert(digestSubscribers)
-    .values({ email: normal(email), name: name.trim() || null, edition })
-    .onConflictDoUpdate({ target: digestSubscribers.email, set: { edition, active: true } })
-}
-
-/** Turn it back on with the version they had. Someone new gets the newsletter: an admin gives out Signals. */
-export async function resubscribe(email: string, name: string): Promise<void> {
-  await importOldRecipients()
-  await db
-    .insert(digestSubscribers)
-    .values({ email: normal(email), name: name.trim() || null })
-    .onConflictDoUpdate({ target: digestSubscribers.email, set: { active: true } })
-}
-
-/** Stop one email, or everything when it is the only one they get or none is named */
-export async function unsubscribeFrom(person: DigestSubscriber, edition: string | null): Promise<void> {
-  const other = EDITIONS.find((e) => e !== edition)
-  if (person.edition !== 'both' || !EDITIONS.includes(edition as Edition) || !other) return unsubscribe(person.email)
-  await db.update(digestSubscribers).set({ edition: other }).where(eq(digestSubscribers.id, person.id))
+    .values({ email: normal(email), name: name.trim() || null, edition: 'signals' })
+    .onConflictDoUpdate({ target: digestSubscribers.email, set: { edition: 'signals', active: true } })
 }
 
 export async function unsubscribe(email: string): Promise<void> {

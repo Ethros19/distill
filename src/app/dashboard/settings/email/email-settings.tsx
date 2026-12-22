@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { EDITIONS, SUBSCRIPTION_INFO, type Edition } from '@/lib/editions'
+import { EDITIONS, EDITION_INFO, type Edition } from '@/lib/editions'
 import { SOCIALS, type EmailDesign } from '@/lib/email-design'
 
 const FIELD =
@@ -166,11 +166,11 @@ export function EmailSettings({
               onClick={() => setTab(e)}
               className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium ${tab === e ? 'bg-accent text-white' : 'text-dim hover:text-ink'}`}
             >
-              {SUBSCRIPTION_INFO[e].label}
+              {EDITION_INFO[e].label}
             </button>
           ))}
         </div>
-        <p className="text-xs text-muted">{SUBSCRIPTION_INFO[tab].description}.</p>
+        <p className="text-xs text-muted">{EDITION_INFO[tab].description}.</p>
 
         <Card title="Style, for both emails">
           <div className="flex flex-wrap gap-4">
@@ -310,7 +310,7 @@ export function EmailSettings({
           </Field>
           <div className="flex flex-wrap gap-2">
             <button onClick={() => test(tab)} disabled={busy !== null || !to.trim()} className={SECONDARY}>
-              {busy === 'test' ? 'Sending\u2026' : `Send test ${SUBSCRIPTION_INFO[tab].label}`}
+              {busy === 'test' ? 'Sending\u2026' : `Send test ${EDITION_INFO[tab].label}`}
             </button>
             <button onClick={() => test('both')} disabled={busy !== null || !to.trim()} className={SECONDARY}>Send both</button>
           </div>

@@ -5,14 +5,14 @@ import { appUrl } from '@/lib/app-url'
 import { getAccess } from '@/lib/auth'
 import { authUsers } from '@/lib/auth-schema'
 import { db } from '@/lib/db'
-import { SUBSCRIPTIONS, editionsFor } from '@/lib/editions'
+import { EDITIONS } from '@/lib/editions'
 import { EmailDesignSchema } from '@/lib/email-design'
 import { sendTestEmail } from '@/lib/email'
 import { hasRole } from '@/lib/permissions'
 import { buildLatest } from '@/lib/weekly-email'
 
 const Schema = z.object({
-  edition: z.enum(SUBSCRIPTIONS),
+  edition: z.enum([...EDITIONS, 'both']),
   to: z.array(z.string().trim().toLowerCase().pipe(z.email('Check the email addresses.'))).min(1, 'Enter an email address.').max(5, 'Send a test to 5 people at most.'),
   design: EmailDesignSchema,
 })
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
 
   const { edition, design } = parsed.data
   const to = [...new Set(parsed.data.to)]
-  const editions = editionsFor(edition)
+  const editions = edition === 'both' ? EDITIONS : [edition]
   // A typing mistake must not send customer details to a stranger
   if (editions.includes('signals')) {
     const known = await db.select({ email: authUsers.email }).from(authUsers).where(inArray(authUsers.email, to))

@@ -1,7 +1,6 @@
 import { Resend } from 'resend'
 import { appUrl } from './app-url'
 import { UNSUBSCRIBE, esc } from './digest'
-import { editionsFor } from './editions'
 import { getEmailConfig } from './integration-config'
 import { listSubscribers } from './subscribers'
 import type { Letter } from './weekly-email'
@@ -85,13 +84,13 @@ async function deliver(emails: Outgoing[], base: string): Promise<SendResult> {
   return { sent: recipients.length > 0, recipients, error }
 }
 
-/** Send Signals to everyone it was chosen for */
+/** Send Signals to everyone who has it on */
 export async function sendDigestEmail({ signals, origin }: SendDigestOptions): Promise<SendResult> {
   const base = appUrl() ?? origin
   try {
     const everyone = await listSubscribers()
     const emails = everyone
-      .filter((person) => person.active && editionsFor(person.edition).includes('signals'))
+      .filter((person) => person.active)
       .map(({ id, email }) => ({
         to: email,
         letter: signals,

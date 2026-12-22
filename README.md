@@ -119,22 +119,22 @@ npx vercel env add ANTHROPIC_API_KEY
 
 Vercel auto-detects Next.js and reads `vercel.json` for cron schedules. For cron jobs to work, also add `CRON_SECRET` (run `openssl rand -hex 32` to generate one).
 
-## People and roles
+## Users and roles
 
-People sign in with a one-time code sent to their email. There are no passwords. Sign-in runs on [Better Auth](https://better-auth.com), inside your own database.
+Users sign in with a one-time code sent to their email. There are no passwords. Sign-in runs on [Better Auth](https://better-auth.com), inside your own database.
 
 | Role | Can do |
 |------|--------|
-| Account Admin | Everything, including people, integrations and keys |
+| Account Admin | Everything, including users, integrations and keys |
 | Content Admin | Manage signals, sources, streams, accounts and settings, and run synthesis |
 | User | Read the dashboard, chat, and add feedback |
-| Email only | Nothing in the app. They just get the weekly email |
+| Email only | Nothing in the app. They just get the weekly Signals email |
 
-An Account Admin adds people under Settings menu > People, and chooses who gets the weekly email. Anyone who signs in can switch their own on or off from their account menu, and every email has an unsubscribe link. There are two versions, and each person gets one or both: **Newsletter** is market news written for outside readers, and **Signals** is internal and includes calls, customer names and revenue. Content Admins set the look, contents and social links under Settings menu > Email settings, and can send test copies there. Signals goes out by itself after the weekly synthesis. The newsletter becomes a draft [Resend broadcast](https://resend.com/docs/dashboard/broadcasts/introduction), and nobody gets it until a Content Admin reviews and sends it under Settings menu > Newsletter (or in Resend). This needs a Resend API key with **Full access**. Permissions live in `src/lib/permissions.ts`.
+An Account Admin adds people under Settings menu > Users, and chooses who gets the weekly **Signals** email, which is internal and includes calls, customer names and revenue. Anyone who signs in can switch their own on or off from their account menu. The weekly **Newsletter** is market news written for outside readers. Its readers are a list (segment) in Resend, managed there or under Settings menu > Newsletter, and are not Distill users. Content Admins set the look, contents and social links under Settings menu > Email settings, and can send test copies there. Signals goes out by itself after the weekly synthesis. The newsletter becomes a draft [Resend broadcast](https://resend.com/docs/dashboard/broadcasts/introduction), and nobody gets it until a Content Admin reviews and sends it under Settings menu > Newsletter (or in Resend). This needs a Resend API key with **Full access**. Permissions live in `src/lib/permissions.ts`.
 
 A deployed copy needs a Resend API key and a verified sender address to email codes (see below). Until then, print one with `npx tsx --env-file=.env.local scripts/sign-in-code.ts you@company.com`, using the deployed copy's `DATABASE_URL` and `BETTER_AUTH_SECRET`, and choose **I already have a code** on the sign-in page.
 
-**Upgrading from the shared password:** set `BETTER_AUTH_SECRET` and `ADMIN_EMAIL`, run `npx drizzle-kit push`, then deploy. `AUTH_PASSWORD_HASH` is no longer used. Existing digest recipients (`DIGEST_RECIPIENTS` or the old setting) are copied to the People page once, on the Signals version they already get.
+**Upgrading from the shared password:** set `BETTER_AUTH_SECRET` and `ADMIN_EMAIL`, run `npx drizzle-kit push`, then deploy. `AUTH_PASSWORD_HASH` is no longer used. Existing digest recipients (`DIGEST_RECIPIENTS` or the old setting) are copied to the Users page once, with the Signals email on.
 
 ## Optional Integrations
 

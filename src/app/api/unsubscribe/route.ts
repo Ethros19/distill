@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { updateReader } from '@/lib/newsletter'
-import { findSubscriber, unsubscribeFrom } from '@/lib/subscribers'
+import { removeReader } from '@/lib/newsletter'
+import { findSubscriber, unsubscribe } from '@/lib/subscribers'
 
 /**
  * Stop a weekly email. Open to anyone holding the link from their own email:
@@ -9,10 +9,9 @@ import { findSubscriber, unsubscribeFrom } from '@/lib/subscribers'
 export async function POST(request: NextRequest) {
   const id = request.nextUrl.searchParams.get('id') ?? ''
   const subscriber = await findSubscriber(id)
-  if (subscriber) {
-    await unsubscribeFrom(subscriber, request.nextUrl.searchParams.get('edition'))
-    await updateReader(subscriber.email)
-  }
+  // Newsletters sent before it moved to Resend link here too
+  if (subscriber && request.nextUrl.searchParams.get('edition') === 'newsletter') await removeReader(subscriber.email)
+  else if (subscriber) await unsubscribe(subscriber.email)
 
   // Mail apps need a plain answer; people get a page
   const oneClick = (await request.text()).includes('List-Unsubscribe=One-Click')

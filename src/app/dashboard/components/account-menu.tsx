@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ROLE_INFO, type Role } from '@/lib/permissions'
 import { clearChat } from '../chat/lib/chat-store'
 
-/** Who is signed in, their weekly email switch, and signing out */
+/** Who is signed in, their Signals email switch, and signing out */
 export function AccountMenu({ name, email, role, weeklyEmail }: { name: string; email: string; role: Role; weeklyEmail: boolean }) {
   const router = useRouter()
   const ref = useRef<HTMLDivElement>(null)
@@ -70,7 +70,7 @@ export function AccountMenu({ name, email, role, weeklyEmail }: { name: string; 
             <p className="mt-0.5 text-xs text-muted">{ROLE_INFO[role].label}</p>
           </div>
           <label className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm text-dim hover:bg-panel-alt">
-            Weekly email
+            Weekly Signals email
             <input
               type="checkbox"
               checked={subscribed}

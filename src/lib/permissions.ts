@@ -22,7 +22,7 @@ export function hasRole(role: Role | null | undefined, needed: Role): boolean {
 const under = (path: string, bases: string[]) => bases.some((b) => path === b || path.startsWith(`${b}/`))
 
 /** Reading and writing both need Account Admin */
-const ACCOUNT_ADMIN = ['/dashboard/people', '/dashboard/integrations', '/api/people', '/api/settings/api-keys']
+const ACCOUNT_ADMIN = ['/dashboard/users', '/dashboard/integrations', '/api/people', '/api/settings/api-keys']
 
 /** Reading and writing both need Content Admin */
 const CONTENT_ADMIN = [

@@ -6,17 +6,16 @@ import { authUsers, members } from './auth-schema'
 import { getWorkspaceProfile } from './company-config'
 import { db } from './db'
 import { UNSUBSCRIBE } from './digest'
-import { editionsFor } from './editions'
 import { named, sendNotice } from './email'
 import { getEmailConfig } from './integration-config'
 import { settings, syntheses, type Synthesis } from './schema'
-import { listSubscribers } from './subscribers'
 import { buildLetters, getEmailDesign, type Letter } from './weekly-email'
 
 /**
  * The newsletter goes out as a Resend broadcast. Distill only ever makes a
  * draft by itself: sending takes a person, here (approveDraft) or in Resend.
- * Resend holds the list and handles unsubscribing.
+ * The readers are a list in Resend, which also handles unsubscribing. Distill
+ * shows that list and changes it, and keeps no copy.
  */
 
 const SEGMENT = 'newsletter_segment_id'
@@ -24,6 +23,8 @@ const TOPIC = 'newsletter_topic_id'
 const DRAFT = 'newsletter_draft'
 
 export const LIST_NAME = 'Distill Newsletter'
+/** Resend's limit for a broadcast's name */
+const NAME_MAX = 70
 
 /** A reason that can be shown to the person using Distill */
 export class NewsletterError extends Error {}
@@ -117,37 +118,19 @@ async function addContact(resend: Resend, segmentId: string, email: string): Pro
   await call(() => resend.contacts.create({ email, segments: [{ id: segmentId }] }))
 }
 
-const wants = (person: { active: boolean; edition: string }) => person.active && editionsFor(person.edition).includes('newsletter')
-
-/** Bring the list in Resend in line with the People page. People added in Resend itself are left alone. */
-async function syncList(resend: Resend, segmentId: string): Promise<Contact[]> {
-  const [people, contacts] = await Promise.all([listSubscribers(), listContacts(resend, segmentId)])
-  const there = new Set(contacts.map((c) => c.email.toLowerCase()))
-  const add = people.filter((p) => wants(p) && !there.has(p.email))
-  const drop = people.filter((p) => !wants(p) && there.has(p.email))
-  for (const { email } of add) await addContact(resend, segmentId, email)
-  for (const { email } of drop) await find(() => resend.contacts.segments.remove({ email, segmentId }))
-  return add.length + drop.length > 0 ? listContacts(resend, segmentId) : contacts
+/** Puts people on the list, making the list first if there isn't one */
+export async function addReaders(emails: string[]): Promise<void> {
+  const { resend } = await connect()
+  const segmentId = await ensureSegment(resend)
+  for (const email of new Set(emails.map((e) => e.trim().toLowerCase()))) await addContact(resend, segmentId, email)
 }
 
-/**
- * Pass one person's change on to Resend. Never throws: false means it didn't
- * get there, and the next sync will do it as long as they are still on file.
- */
-export async function updateReader(email: string, options: { removing?: boolean } = {}): Promise<boolean> {
-  try {
-    const segmentId = (await read(SEGMENT))[SEGMENT]
-    if (!segmentId) return true
-    const { resend } = await connect()
-    const address = email.trim().toLowerCase()
-    const person = options.removing ? undefined : (await listSubscribers()).find((p) => p.email === address)
-    if (person && wants(person)) await addContact(resend, segmentId, address)
-    else await find(() => resend.contacts.segments.remove({ email: address, segmentId }))
-    return true
-  } catch (error) {
-    console.error('[newsletter] list change not passed on to Resend:', error instanceof Error ? error.message : error)
-    return false
-  }
+/** Takes someone off this list. They stay in Resend, on any other list they are on. */
+export async function removeReader(email: string): Promise<void> {
+  const segmentId = (await read(SEGMENT))[SEGMENT]
+  if (!segmentId) return
+  const { resend } = await connect()
+  await find(() => resend.contacts.segments.remove({ email: email.trim().toLowerCase(), segmentId }))
 }
 
 async function currentDraft(): Promise<Draft | null> {
@@ -165,7 +148,7 @@ const plain = (text: string) => text.replace(/\{\{/g, '{\u200b{')
 async function saveDraft(run: Synthesis, letter: Letter): Promise<{ readers: number }> {
   const { resend, from } = await connect()
   const segmentId = await ensureSegment(resend)
-  const [topicId, contacts] = [await ensureTopic(resend), await syncList(resend, segmentId)]
+  const [topicId, contacts] = await Promise.all([ensureTopic(resend), listContacts(resend, segmentId)])
   const content = {
     segmentId,
     topicId,
@@ -181,7 +164,7 @@ async function saveDraft(run: Synthesis, letter: Letter): Promise<{ readers: num
   if (existing) {
     await call(() => resend.broadcasts.update(existing.id, content))
   } else {
-    const made = await call(() => resend.broadcasts.create({ ...content, name: `Newsletter: ${letter.subject}`.slice(0, 100) }))
+    const made = await call(() => resend.broadcasts.create({ ...content, name: `Newsletter: ${letter.subject}`.slice(0, NAME_MAX) }))
     await save(DRAFT, JSON.stringify({ broadcastId: made.id, synthesisId: run.id } satisfies Draft))
   }
   return { readers: contacts.filter((c) => !c.unsubscribed).length }
@@ -214,9 +197,8 @@ export async function prepareNewsletter(run: Synthesis, letter: Letter, origin: 
   const base = appUrl() ?? origin
   const link = `${base}/dashboard/settings/newsletter`
   try {
-    const [saved, people] = await Promise.all([read(SEGMENT), listSubscribers()])
     // A company that has never used the newsletter isn't asked to review one
-    if (!saved[SEGMENT] && !people.some(wants)) return { status: 'off' }
+    if (!(await read(SEGMENT))[SEGMENT]) return { status: 'off' }
     const { readers } = await saveDraft(run, letter)
     const notice = await sendNotice(await reviewers(), {
       subject: `Ready to review: ${letter.subject}`,
@@ -241,9 +223,8 @@ export async function prepareNewsletter(run: Synthesis, letter: Letter, origin: 
 export interface Review {
   lists: { id: string; name: string }[]
   listId: string | null
-  /** People on the list who would get it, and those who have unsubscribed from everything */
-  readers: number
-  unsubscribed: number
+  /** Everyone on the list, by address */
+  readers: { email: string; name: string; unsubscribed: boolean }[]
   draft: {
     id: string
     subject: string
@@ -274,12 +255,12 @@ export async function getReview(): Promise<Review> {
     listId ? listContacts(resend, listId) : [],
     draft ? find(() => resend.broadcasts.get(draft.broadcastId)) : null,
   ])
-  const unsubscribed = contacts.filter((c) => c.unsubscribed).length
   return {
     lists: segments.data.map(({ id, name }) => ({ id, name })),
     listId,
-    readers: contacts.length - unsubscribed,
-    unsubscribed,
+    readers: contacts
+      .map((c) => ({ email: c.email, name: [c.first_name, c.last_name].filter(Boolean).join(' '), unsubscribed: c.unsubscribed }))
+      .sort((a, b) => a.email.localeCompare(b.email)),
     draft: broadcast && {
       id: broadcast.id,
       subject: broadcast.subject ?? '',
@@ -302,7 +283,6 @@ export async function chooseList(segmentId: string | null): Promise<void> {
     await save(SEGMENT, segmentId)
   }
   const id = segmentId ?? (await ensureSegment(resend))
-  await syncList(resend, id)
   const draft = await currentDraft()
   const broadcast = draft && (await find(() => resend.broadcasts.get(draft.broadcastId)))
   if (broadcast?.status === 'draft') await call(() => resend.broadcasts.update(broadcast.id, { segmentId: id }))
@@ -318,8 +298,7 @@ export async function approveDraft(version: string, at?: string): Promise<void> 
   if (!broadcast.html || versionOf(broadcast) !== version) throw new NewsletterError('The newsletter changed after you opened this page. Reload, read it again, then send it.')
   const segmentId = (await read(SEGMENT))[SEGMENT]
   if (!segmentId || broadcast.segment_id !== segmentId) throw new NewsletterError("This draft is set to go to a different list in Resend. Choose the list below again, or send it from Resend.")
-  // Someone may have unsubscribed since the draft was made
-  const readers = (await syncList(resend, segmentId)).filter((c) => !c.unsubscribed)
-  if (readers.length === 0) throw new NewsletterError('Nobody is on the list yet. Set someone to Newsletter or Both on the People page.')
+  const readers = (await listContacts(resend, segmentId)).filter((c) => !c.unsubscribed)
+  if (readers.length === 0) throw new NewsletterError('Nobody is on the list yet. Add someone first.')
   await call(() => resend.broadcasts.send(broadcast.id, at ? { scheduledAt: at } : undefined))
 }

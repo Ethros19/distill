@@ -10,11 +10,11 @@ import { authSessions, authUsers, members } from '@/lib/auth-schema'
 import { db } from '@/lib/db'
 import { hasRole, isRole } from '@/lib/permissions'
 import { listSubscribers } from '@/lib/subscribers'
-import { PeopleClient } from './people-client'
+import { UsersClient } from './users-client'
 
-export const metadata: Metadata = { title: 'People | Distill' }
+export const metadata: Metadata = { title: 'Users | Distill' }
 
-export default async function PeoplePage() {
+export default async function UsersPage() {
   const access = await getAccess(await headers())
   if (!access || !hasRole(access.role, 'accountAdmin')) redirect('/dashboard')
 
@@ -35,23 +35,23 @@ export default async function PeoplePage() {
     .groupBy(members.id, authUsers.id)
     .orderBy(asc(members.createdAt))
 
-  const editions = new Map(subscribers.map((s) => [s.email, s.active ? s.edition : ('off' as const)]))
+  const signals = new Set(subscribers.filter((s) => s.active).map((s) => s.email))
   const signIn = new Set(rows.map((r) => r.email))
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h2 className="font-display text-xl text-ink">People</h2>
-        <p className="mt-1 text-sm text-dim">Who can sign in, and who gets the weekly email. Newsletter is market news, safe to share. It goes out once someone reviews and sends it. Signals is private, includes your calls, and goes out by itself each week. <Link href="/dashboard/settings/email" className="text-accent hover:text-ink">Change how they look</Link>. People sign in with a code sent to their email, so there are no passwords to manage.</p>
+        <h2 className="font-display text-xl text-ink">Users</h2>
+        <p className="mt-1 text-sm text-dim">Your team in Distill, and who gets the weekly Signals email. Signals is private and includes your calls. Newsletter readers are on the <Link href="/dashboard/settings/newsletter" className="text-accent hover:text-ink">Newsletter page</Link>. Users sign in with a code sent to their email, so there are no passwords to manage.</p>
       </div>
-      <PeopleClient
+      <UsersClient
         people={rows.map(({ userId, role, ...p }) => ({
           ...p,
           role: isRole(role) ? role : 'user',
           isYou: userId === access.userId,
-          edition: editions.get(p.email) ?? 'off',
+          signals: signals.has(p.email),
         }))}
-        emailOnly={subscribers.filter((s) => !signIn.has(s.email)).map(({ email, name }) => ({ email, name: name ?? '', edition: editions.get(email) ?? 'off' }))}
+        emailOnly={subscribers.filter((s) => !signIn.has(s.email)).map(({ email, name }) => ({ email, name: name ?? '', signals: signals.has(email) }))}
       />
     </div>
   )

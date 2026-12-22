@@ -45,12 +45,10 @@ describe('sendDigestEmail', () => {
     expect(second.headers['List-Unsubscribe']).toBe('<https://distill.example/api/unsubscribe?id=id-b&edition=signals>')
   })
 
-  it('sends Signals only to the people it was chosen for, and never the newsletter', async () => {
+  it('sends Signals only to people who have it on, and never the newsletter', async () => {
     subscribers.mockResolvedValue([
       ...people,
       { id: 'id-c', email: 'c@acme.example', edition: 'signals', active: false },
-      { id: 'id-d', email: 'd@acme.example', edition: 'odd', active: true },
-      { id: 'id-e', email: 'e@acme.example', edition: 'newsletter', active: true },
     ])
     send.mockResolvedValueOnce({ data: { data: [] }, error: null })
     await sendDigestEmail(digest)

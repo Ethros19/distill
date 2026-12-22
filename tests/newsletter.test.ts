@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeResend } from './helpers/fake-resend'
 
-const { store, people, letter } = vi.hoisted(() => ({
+const { store, letter } = vi.hoisted(() => ({
   store: new Map<string, string>(),
-  people: { list: [] as { email: string; edition: string; active: boolean }[] },
   letter: { subject: 'Weekly: H', html: '<p>Hi {{{contact.email}}}</p><a href="%%UNSUBSCRIBE%%">Unsubscribe</a>', fromName: 'Acme', replyTo: 'hi@acme.example' },
 }))
 
@@ -21,26 +20,20 @@ vi.mock('@/lib/db', () => ({
 }))
 vi.mock('@/lib/integration-config', () => ({ getEmailConfig: async () => ({ apiKey: 're_test', from: 'Distill <news@acme.example>' }) }))
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }) }))
-vi.mock('@/lib/subscribers', () => ({ listSubscribers: async () => people.list }))
 vi.mock('@/lib/weekly-email', () => ({ buildLetters: vi.fn(), getEmailDesign: async () => ({ newsletter: { name: 'The Weekly' } }) }))
 
-import { approveDraft, chooseList, getReview, prepareNewsletter, updateReader } from '@/lib/newsletter'
+import { addReaders, approveDraft, chooseList, getReview, prepareNewsletter, removeReader } from '@/lib/newsletter'
 import type { Synthesis } from '@/lib/schema'
 
 let resend: ReturnType<typeof fakeResend>
 const run = (id = 'run-1') => ({ id }) as Synthesis
+const READERS = ['news@acme.example', 'both@acme.example']
 const prepare = (id?: string) => prepareNewsletter(run(id), letter, 'https://distill.example')
 const version = async () => (await getReview()).draft!.version
 
 beforeEach(() => {
   resend = fakeResend()
   store.clear()
-  people.list = [
-    { email: 'news@acme.example', edition: 'newsletter', active: true },
-    { email: 'both@acme.example', edition: 'both', active: true },
-    { email: 'signals@acme.example', edition: 'signals', active: true },
-    { email: 'off@acme.example', edition: 'newsletter', active: false },
-  ]
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const { status, json } = resend.handle(init.method ?? 'GET', url, init.body ? JSON.parse(init.body as string) : undefined)
@@ -49,6 +42,8 @@ beforeEach(() => {
 })
 
 describe('after the weekly run', () => {
+  beforeEach(() => addReaders(READERS))
+
   it('makes a draft and tells the admins, but sends nobody the newsletter', async () => {
     expect(await prepare()).toEqual({ status: 'ready' })
     expect(resend.state.sent).toEqual([])
@@ -65,9 +60,10 @@ describe('after the weekly run', () => {
     expect(resend.state.topics[0]).toMatchObject({ name: 'The Weekly', visibility: 'public', default_subscription: 'opt_in' })
   })
 
-  it('puts only newsletter readers on the list', async () => {
-    await prepare()
-    expect(resend.state.contacts.map((c) => c.email)).toEqual(['news@acme.example', 'both@acme.example'])
+  it('fits a long headline into what Resend allows', async () => {
+    const long = { ...letter, subject: 'A long headline that goes on and on, '.repeat(5) }
+    expect(await prepareNewsletter(run(), long, 'https://distill.example')).toEqual({ status: 'ready' })
+    expect(resend.state.broadcasts[0].subject).toBe(long.subject)
   })
 
   it('makes a new draft each week and reuses the list', async () => {
@@ -77,7 +73,8 @@ describe('after the weekly run', () => {
   })
 
   it('leaves a company alone that has never used the newsletter', async () => {
-    people.list = people.list.filter((p) => p.edition === 'signals')
+    store.clear()
+    resend.state.calls = []
     expect(await prepare()).toEqual({ status: 'off' })
     expect(resend.state.calls).toEqual([])
   })
@@ -89,7 +86,8 @@ describe('after the weekly run', () => {
   })
 
   it('suggests an existing list when Resend allows no more', async () => {
-    resend.state.segments.push({ id: 'old', name: 'Test' })
+    // The list Distill used was deleted, and another took its place
+    resend.state.segments = [{ id: 'old', name: 'Test' }]
     resend.state.segmentLimit = 1
     expect(await prepare()).toMatchObject({ status: 'failed', error: expect.stringContaining('existing Resend lists') })
     await chooseList('old')
@@ -99,6 +97,8 @@ describe('after the weekly run', () => {
 })
 
 describe('approving', () => {
+  beforeEach(() => addReaders(READERS))
+
   it('sends the version that was read, once', async () => {
     await prepare()
     const read = await version()
@@ -133,47 +133,47 @@ describe('approving', () => {
     expect(resend.state.sent).toEqual([])
   })
 
-  it('leaves out someone turned off since the draft, and refuses an empty list', async () => {
+  it('leaves out someone removed since the draft, and refuses an empty list', async () => {
     await prepare()
-    people.list[0].active = false
-    people.list[1].edition = 'signals'
+    await removeReader('news@acme.example')
+    await removeReader('Both@acme.example')
     await expect(approveDraft(await version())).rejects.toThrow('Nobody is on the list')
     expect(resend.state.sent).toEqual([])
   })
 })
 
 describe('the list', () => {
-  it('follows changes on the People page, and leaves people added in Resend', async () => {
-    await prepare()
-    const [segment] = resend.state.segments
-    resend.state.contacts.push({ id: 'x', email: 'own@customer.example', unsubscribed: false, segments: [segment.id] })
-    people.list[0].active = false
-    expect(await updateReader('News@acme.example')).toBe(true)
-    await updateReader('both@acme.example', { removing: true })
-    await updateReader('signals@acme.example')
-    const on = resend.state.contacts.filter((c) => c.segments.includes(segment.id)).map((c) => c.email)
-    expect(on).toEqual(['own@customer.example'])
+  const on = () => resend.state.contacts.filter((c) => c.segments.includes(resend.state.segments[0].id)).map((c) => c.email)
+
+  it('is made on first use, and takes each person once', async () => {
+    await addReaders(['A@acme.example', 'a@acme.example', 'b@acme.example'])
+    await addReaders(['a@acme.example'])
+    expect(resend.state.segments).toHaveLength(1)
+    expect(on()).toEqual(['a@acme.example', 'b@acme.example'])
+  })
+
+  it('takes someone off without touching the other lists they are on', async () => {
+    await addReaders(READERS)
+    resend.state.contacts[0].segments.push('customers')
+    await removeReader('news@acme.example')
+    expect(on()).toEqual(['both@acme.example'])
+    expect(resend.state.contacts[0].segments).toEqual(['customers'])
+    await removeReader('stranger@acme.example')
   })
 
   it('never signs someone up again who unsubscribed in Resend', async () => {
-    await prepare()
+    await addReaders(READERS)
     resend.state.contacts[0].unsubscribed = true
-    await updateReader('news@acme.example')
-    await prepare('run-2')
-    expect(resend.state.contacts[0].unsubscribed).toBe(true)
-    expect(await getReview()).toMatchObject({ readers: 1, unsubscribed: 1 })
+    await addReaders(['news@acme.example'])
+    expect((await getReview()).readers).toEqual([
+      { email: 'both@acme.example', name: '', unsubscribed: false },
+      { email: 'news@acme.example', name: '', unsubscribed: true },
+    ])
   })
 
-  it('counts everyone on a long list', async () => {
-    await prepare()
-    const [segment] = resend.state.segments
-    for (let n = 0; n < 230; n++) resend.state.contacts.push({ id: `n${n}`, email: `p${n}@x.example`, unsubscribed: false, segments: [segment.id] })
-    expect((await getReview()).readers).toBe(232)
-  })
-
-  it('says when Resend could not be told', async () => {
-    await prepare()
-    resend.state.restricted = true
-    expect(await updateReader('news@acme.example')).toBe(false)
+  it('shows everyone on a long list', async () => {
+    await addReaders(READERS)
+    for (let n = 0; n < 230; n++) resend.state.contacts.push({ id: `n${n}`, email: `p${n}@x.example`, unsubscribed: false, segments: [resend.state.segments[0].id] })
+    expect((await getReview()).readers).toHaveLength(232)
   })
 })

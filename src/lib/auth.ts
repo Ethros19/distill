@@ -11,7 +11,7 @@ import * as t from './auth-schema'
 import { sendSignInCode } from './auth-email'
 import { getWorkspaceProfile } from './company-config'
 import { isRole, type Role } from './permissions'
-import { unsubscribe } from './subscribers'
+import { removeSubscriber } from './subscribers'
 
 const ac = createAccessControl(defaultStatements)
 
@@ -110,12 +110,10 @@ export async function addPerson(person: { email: string; name: string; role: Rol
   await auth.api.addMember({ body: { userId: user.id, organizationId, role: person.role } })
 }
 
-/** Forget someone who has been removed (and return their address), signing them out everywhere and stopping their weekly email */
-export async function deletePerson(userId: string): Promise<string | null> {
+/** Forget someone who has been removed, signing them out everywhere and stopping their Signals email */
+export async function deletePerson(userId: string): Promise<void> {
   const [gone] = await db.delete(t.authUsers).where(eq(t.authUsers.id, userId)).returning({ email: t.authUsers.email })
-  if (!gone) return null
-  await unsubscribe(gone.email)
-  return gone.email
+  if (gone) await removeSubscriber(gone.email)
 }
 
 /**

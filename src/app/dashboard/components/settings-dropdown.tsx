@@ -95,16 +95,16 @@ export function SettingsDropdown({ isAccountAdmin }: { isAccountAdmin: boolean }
                 Integrations
               </Link>
               <Link
-                href="/dashboard/people"
+                href="/dashboard/users"
                 className={`flex items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-panel-alt ${
-                  pathname.startsWith('/dashboard/people') ? 'text-ink' : 'text-dim'
+                  pathname.startsWith('/dashboard/users') ? 'text-ink' : 'text-dim'
                 }`}
               >
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <circle cx="8" cy="5" r="2.75" stroke="currentColor" strokeWidth="1.2" />
                   <path d="M2.5 14c.6-2.8 2.7-4.25 5.5-4.25S12.9 11.2 13.5 14" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
                 </svg>
-                People
+                Users
               </Link>
             </>
           )}

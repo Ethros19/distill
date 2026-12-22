@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { Review } from '@/lib/newsletter'
 
@@ -12,20 +11,24 @@ const SECONDARY = 'rounded-lg border border-edge px-4 py-2 text-sm font-medium t
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
-export function NewsletterReview({ review, isAccountAdmin }: { review: Review; isAccountAdmin: boolean }) {
+export function NewsletterReview({ review }: { review: Review }) {
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
   const [working, setWorking] = useState(false)
   const [step, setStep] = useState<'send' | 'schedule' | 'refresh' | null>(null)
   const [at, setAt] = useState('')
+  const [adding, setAdding] = useState('')
+  const [filter, setFilter] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const busy = working || refreshing
-  const { draft, readers, unsubscribed, lists, listId } = review
+  const { draft, lists, listId } = review
+  const readers = review.readers.filter((r) => !r.unsubscribed).length
+  const unsubscribed = review.readers.length - readers
   const waiting = draft?.status === 'draft'
   const canSend = waiting && draft.html !== null && draft.ownList && readers > 0
 
-  async function run(body: object, done: string) {
+  async function run(body: object, done: string): Promise<boolean> {
     setWorking(true)
     setError('')
     setNotice('')
@@ -36,18 +39,25 @@ export function NewsletterReview({ review, isAccountAdmin }: { review: Review; i
       setNotice(done)
       setStep(null)
       startRefresh(() => router.refresh())
+      return true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Try again.')
+      return false
     } finally {
       setWorking(false)
     }
   }
+
+  const search = filter.trim().toLowerCase()
+  const shown = review.readers.filter((r) => `${r.name} ${r.email}`.toLowerCase().includes(search))
 
   const makeDraft = () => run({ action: 'draft' }, 'The draft is ready to review.')
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
       <div className="space-y-4">
+        {error && <p role="alert" className="rounded-xl border border-sig-high/30 bg-sig-high/10 px-4 py-3 text-sm text-sig-high">{error}</p>}
+        {notice && <p role="status" className="rounded-xl border border-edge bg-panel px-4 py-3 text-sm text-ink">{notice}</p>}
         <section className="space-y-4 rounded-xl border border-edge bg-panel p-5">
           {!draft && (
             <>
@@ -135,15 +145,62 @@ export function NewsletterReview({ review, isAccountAdmin }: { review: Review; i
               {waiting ? 'Edit in Resend' : 'Open in Resend'}
             </a>
           )}
-          {error && <p role="alert" className="text-sm text-sig-high">{error}</p>}
-          {notice && <p role="status" className="text-sm text-sig-low">{notice}</p>}
         </section>
 
         <section className="space-y-3 rounded-xl border border-edge bg-panel p-5">
-          <h3 className="text-sm font-medium text-ink">Who gets it</h3>
-          <p className="text-sm text-dim">
-            Anyone set to Newsletter or Both on the {isAccountAdmin ? <Link href="/dashboard/people" className="text-accent hover:text-ink">People page</Link> : 'People page'}, and anyone you add to this list in Resend.
-          </p>
+          <h3 className="text-sm font-medium text-ink">Readers{review.readers.length > 0 ? ` (${review.readers.length})` : ''}</h3>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              const emails = adding.split(/[\s,;]+/).filter(Boolean)
+              if (await run({ action: 'add', emails }, `Added ${people(emails.length)}.`)) setAdding('')
+            }}
+            className="space-y-2"
+          >
+            <label className="block text-xs font-medium text-dim">
+              Add people
+              <textarea
+                rows={2}
+                value={adding}
+                onChange={(e) => setAdding(e.target.value)}
+                placeholder="name@company.com, other@company.com"
+                className={`${FIELD} mt-1 block w-full font-normal`}
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" disabled={busy || !adding.trim()} className={SECONDARY}>Add</button>
+              <a href="https://resend.com/audience" target="_blank" rel="noreferrer" className="text-sm text-accent hover:text-ink">Import a long list in Resend</a>
+            </div>
+          </form>
+          {review.readers.length > 10 && (
+            <input aria-label="Search readers" placeholder="Search readers" value={filter} onChange={(e) => setFilter(e.target.value)} className={`${FIELD} w-full`} />
+          )}
+          {review.readers.length === 0 ? (
+            <p className="text-sm text-dim">Nobody is on the list yet.</p>
+          ) : (
+            <ul className="max-h-80 divide-y divide-edge-dim overflow-y-auto">
+              {shown.slice(0, 200).map(({ email, name, unsubscribed: left }) => (
+                <li key={email} className="flex items-center justify-between gap-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm text-ink">{name || email}</p>
+                    {name && <p className="truncate text-xs text-muted">{email}</p>}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {left && <span className="text-xs text-muted">Unsubscribed</span>}
+                    <button
+                      onClick={() => run({ action: 'remove', email }, `Removed ${email}.`)}
+                      disabled={busy}
+                      aria-label={`Remove ${email}`}
+                      className="rounded-lg px-2 py-1 text-xs text-muted hover:text-sig-high disabled:opacity-50"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {shown.length > 200 && <p className="text-xs text-muted">Showing the first 200. Search to find someone else.</p>}
           <label className="block text-xs font-medium text-dim">
             List in Resend
             <select
@@ -157,7 +214,7 @@ export function NewsletterReview({ review, isAccountAdmin }: { review: Review; i
               {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
           </label>
-          <p className="text-xs text-muted">Use a list that is only for this newsletter. Everyone on it gets the newsletter, and Distill takes people off it when you turn their newsletter off.</p>
+          <p className="text-xs text-muted">Everyone on this list gets the newsletter. Changes you make here or in Resend show in both places, and Resend skips anyone who has unsubscribed.</p>
         </section>
       </div>
 
