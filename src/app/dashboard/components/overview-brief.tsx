@@ -100,6 +100,7 @@ export async function OverviewBrief({ overview, synthesisId }: { overview: Overv
                 <div className="space-y-1 text-xs text-muted">
                   <ul className="space-y-1">
                     <MarketSources ids={item.market} rows={rows} />
+                    {item.inside.length === 0 && <li>No direct link to your calls this week</li>}
                     {item.inside.flatMap((id) => {
                       const row = rows.get(id)
                       return row ? [<li key={id}><span className="font-medium">From your side</span>: {clip(firstLine(row), 70)}</li>] : []

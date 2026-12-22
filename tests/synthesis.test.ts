@@ -263,13 +263,15 @@ describe('runSynthesis', () => {
       const news = { id: 'news-1', summary: 'A rival launched', type: 'observation', themes: [], urgency: 2, source: 'rss', contributor: 'Trade News', rawContent: 'x', stream: null }
       const answer = {
         bottom_line: 'A rival moved.',
-        items: [{ title: 'A rival launched', what: 'It did.', why: 'Input 1 asked for it.', action: '', market: ['news-1', 'made-up'], inside: ['input-1'] }],
+        items: [{ title: 'A rival launched', what: 'It did.', why: 'Input 1 asked for it.', action: '', market: ['news-1', 'made-up'] }],
       }
       // Streams, then the first group of news
       beforeEach(() => mockWhere.mockResolvedValueOnce([]).mockResolvedValueOnce([news]))
 
       it('keeps news out of the signals and saves the overview', async () => {
-        mockGenerateText.mockResolvedValueOnce(JSON.stringify(answer))
+        mockGenerateText
+          .mockResolvedValueOnce(JSON.stringify(answer))
+          .mockResolvedValueOnce(JSON.stringify({ connections: [{ item: 1, why: 'Asked for on a call.', action: '', inside: ['input-1'] }] }))
         await runSynthesis()
         expect(mockSynthesize.mock.calls[0][0].map((i: { id: string }) => i.id)).not.toContain('news-1')
         const saved = mockValues.mock.calls[0][0]

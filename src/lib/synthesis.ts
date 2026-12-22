@@ -6,6 +6,7 @@ import { and, eq, gte, lt, ne, or, inArray, isNotNull, isNull, notInArray, desc,
 import type { LLMProvider } from '@/lib/llm/provider'
 import { CONVERSATION_SOURCES, NEWS_SOURCES, WORK_SOURCES } from '@/lib/source-roles'
 import { overviewToMarkdown, writeOverview, type Overview } from '@/lib/overview'
+import { getWorkspaceProfile } from '@/lib/company-config'
 import { matchRelatedWork } from '@/lib/related-work'
 import { getStreams } from '@/lib/stream-config'
 import { refreshSignalImpact } from '@/lib/account-impact'
@@ -142,13 +143,13 @@ export async function loadSynthesisInputs(periodStart: Date, periodEnd: Date) {
   }))
 
   // Load product context for feature-aware synthesis
-  const [ctxRow] = await db
-    .select({ value: settings.value })
-    .from(settings)
-    .where(eq(settings.key, 'product_context'))
-  const productContext = ctxRow?.value || undefined
+  const { companyName, productContext } = await getWorkspaceProfile()
+  const about = [
+    companyName,
+    `Topics they follow:\n${streams.map((s) => `- ${s.label}${s.description ? `: ${s.description}` : ''}`).join('\n')}`,
+  ].filter(Boolean).join('\n')
 
-  return { inside, market, priorSignals, productContext }
+  return { inside, market, priorSignals, productContext, about }
 }
 
 type SynthesisInputs = NonNullable<Awaited<ReturnType<typeof loadSynthesisInputs>>>
@@ -244,7 +245,7 @@ async function linkRelatedWork(ids: string[], found: LLMSignal[], provider: LLMP
   }
 }
 
-async function tryOverview({ inside, market, productContext }: SynthesisInputs, provider: LLMProvider): Promise<Overview | null> {
+async function tryOverview({ inside, market, productContext, about }: SynthesisInputs, provider: LLMProvider): Promise<Overview | null> {
   try {
     const recent = await db
       .select({ overview: syntheses.overview })
@@ -253,7 +254,7 @@ async function tryOverview({ inside, market, productContext }: SynthesisInputs, 
       .orderBy(desc(syntheses.createdAt))
       .limit(3)
     const alreadyTold = recent.flatMap((row) => row.overview?.items.map((item) => item.title) ?? [])
-    return await writeOverview({ inside, market, productContext, alreadyTold }, provider)
+    return await writeOverview({ inside, market, about, productContext, alreadyTold }, provider)
   } catch (err) {
     console.error('[synthesis] overview failed:', err instanceof Error ? err.message : err)
     return null

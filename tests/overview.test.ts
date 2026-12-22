@@ -1,28 +1,52 @@
-import { describe, it, expect } from 'vitest'
-import { overviewToMarkdown, parseOverview } from '@/lib/overview'
+import { describe, it, expect, vi } from 'vitest'
+import type { LLMProvider } from '@/lib/llm/provider'
+import { overviewToMarkdown, parseOverview, writeOverview } from '@/lib/overview'
 import { buildOverviewPrompt, readableText } from '@/lib/llm/overview-prompt'
 
 const input = (id: string, extra = {}) => ({ id, summary: `Summary ${id}`, type: 'observation', themes: [], urgency: 1, source: 'rss', ...extra })
 const item = (market: string[], inside: string[] = []) => ({ title: 'T', what: 'W', why: 'Y', action: '', market, inside })
 
-describe('parseOverview', () => {
-  it('drops made-up sources, and anything left without a market source', () => {
-    const text = JSON.stringify({
-      bottom_line: 'B',
-      items: [item(['m1', 'nope'], ['i1', 'm1']), item(['i1']), item([])],
-      also: [{ text: 'A', market: ['m1'] }, { text: 'No source', market: [] }],
-    })
-    const overview = parseOverview(`Here it is: ${text}`, [input('m1')], [input('i1')])
-    expect(overview.items).toEqual([item(['m1'], ['i1'])])
-    expect(overview.also).toHaveLength(1)
-    expect(overview.marketRead).toBe(1)
+const answer = JSON.stringify({
+  bottom_line: 'B',
+  items: [item(['m1', 'nope']), item(['m2']), item(['i1']), item([])],
+  also: [{ text: 'A', market: ['m1'] }, { text: 'No source', market: [] }],
+})
+const market = [input('m1'), input('m2')]
+const inside = [input('i1', { source: 'granola', content: 'A secret call' })]
+
+it('drops made-up sources, and anything left without a market source', () => {
+  const overview = parseOverview(`Here it is: ${answer}`, market)
+  expect(overview.items).toEqual([item(['m1']), item(['m2'])])
+  expect(overview.also).toHaveLength(1)
+})
+
+describe('writeOverview', () => {
+  const run = async (second: () => Promise<string>) => {
+    const generateText = vi.fn().mockResolvedValueOnce(answer).mockImplementationOnce(second)
+    const overview = await writeOverview({ market, inside }, { generateText } as unknown as LLMProvider)
+    return { overview: overview!, generateText }
+  }
+
+  it('chooses the news without seeing the calls, and keeps items no call mentions', async () => {
+    const { overview, generateText } = await run(async () =>
+      JSON.stringify({ connections: [{ item: 2, why: 'Said on a call', action: 'Reply', inside: ['i1', 'fake'] }, { item: 1, why: 'X', action: '', inside: ['fake'] }] }),
+    )
+    expect(generateText.mock.calls[0][0].prompt).not.toContain('A secret call')
+    expect(generateText.mock.calls[1][0].prompt).toContain('A secret call')
+    expect(overview.items).toEqual([item(['m1']), { ...item(['m2'], ['i1']), why: 'Said on a call', action: 'Reply' }])
+  })
+
+  it('keeps the news when connecting fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { overview } = await run(async () => { throw new Error('down') })
+    expect(overview.items).toEqual([item(['m1']), item(['m2'])])
   })
 })
 
 describe('buildOverviewPrompt', () => {
   it('reads newsletters in full, without their links', () => {
     const content = `First story\n\nhttps://track.example/abc\n${'More detail. '.repeat(10)}Last story`
-    const prompt = buildOverviewPrompt({ market: [input('m1', { source: 'email', content })], inside: [] })
+    const prompt = buildOverviewPrompt({ market: [input('m1', { source: 'email', content })] })
     expect(prompt).toContain('Last story')
     expect(prompt).not.toContain('track.example')
     expect(readableText('a  b\u200b\n\n\nc')).toBe('a b\nc')
