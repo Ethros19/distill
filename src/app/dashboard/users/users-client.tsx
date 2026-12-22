@@ -42,6 +42,10 @@ async function send(url: string, method: string, body?: unknown) {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.')
 
+/** The same columns in every row, so the controls line up even where one is missing */
+const CONTROLS = 'grid w-full shrink-0 grid-cols-[6.5rem_minmax(0,1fr)_3.5rem] items-center gap-3 sm:w-auto sm:grid-cols-[6.5rem_8.5rem_3.5rem]'
+const REMOVE = 'col-start-3 py-1 text-right text-xs text-muted hover:text-sig-high disabled:opacity-50'
+
 function SignalsSwitch({ label, on, disabled, onChange }: { label: string; on: boolean; disabled: boolean; onChange: (on: boolean) => Promise<boolean> }) {
   // Shows the choice at once: the page itself takes a moment to catch up
   const [shown, setShown] = useState(on)
@@ -195,38 +199,40 @@ function PersonRow({ person }: { person: Person }) {
         </p>
         {error && <p role="alert" className="mt-1 text-xs text-sig-high">{error}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <SignalsSwitch label={label} on={person.signals} disabled={busy} onChange={(next) => run(() => setSignals(person.email, person.name, next))} />
-        <select
-          aria-label={`Role for ${label}`}
-          value={person.role}
-          disabled={busy}
-          onChange={(e) => run(() => send(`/api/people/${person.id}`, 'PATCH', { role: e.target.value }))}
-          className="rounded-lg border border-edge bg-canvas px-2 py-1 text-xs text-ink disabled:opacity-50"
-        >
-          {ROLES.map((r) => (
-            <option key={r} value={r}>{ROLE_INFO[r].label}</option>
-          ))}
-        </select>
-        {person.isYou ? null : confirming ? (
-          <>
-            <button
-              disabled={busy}
-              onClick={() => run(() => send(`/api/people/${person.id}`, 'DELETE'))}
-              className="rounded-lg bg-sig-high/10 px-2.5 py-1 text-xs font-medium text-sig-high hover:opacity-80 disabled:opacity-50"
-            >
-              {busy ? 'Removing\u2026' : 'Remove access'}
-            </button>
-            <button onClick={() => setConfirming(false)} className="rounded-lg border border-edge px-2.5 py-1 text-xs text-dim hover:bg-panel-alt">
-              Cancel
-            </button>
-          </>
-        ) : (
-          <button onClick={() => setConfirming(true)} aria-label={`Remove ${label}`} className="rounded-lg px-2.5 py-1 text-xs text-muted hover:text-sig-high">
-            Remove
+      {confirming ? (
+        <div className="flex shrink-0 items-center gap-3">
+          <button
+            disabled={busy}
+            onClick={() => run(() => send(`/api/people/${person.id}`, 'DELETE'))}
+            className="rounded-lg bg-sig-high/10 px-2.5 py-1 text-xs font-medium text-sig-high hover:opacity-80 disabled:opacity-50"
+          >
+            {busy ? 'Removing\u2026' : 'Remove access'}
           </button>
-        )}
-      </div>
+          <button onClick={() => setConfirming(false)} className="rounded-lg border border-edge px-2.5 py-1 text-xs text-dim hover:bg-panel-alt">
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <div className={CONTROLS}>
+          <SignalsSwitch label={label} on={person.signals} disabled={busy} onChange={(next) => run(() => setSignals(person.email, person.name, next))} />
+          <select
+            aria-label={`Role for ${label}`}
+            value={person.role}
+            disabled={busy}
+            onChange={(e) => run(() => send(`/api/people/${person.id}`, 'PATCH', { role: e.target.value }))}
+            className="w-full rounded-lg border border-edge bg-canvas px-2 py-1 text-xs text-ink disabled:opacity-50"
+          >
+            {ROLES.map((r) => (
+              <option key={r} value={r}>{ROLE_INFO[r].label}</option>
+            ))}
+          </select>
+          {!person.isYou && (
+            <button onClick={() => setConfirming(true)} disabled={busy} aria-label={`Remove ${label}`} className={REMOVE}>
+              Remove
+            </button>
+          )}
+        </div>
+      )}
     </li>
   )
 }
@@ -258,19 +264,19 @@ function EmailOnlyRow({ name, email, signals }: Reader) {
   }
 
   return (
-    <li className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+    <li className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
       <div className="min-w-0">
         <p className="truncate text-sm font-medium text-ink">{name || email}</p>
         {name && <p className="truncate text-xs text-muted">{email}</p>}
         {error && <p role="alert" className="mt-1 text-xs text-sig-high">{error}</p>}
       </div>
-      <div className="flex shrink-0 items-center gap-3">
+      <div className={CONTROLS}>
         <SignalsSwitch label={name || email} on={signals} disabled={busy} onChange={(next) => run(() => setSignals(email, name, next))} />
         <button
           onClick={() => run(() => send('/api/people/weekly-email', 'DELETE', { email }))}
           disabled={busy}
           aria-label={`Remove ${name || email}`}
-          className="rounded-lg px-2.5 py-1 text-xs text-muted hover:text-sig-high disabled:opacity-50"
+          className={REMOVE}
         >
           Remove
         </button>
