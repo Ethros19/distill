@@ -69,6 +69,17 @@ export function SettingsDropdown({ isAccountAdmin }: { isAccountAdmin: boolean }
             </svg>
             Email settings
           </Link>
+          <Link
+            href="/dashboard/settings/newsletter"
+            className={`flex items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-panel-alt ${
+              pathname.startsWith('/dashboard/settings/newsletter') ? 'text-ink' : 'text-dim'
+            }`}
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M14.25 1.75L7 9M14.25 1.75l-4.5 12.5L7 9 1.75 6.25l12.5-4.5z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+            </svg>
+            Newsletter
+          </Link>
           {isAccountAdmin && (
             <>
               <Link

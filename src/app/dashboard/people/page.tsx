@@ -42,7 +42,7 @@ export default async function PeoplePage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
         <h2 className="font-display text-xl text-ink">People</h2>
-        <p className="mt-1 text-sm text-dim">Who can sign in, and who gets the weekly email. Newsletter is market news, safe to share. Signals is private and includes your calls. <Link href="/dashboard/settings/email" className="text-accent hover:text-ink">Change how they look</Link>. People sign in with a code sent to their email, so there are no passwords to manage.</p>
+        <p className="mt-1 text-sm text-dim">Who can sign in, and who gets the weekly email. Newsletter is market news, safe to share. It goes out once someone reviews and sends it. Signals is private, includes your calls, and goes out by itself each week. <Link href="/dashboard/settings/email" className="text-accent hover:text-ink">Change how they look</Link>. People sign in with a code sent to their email, so there are no passwords to manage.</p>
       </div>
       <PeopleClient
         people={rows.map(({ userId, role, ...p }) => ({

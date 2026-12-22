@@ -1,23 +1,21 @@
 import { Resend } from 'resend'
 import { appUrl } from './app-url'
-import { UNSUBSCRIBE } from './digest'
-import { editionsFor, type Edition } from './editions'
+import { UNSUBSCRIBE, esc } from './digest'
+import { editionsFor } from './editions'
 import { getEmailConfig } from './integration-config'
 import { listSubscribers } from './subscribers'
 import type { Letter } from './weekly-email'
 
 export interface SendDigestOptions {
-  /** Internal: calls, customers and all */
+  /** Internal: calls, customers and all. The newsletter is never sent from here: see lib/newsletter.ts. */
   signals: Letter
-  /** For anyone. Null when there isn't one this week. */
-  newsletter: Letter | null
   /** Address for links when the app doesn't know its own */
   origin: string
 }
 
 export interface SendResult {
   sent: boolean
-  /** Everyone it went to. Someone who gets both emails is here twice. */
+  /** Everyone it went to, once for each email */
   recipients: string[]
   /** Why some or all of it wasn't sent */
   error?: string
@@ -34,7 +32,7 @@ interface Outgoing {
 const BATCH = 100
 
 /** The configured address under another name */
-function named(from: string, name?: string): string {
+export function named(from: string, name?: string): string {
   const clean = name?.replace(/["<>\\\r\n]/g, '').trim()
   return clean ? `"${clean}" <${from.match(/<([^>]+)>/)?.[1] ?? from}>` : from
 }
@@ -87,23 +85,18 @@ async function deliver(emails: Outgoing[], base: string): Promise<SendResult> {
   return { sent: recipients.length > 0, recipients, error }
 }
 
-/** Send each person on the list the weekly email, or emails, chosen for them */
-export async function sendDigestEmail(options: SendDigestOptions): Promise<SendResult> {
-  const base = appUrl() ?? options.origin
-  const link = (id: string, edition: Edition) => ({
-    page: `${base}/unsubscribe?id=${id}&edition=${edition}`,
-    oneClick: `${base}/api/unsubscribe?id=${id}&edition=${edition}`,
-  })
+/** Send Signals to everyone it was chosen for */
+export async function sendDigestEmail({ signals, origin }: SendDigestOptions): Promise<SendResult> {
+  const base = appUrl() ?? origin
   try {
     const everyone = await listSubscribers()
     const emails = everyone
-      .filter((person) => person.active)
-      .flatMap(({ id, email, edition }) =>
-        editionsFor(edition).flatMap((e) => {
-          const letter = options[e]
-          return letter ? [{ to: email, letter, unsubscribe: link(id, e) }] : []
-        }),
-      )
+      .filter((person) => person.active && editionsFor(person.edition).includes('signals'))
+      .map(({ id, email }) => ({
+        to: email,
+        letter: signals,
+        unsubscribe: { page: `${base}/unsubscribe?id=${id}&edition=signals`, oneClick: `${base}/api/unsubscribe?id=${id}&edition=signals` },
+      }))
     return await deliver(emails, base)
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'Unknown error'
@@ -116,4 +109,10 @@ export async function sendDigestEmail(options: SendDigestOptions): Promise<SendR
 export async function sendTestEmail(letters: Letter[], to: string[], base: string): Promise<SendResult> {
   const tests = letters.map((letter) => ({ ...letter, subject: `[Test] ${letter.subject}` }))
   return deliver(to.flatMap((address) => tests.map((letter) => ({ to: address, letter }))), base)
+}
+
+/** A short note to people who run this, with one link */
+export async function sendNotice(to: string[], notice: { subject: string; lines: string[]; link: string; label: string }): Promise<SendResult> {
+  const html = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#222222;">${notice.lines.map((line) => `<p>${esc(line)}</p>`).join('')}<p><a href="${esc(notice.link)}">${esc(notice.label)}</a></p></div>`
+  return deliver(to.map((address) => ({ to: address, letter: { subject: notice.subject, html } })), notice.link)
 }

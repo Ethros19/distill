@@ -4,6 +4,7 @@ import { PersonExistsError, addPerson, getAccess } from '@/lib/auth'
 import { sendWelcome } from '@/lib/auth-email'
 import { getWorkspaceProfile } from '@/lib/company-config'
 import { SUBSCRIPTIONS } from '@/lib/editions'
+import { updateReader } from '@/lib/newsletter'
 import { ROLES, hasRole } from '@/lib/permissions'
 import { addSubscriber, setEdition } from '@/lib/subscribers'
 
@@ -26,14 +27,19 @@ export async function POST(request: NextRequest) {
   const { email, name, role, edition } = parsed.data
   if (role === 'emailOnly') {
     if (edition === 'off') return NextResponse.json({ error: 'Choose which weekly email they get.' }, { status: 422 })
-    return (await addSubscriber(email, name, edition))
-      ? NextResponse.json({ added: true }, { status: 201 })
-      : NextResponse.json({ error: 'That person is already on the list. Change their email below.' }, { status: 409 })
+    if (await addSubscriber(email, name, edition)) {
+      await updateReader(email)
+      return NextResponse.json({ added: true }, { status: 201 })
+    }
+    return NextResponse.json({ error: 'That person is already on the list. Change their email below.' }, { status: 409 })
   }
 
   try {
     await addPerson({ email, name, role })
-    if (edition !== 'off') await setEdition(email, name, edition)
+    if (edition !== 'off') {
+      await setEdition(email, name, edition)
+      await updateReader(email)
+    }
   } catch (error) {
     if (error instanceof PersonExistsError) return NextResponse.json({ error: 'That person already has access.' }, { status: 409 })
     console.error('[people] add failed:', error)

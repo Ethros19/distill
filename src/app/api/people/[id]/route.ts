@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { APIError } from 'better-auth/api'
 import { auth, deletePerson, getAccess, getOrganizationId } from '@/lib/auth'
+import { updateReader } from '@/lib/newsletter'
 import { hasRole, isRole } from '@/lib/permissions'
+import { removeSubscriber } from '@/lib/subscribers'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -43,7 +45,9 @@ export async function DELETE(request: NextRequest, { params }: Params) {
       headers: request.headers,
       body: { memberIdOrEmail: (await params).id, organizationId: await getOrganizationId() },
     })
-    await deletePerson(member.userId)
+    const email = await deletePerson(member.userId)
+    // If Resend can't be reached they stay on file, switched off, and the next sync takes them off the list
+    if (email && (await updateReader(email, { removing: true }))) await removeSubscriber(email)
     return NextResponse.json({ removed: true })
   } catch (error) {
     return failed(error)

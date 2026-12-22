@@ -14,6 +14,9 @@ vi.mock('@/lib/synthesis', () => ({
 const mockBuildLetters = vi.fn()
 vi.mock('@/lib/weekly-email', () => ({ buildLetters: (...args: unknown[]) => mockBuildLetters(...args) }))
 
+const mockPrepareNewsletter = vi.fn()
+vi.mock('@/lib/newsletter', () => ({ prepareNewsletter: (...args: unknown[]) => mockPrepareNewsletter(...args) }))
+
 // Mock email module
 const mockSendDigestEmail = vi.fn()
 vi.mock('@/lib/email', () => ({
@@ -205,11 +208,24 @@ describe('Synthesis cron route', () => {
         signalCount: 3,
         digestSent: true,
         recipients: ['a@b.com'],
+        newsletter: 'none',
       })
       expect(mockBuildLetters).toHaveBeenCalledWith(run, 'http://localhost')
-      expect(mockSendDigestEmail).toHaveBeenCalledExactlyOnceWith({ ...letters, origin: 'http://localhost' })
+      expect(mockSendDigestEmail).toHaveBeenCalledExactlyOnceWith({ signals: letters.signals, origin: 'http://localhost' })
+      expect(mockPrepareNewsletter).not.toHaveBeenCalled()
       // The run itself is never rewritten
       expect(mockDbUpdateSet).not.toHaveBeenCalled()
+    })
+
+    it('only drafts the newsletter, and reports a draft that failed', async () => {
+      const newsletter = { subject: 'N', html: 'n' }
+      mockBuildLetters.mockResolvedValue({ ...letters, newsletter })
+      mockPrepareNewsletter.mockResolvedValueOnce({ status: 'ready' }).mockResolvedValueOnce({ status: 'failed', error: 'no access' })
+      expect(await (await GET(makeRequest('Bearer test-secret'))).json()).toMatchObject({ newsletter: 'ready' })
+      expect(mockPrepareNewsletter).toHaveBeenCalledWith(run, newsletter, 'http://localhost')
+      const response = await GET(makeRequest('Bearer test-secret'))
+      expect(response.status).toBe(500)
+      expect(await response.json()).toMatchObject({ digestSent: true, newsletter: 'failed', digestError: 'no access' })
     })
 
     it('reports a newsletter that could not be written, and still sends Signals', async () => {

@@ -144,7 +144,7 @@ export function EmailSettings({
       const { design: stored } = await send<{ design: EmailDesign }>('/api/settings/email', 'PUT', design)
       setSaved(stored)
       setDesign(stored)
-      return 'Saved. The next weekly email will use this.'
+      return 'Saved. The next weekly email will use this. To change a newsletter that is waiting for review, update it on the Newsletter page.'
     })
 
   const test = (edition: Edition | 'both') =>

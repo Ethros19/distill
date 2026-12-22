@@ -1,0 +1,51 @@
+export const dynamic = 'force-dynamic'
+
+import type { Metadata } from 'next'
+import { headers } from 'next/headers'
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { getAccess } from '@/lib/auth'
+import { NewsletterError, getReview, type Review } from '@/lib/newsletter'
+import { hasRole } from '@/lib/permissions'
+import { NewsletterReview } from './newsletter-review'
+
+export const metadata: Metadata = { title: 'Newsletter | Distill' }
+
+async function load(): Promise<{ review: Review } | { problem: string }> {
+  try {
+    return { review: await getReview() }
+  } catch (error) {
+    if (error instanceof NewsletterError) return { problem: error.message }
+    console.error('[newsletter] page failed:', error)
+    return { problem: "Couldn't reach Resend. Reload the page to try again." }
+  }
+}
+
+export default async function NewsletterPage() {
+  const access = await getAccess(await headers())
+  if (!access || !hasRole(access.role, 'contentAdmin')) redirect('/dashboard')
+  const isAccountAdmin = hasRole(access.role, 'accountAdmin')
+  const result = await load()
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="font-display text-xl text-ink">Newsletter</h2>
+        <p className="mt-1 text-sm text-dim">
+          Distill writes a draft each week. Nobody gets it until someone here sends it.{' '}
+          <Link href="/dashboard/settings/email" className="text-accent hover:text-ink">Change how it looks</Link>.
+        </p>
+      </div>
+      {'review' in result ? (
+        <NewsletterReview review={result.review} isAccountAdmin={isAccountAdmin} />
+      ) : (
+        <div role="alert" className="rounded-xl border border-edge bg-panel p-5 text-sm text-ink">
+          {result.problem}
+          {isAccountAdmin && (
+            <> <Link href="/dashboard/integrations#email" className="text-accent hover:text-ink">Open Integrations</Link></>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

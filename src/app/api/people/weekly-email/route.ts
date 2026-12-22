@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
 import { SUBSCRIPTIONS } from '@/lib/editions'
+import { updateReader } from '@/lib/newsletter'
 import { hasRole } from '@/lib/permissions'
 import { removeSubscriber, setEdition, unsubscribe } from '@/lib/subscribers'
 
@@ -23,6 +24,7 @@ export async function PUT(request: NextRequest) {
   const { email, name, edition } = parsed.data
   if (edition === 'off') await unsubscribe(email)
   else await setEdition(email, name, edition)
+  await updateReader(email)
   return NextResponse.json({ edition })
 }
 
@@ -31,6 +33,10 @@ export async function DELETE(request: NextRequest) {
   if (!(await isAdmin(request))) return forbidden()
   const parsed = DeleteSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 422 })
+  // Nothing would be left to put this right later, so Resend goes first
+  if (!(await updateReader(parsed.data.email, { removing: true }))) {
+    return NextResponse.json({ error: "Couldn't take them off the newsletter list in Resend. Try again." }, { status: 502 })
+  }
   await removeSubscriber(parsed.data.email)
   return NextResponse.json({ removed: true })
 }

@@ -61,7 +61,7 @@ const INK = '#141414'
 const BODY = '#44443f'
 const QUIET = '#5f5f59'
 
-const esc = (s: string) =>
+export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
 export function formatDateRange(start: Date, end: Date): string {

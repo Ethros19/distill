@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { updateReader } from '@/lib/newsletter'
 import { findSubscriber, unsubscribeFrom } from '@/lib/subscribers'
 
 /**
@@ -8,7 +9,10 @@ import { findSubscriber, unsubscribeFrom } from '@/lib/subscribers'
 export async function POST(request: NextRequest) {
   const id = request.nextUrl.searchParams.get('id') ?? ''
   const subscriber = await findSubscriber(id)
-  if (subscriber) await unsubscribeFrom(subscriber, request.nextUrl.searchParams.get('edition'))
+  if (subscriber) {
+    await unsubscribeFrom(subscriber, request.nextUrl.searchParams.get('edition'))
+    await updateReader(subscriber.email)
+  }
 
   // Mail apps need a plain answer; people get a page
   const oneClick = (await request.text()).includes('List-Unsubscribe=One-Click')
