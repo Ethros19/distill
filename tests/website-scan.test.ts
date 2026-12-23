@@ -81,3 +81,54 @@ describe('scanWebsite', () => {
     expect(state?.error).toContain("Couldn't open")
   })
 })
+
+describe('product pages', () => {
+  const described = 'We make ovens. '.repeat(5) + '\n\nBaking\n- Timers \u2713\n- Steam \u2717\nOrders\n- Quotes \u2713'
+  const answers = (description: object, links: object) => generateText.mockReset().mockResolvedValueOnce(JSON.stringify(description)).mockResolvedValueOnce(JSON.stringify(links))
+  const same = { changes: [], description: described }
+  const scan = async (force = true) => (await scanWebsite({ website: 'example.com', force }))!
+  beforeEach(() => {
+    store.set('product_context', described)
+    pages['/orders'] = `<p>Quotes. ${text}</p>`
+    pages['/'] += '<a href="/orders">Orders</a>'
+  })
+
+  it('suggests real pages for released features, by number, without the front page', async () => {
+    // Pages: 1 platform.html, 2 orders. Topics: 1 Baking, 2 Baking: Timers, 3 Orders, 4 Orders: Quotes
+    answers(same, { links: [{ topic: 1, place: 1 }, { topic: 2, place: 1 }, { topic: 3, place: 2 }, { topic: 4, place: 9 }, { topic: 9, place: 1 }] })
+    const { proposal } = await scan()
+    expect(proposal).toEqual({ changes: [], links: [{ name: 'Baking', url: 'https://example.com/platform.html' }, { name: 'Orders', url: 'https://example.com/orders' }] })
+    const { prompt } = generateText.mock.calls[1][0]
+    expect(prompt).toContain('2. Baking: Timers')
+    expect(prompt).not.toMatch(/Steam|https:\/\/example.com\/\n/)
+    expect(store.has('product_links')).toBe(false)
+  })
+
+  it('asks only about topics without a working page, and weekly not about ones already answered', async () => {
+    store.set('product_links', JSON.stringify([{ name: 'baking', url: 'https://example.com/b' }, { name: 'Orders', url: 'https://example.com/old', gone: true }]))
+    answers(same, { links: [{ topic: 2, place: 2 }] })
+    expect((await scan()).proposal?.links).toEqual([{ name: 'Orders', url: 'https://example.com/orders' }])
+    expect(generateText.mock.calls[1][0].prompt).toContain('1. Baking: Timers\n2. Orders\n')
+    await clearProposal()
+    pages['/'] += '<p>New</p>'
+    answers(same, { links: [{ topic: 2, place: 2 }] })
+    expect((await scan(false)).proposal).toBeUndefined()
+    answers(same, { links: [{ topic: 2, place: 2 }] })
+    expect((await scan()).proposal?.links).toHaveLength(1)
+  })
+
+  it('can link to a section of a page, but not to a menu that is on all of them', async () => {
+    const menu = '<div id="menu"><h2>Menu</h2>Everything we make, from ovens to timers and more</div>'
+    pages = Object.fromEntries(Object.entries(pages).map(([path, html]) => [path, menu + html]))
+    pages['/platform.html'] += '<section class="x" id="timers"><h2>Timers</h2><p>Know to the second when each loaf is done.</p></section><div id="empty"></div>'
+    answers(same, { links: [{ topic: 1, place: 1 }, { topic: 2, place: 2 }] })
+    expect((await scan()).proposal?.links?.map((l) => l.url)).toEqual(['https://example.com/platform.html', 'https://example.com/platform.html#timers'])
+    expect(generateText.mock.calls[1][0].prompt).not.toMatch(/#menu|#empty/)
+  })
+
+  it('keeps the new description when matching pages fails, and says so', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    generateText.mockReset().mockResolvedValueOnce(JSON.stringify({ changes: ['x'], description: described })).mockResolvedValueOnce('no')
+    expect(await scan()).toMatchObject({ linksFailed: true, proposal: { changes: ['x'], text: described } })
+  })
+})

@@ -34,6 +34,8 @@ export interface NewsletterContent {
   newsletter: Newsletter
   /** Input id to its public page, for the inputs that have one */
   links: Map<string, { url: string; label: string }>
+  /** For each story in order, the page that shows how the product helps */
+  helpPages?: (string | undefined)[]
 }
 
 export interface Brand {
@@ -101,7 +103,7 @@ function kit({ look }: EmailDesign) {
     typed: (text: string, style = '') => text.split(/\n\s*\n/).filter((part) => part.trim()).map((part) => p(esc(part).replace(/\n/g, '<br>'), style)).join(''),
     h2: (text: string) => `<h2 style="margin:0 0 10px;font-size:21px;line-height:1.3;color:${INK};">${esc(text)}</h2>`,
     small: (html: string) => p(html, `font-size:14px;color:${QUIET};`),
-    labelled: (label: string, text: string) => p(`<strong style="color:${ink};">${label}:</strong> ${esc(text)}`),
+    labelled: (label: string, text: string, after = '') => p(`<strong style="color:${ink};">${label}:</strong> ${esc(text)}${after}`),
     line: `<div style="margin:4px 0 16px;border-top:1px solid #d3cfc6;font-size:0;line-height:0;">&nbsp;</div>`,
     /** Straight on the sheet, lined up with the text inside the panels */
     open: (html: string) => `<div class="open" style="padding:12px 28px 14px;">${html}</div>`,
@@ -163,7 +165,7 @@ const h1 = (text: string) => `<h1 class="title" style="margin:0 0 14px;font-size
 const unsubscribe = `<a href="${UNSUBSCRIBE}" style="color:${QUIET};text-decoration:underline;">Unsubscribe</a> from this weekly email.`
 
 /** For anyone: takes nothing but the newsletter, links to published sources, and what the company typed in */
-export function renderNewsletter({ newsletter, periodStart, periodEnd, links }: NewsletterContent, design: EmailDesign, brand: Brand): string {
+export function renderNewsletter({ newsletter, periodStart, periodEnd, links, helpPages = [] }: NewsletterContent, design: EmailDesign, brand: Brand): string {
   const set = design.newsletter
   const k = kit(design)
   const sources = (ids: string[]) => {
@@ -186,7 +188,7 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links }: 
     ),
     ...newsletter.items
       .slice(0, set.stories)
-      .map((item) => k.panel(k.h2(item.title) + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + (set.help && item.help ? k.labelled('How we help', item.help) : '') + sources(item.market))),
+      .map((item, i) => k.panel(k.h2(item.title) + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + (set.help && item.help ? k.labelled('How we help', item.help, helpPages[i] ? ` ${k.a(helpPages[i], 'See how it works')}` : '') : '') + sources(item.market))),
     set.also && newsletter.also.length > 0
       ? k.panel(k.h2('Also this week') + newsletter.also.map((fact) => k.p(esc(fact.text)) + sources(fact.market)).join(k.line))
       : '',

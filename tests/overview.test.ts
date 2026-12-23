@@ -107,6 +107,7 @@ describe('how the product helps', () => {
     expect(read(story(1, help(1)), story(2, help(3)), story(3, help()))).toEqual(['We help', undefined, undefined])
     expect(read(story(1, help(1)), story(2, help(2)), story(3, help(1)))).toEqual(['We help', 'We help', undefined])
     expect(read(story(1, 'odd'), story(2, null), story(3))).toEqual([undefined, undefined, undefined])
+    expect(parseNewsletter(JSON.stringify({ headline: 'H', intro: 'I', items: [story(1, help(2, 1))] }), [{ market: [] }], ['a', 'b']).items[0].helpFrom).toEqual(['b', 'a'])
   })
 })
 

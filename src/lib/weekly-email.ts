@@ -7,6 +7,7 @@ import { readDesign, type EmailDesign } from './email-design'
 import { SAMPLE_NEWSLETTER, SAMPLE_SIGNALS } from './email-samples'
 import type { Newsletter } from './overview'
 import { workTitle } from './related-work'
+import { helpPages } from './product-pages'
 import { inputs, settings, signals, syntheses, type Synthesis } from './schema'
 import { NEWS_SOURCES } from './source-roles'
 
@@ -74,6 +75,11 @@ export async function publicLinks(newsletter: Pick<Newsletter, 'items' | 'also'>
   )
 }
 
+async function linksFor(newsletter: Newsletter): Promise<Pick<NewsletterContent, 'links' | 'helpPages'>> {
+  const [links, pages] = await Promise.all([publicLinks(newsletter), helpPages(newsletter)])
+  return { links, helpPages: pages }
+}
+
 async function signalsContent(run: Synthesis): Promise<SignalsContent> {
   const rows = await db.select().from(signals).where(eq(signals.synthesisId, run.id))
   // Work already in hand, by title
@@ -127,7 +133,7 @@ export async function buildLetters(run: Synthesis, origin: string): Promise<{ si
   return {
     signals: signalsLetter(content, design, brand),
     newsletter: newsletter
-      ? newsletterLetter({ newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, links: await publicLinks(newsletter) }, design, brand)
+      ? newsletterLetter({ newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, ...(await linksFor(newsletter)) }, design, brand)
       : null,
   }
 }
@@ -148,7 +154,7 @@ export async function buildLatest(edition: Edition, design: EmailDesign, base: s
   }
   const newsletter = run?.overview?.newsletter
   const content = newsletter
-    ? { newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, links: await publicLinks(newsletter) }
+    ? { newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, ...(await linksFor(newsletter)) }
     : SAMPLE_NEWSLETTER
   return { ...newsletterLetter(content, design, brand), sample: !newsletter }
 }

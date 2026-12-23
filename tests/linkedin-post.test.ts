@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { store, runs, generateText, publicLinks, getEmailLogo } = vi.hoisted(() => ({
+const { store, runs, generateText, publicLinks, helpPages, getEmailLogo } = vi.hoisted(() => ({
   store: new Map<string, string>(),
   runs: [] as { id: string; overview: unknown }[],
   generateText: vi.fn(),
   publicLinks: vi.fn(),
+  helpPages: vi.fn(),
   getEmailLogo: vi.fn(),
 }))
 
@@ -24,6 +25,7 @@ vi.mock('@/lib/db', () => ({
 }))
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme', productContext: 'SECRET ROADMAP' }) }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({ generateText }) }))
+vi.mock('@/lib/product-pages', () => ({ helpPages }))
 vi.mock('@/lib/weekly-email', () => ({ publicLinks, getEmailLogo, getEmailDesign: async () => ({ look: { color: '#4f46e5', logo: true }, newsletter: { socials: { linkedin: '' } } }) }))
 
 import { drawLinkedInImage, editLinkedInPost, getLinkedInPosts, writeLinkedInPost } from '@/lib/linkedin-post'
@@ -51,6 +53,7 @@ beforeEach(() => {
   runs.splice(0, runs.length, run('run-1'))
   generateText.mockReset().mockResolvedValue(JSON.stringify({ stories: [2, 2, 9], paragraphs: ['First.', 'Second?'], image }))
   getEmailLogo.mockReset().mockResolvedValue(null)
+  helpPages.mockReset().mockResolvedValue([])
   publicLinks.mockReset().mockResolvedValue(new Map([['b', { url: 'https://news.example/oven', label: 'news.example' }]]))
 })
 
@@ -65,6 +68,14 @@ describe('LinkedIn post', () => {
     expect(prompt).toContain('2. An oven recall.')
     expect(`${system}${prompt}`).not.toMatch(/PRIVATE|SECRET|call-1/)
     expect(publicLinks.mock.calls[0][0].also.map((s: { market: string[] }) => s.market)).toEqual([['b']])
+  })
+
+  it('offers a first comment with the link where the product fits, and keeps it out of the post', async () => {
+    expect((await getLinkedInPosts('ethan')).comments).toEqual([null, null])
+    helpPages.mockResolvedValue(['https://acme.example/flour'])
+    await writeLinkedInPost('ethan', 'me')
+    expect((await getLinkedInPosts('ethan')).comments).toEqual(['PRIVATE PITCH\n\nSee how it works: https://acme.example/flour', null])
+    expect(JSON.stringify(generateText.mock.calls)).not.toMatch(/PITCH|acme.example/)
   })
 
   it('writes in the voice asked for and keeps both', async () => {

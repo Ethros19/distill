@@ -47,6 +47,14 @@ export default async function DashboardPage() {
   const lastSynthesisLabel = latest
     ? `Last synthesis: ${formatRelativeTime(latest.createdAt)}`
     : 'No synthesis yet'
+  const { state, links } = websiteScan
+  const productNews = state?.proposal?.text
+    ? { text: 'Your website says something new about your product.', action: 'Review the update' }
+    : links.some((l) => l.gone)
+      ? { text: 'A page your newsletter links to has moved or gone.', action: 'Fix the link' }
+      : state?.proposal
+        ? { text: 'Your website has pages your newsletter could link to.', action: 'Review them' }
+        : null
 
   return (
     <div className="space-y-6">
@@ -68,13 +76,13 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {websiteScan.state?.proposal && (
+      {productNews && (
         <Link
           href="/dashboard/product-context"
           className="block rounded-xl border border-accent/40 bg-accent-wash px-5 py-3 text-sm text-ink hover:border-accent"
         >
-          Your website says something new about your product.{' '}
-          <span className="font-medium text-accent">Review the update &rarr;</span>
+          {productNews.text}{' '}
+          <span className="font-medium text-accent">{productNews.action} &rarr;</span>
         </Link>
       )}
 

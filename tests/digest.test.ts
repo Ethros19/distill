@@ -138,6 +138,10 @@ describe('renderNewsletter', () => {
     expect(html.match(/How we help/g)).toHaveLength(1)
     expect(html).toContain('We draft &lt;b&gt;quotes&lt;/b&gt;.')
     expect(renderNewsletter(helped, design({ newsletter: { help: false } }), brand)).not.toContain('How we help')
+    expect(html).not.toContain('See how it works')
+    const linked = renderNewsletter({ ...helped, helpPages: ['https://acme.example/q?a=1&b=2', 'https://acme.example/unused'] }, design(), brand)
+    expect(linked.match(/See how it works/g)).toHaveLength(1)
+    expect(linked).toContain('href="https://acme.example/q?a=1&amp;b=2"')
   })
 
   it('leaves out what is turned off, and a button without a link', () => {

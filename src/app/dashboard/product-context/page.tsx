@@ -36,6 +36,7 @@ export default async function ProductContextPage() {
           initialUpdatedAt={row?.updatedAt?.toISOString() ?? null}
           initialWebsite={scan.website}
           initialScan={scan.state}
+          initialLinks={scan.links}
         />
       </div>
     </div>

@@ -7,6 +7,7 @@ import { FIGURE_MAX, HEX, LINE_MAX, VOICES, type Voice } from './linkedin-voice'
 import { buildLinkedInPrompt, linkedInSystemPrompt } from './llm/linkedin-prompt'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import type { Newsletter } from './overview'
+import { helpPages } from './product-pages'
 import { settings, syntheses } from './schema'
 import { strategyRules } from './strategy'
 import { getStrategy } from './strategy-settings'
@@ -94,6 +95,8 @@ export interface LinkedInPosts {
   /** The story Distill would pick, once it has been asked */
   suggested: number | null
   posts: Partial<Record<Voice, Post>>
+  /** For each story, a first comment that links to the product. Kept out of the post, and null where the product doesn't fit. */
+  comments: (string | null)[]
   /** The company's colour, from the email settings */
   brandColor: string
   companyName: string | null
@@ -105,11 +108,13 @@ export interface LinkedInPosts {
 export async function getLinkedInPosts(userId: string): Promise<LinkedInPosts> {
   const [run, saved, { companyName }, design] = await Promise.all([latest(), readSaved(userId), getWorkspaceProfile(), getEmailDesign()])
   const current = run && saved?.synthesisId === run.id ? saved : null
+  const pages = run ? await helpPages(run.newsletter) : []
   return {
     synthesisId: run?.id ?? null,
     stories: run ? storiesOf(run.newsletter).map((s) => s.title) : [],
     suggested: current?.suggested ?? null,
     posts: current?.posts ?? {},
+    comments: run ? storiesOf(run.newsletter).map((_, i) => (pages[i] ? `${run.newsletter.items[i].help}\n\nSee how it works: ${pages[i]}` : null)) : [],
     brandColor: design.look.color,
     companyName: companyName ?? null,
     companyPage: design.newsletter.socials.linkedin || null,

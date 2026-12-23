@@ -25,7 +25,7 @@ async function send(body: object): Promise<{ post?: Post; suggested?: number | n
 const edits = ({ text, image: { figure, line, color } }: Post) => ({ text, figure, line, color })
 const same = (a: Post, b: Post | undefined) => b !== undefined && JSON.stringify(edits(a)) === JSON.stringify(edits(b))
 
-export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion, posts: saved, companyName, companyPage, brandColor }: LinkedInPosts) {
+export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion, posts: saved, comments, companyName, companyPage, brandColor }: LinkedInPosts) {
   const router = useRouter()
   const [voice, setVoice] = useState<Voice>('me')
   const [posts, setPosts] = useState(saved)
@@ -53,6 +53,7 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
   const name = companyName ?? 'the company'
   const open = voice === 'company' && companyPage ? companyPage : FEED
   const story = choice ?? post?.story ?? suggested
+  const comment = post ? comments[post.story - 1] : null
   const over = post ? post.text.length - POST_MAX : 0
 
   function clear() {
@@ -128,6 +129,17 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
     }
     window.open(open, '_blank', 'noopener')
     setNotice('Copied. Start a post on LinkedIn, paste it in and add the image.')
+  }
+
+  async function copyComment() {
+    if (!comment) return
+    clear()
+    try {
+      await navigator.clipboard.writeText(comment)
+      setNotice('Copied. Once your post is up, paste this as the first comment.')
+    } catch {
+      setError("Your browser didn't allow copying. Select the text and copy it yourself.")
+    }
   }
 
   return (
@@ -219,6 +231,14 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
                 </div>
               )}
 
+              {comment && (
+                <div className="space-y-2 rounded-lg bg-panel-alt p-4 text-sm">
+                  <p className="font-medium text-ink">Suggested first comment</p>
+                  <p className="text-dim">Your product answers this story. The post doesn&apos;t mention it, so you can add this under it if you want to.</p>
+                  <p className="whitespace-pre-line break-words text-ink">{comment}</p>
+                  <button type="button" onClick={copyComment} className={SECONDARY}>Copy comment</button>
+                </div>
+              )}
             </div>
             <div className="space-y-3">
               <p className="text-xs font-medium text-dim">Suggested image</p>

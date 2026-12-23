@@ -44,6 +44,8 @@ export interface Newsletter {
     why: string
     /** How the company's own product does this job. Only where a released feature does. */
     help?: string
+    /** The released features that help rests on, to find the page that shows them */
+    helpFrom?: string[]
     market: string[]
   }[]
   also: { text: string; market: string[] }[]
@@ -114,7 +116,7 @@ export function parseNewsletter(text: string, stories: { market: string[] }[], f
   const checked = traced(items).map(({ help, ...item }) => {
     const real = help && help.features.length > 0 && help.features.every((n) => features[n - 1]) && helped < MAX_HELP
     if (real) helped++
-    return real ? { ...item, help: help.text } : item
+    return real ? { ...item, help: help.text, helpFrom: help.features.map((n) => features[n - 1]) } : item
   })
   const newsletter = { headline, intro, items: checked, also: traced(also) }
   if (newsletter.items.length === 0) throw new Error('The newsletter had no stories')
