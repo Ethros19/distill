@@ -28,6 +28,7 @@ Thumbs.db
 
 # Claude Code
 .claude/settings.local.json
+.claude/launch.json
 .claude.json
 .mcp.json
 .mcp.local.json
@@ -44,6 +45,7 @@ specs/
 .vbw-planning/
 
 # Misc
+notepad.md
 cookies.txt
 tsconfig.tsbuildinfo
 .aidesigner/*
