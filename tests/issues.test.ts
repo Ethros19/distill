@@ -22,7 +22,7 @@ vi.mock('@/lib/weekly-email', () => ({
   publicLinks: async () => new Map([['m1', { url: 'https://news.example/a', label: 'news.example' }]]),
 }))
 
-import { followBroadcast, publicIssues, publishIssue, unpublishIssue } from '@/lib/issues'
+import { followBroadcast, publicIssues, publishByHand, publishIssue, unpublishIssue } from '@/lib/issues'
 
 const story = (title: string, market: string[], help?: string) => ({ title, what: 'W', why: 'Y', market, ...(help ? { help, helpFrom: ['Secret: feature'] } : {}) })
 const NOW = Date.parse('2026-12-24T09:00:00Z')
@@ -56,6 +56,12 @@ describe('publishing an issue', () => {
     design.help = false
     await publishIssue('r')
     expect(JSON.stringify(await publicIssues())).not.toContain('We help')
+  })
+
+  it('keeps the day it was written when it is added by hand', async () => {
+    Object.assign(state.run as object, { createdAt: new Date('2026-12-14T07:00:00Z') })
+    await publishByHand('r')
+    expect((await publicIssues())[0]).toMatchObject({ at: '2026-12-14T07:00:00.000Z', slug: '2026-12-14-roses' })
   })
 
   it('does nothing without a newsletter', async () => {

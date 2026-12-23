@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { EmailDesignSchema } from '@/lib/email-design'
-import { draftIssue, newsView, publicIssues, publishIssue, unpublishIssue } from '@/lib/issues'
+import { draftIssue, newsView, publicIssues, publishByHand, unpublishIssue } from '@/lib/issues'
 import { renderForPasting, renderIssue, renderPage } from '@/lib/news-html'
 import { PageSettingsSchema } from '@/lib/newsletter-page'
 import { getPhoto, isPhoto, savePage, savePhoto } from '@/lib/page-store'
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
         await savePhoto(body.photo)
         return NextResponse.json({ ok: true })
       case 'publish':
-        return (await publishIssue(body.id)) ? NextResponse.json({ ok: true }) : NextResponse.json({ error: 'That newsletter is gone. Reload the page.' }, { status: 404 })
+        return (await publishByHand(body.id)) ? NextResponse.json({ ok: true }) : NextResponse.json({ error: 'That newsletter is gone. Reload the page.' }, { status: 404 })
       case 'remove':
         await unpublishIssue(body.id, true)
         return NextResponse.json({ ok: true })

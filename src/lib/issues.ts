@@ -171,6 +171,12 @@ export async function publishIssue(id: string, at = new Date().toISOString(), sc
   return true
 }
 
+/** Puts an issue on the page by hand, under the day it was written, so older ones added later stay in order */
+export async function publishByHand(id: string): Promise<boolean> {
+  const run = await getRun(id)
+  return run ? publishIssue(id, run.createdAt.toISOString()) : false
+}
+
 /** Takes an issue off the page. By hand, it stays off. */
 export async function unpublishIssue(id: string, byHand: boolean): Promise<void> {
   const { take } = await getSavedIssue(id)
