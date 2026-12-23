@@ -1,11 +1,22 @@
 'use client'
 
-import { Can } from './can'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { useState, useEffect, useRef } from 'react'
 
 const STORAGE_KEY = 'distill-help-seen'
 
+/** True for every role: this sits outside the part of the page that knows who is signed in */
+const STEPS = [
+  ['Read the Distillation', 'What happened in your market this week, why it matters to you, and what to do next.'],
+  ['Look at the signals', 'Patterns in your own calls and feedback, with the evidence behind each one.'],
+  ['Add what you hear', 'Paste a customer comment with + Add Feedback. It counts in the next weekly synthesis.'],
+  ['Share the news', 'Publish turns the week\u2019s market news into something you can post.'],
+]
+
+/** Opens the help for the page someone is on. A short welcome shows the first time. */
 export function HelpButton() {
+  const inPublish = usePathname().startsWith('/dashboard/publish')
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
@@ -20,13 +31,13 @@ export function HelpButton() {
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
+      <Link
+        href={inPublish ? '/dashboard/help/publish' : '/dashboard/help'}
         className="rounded-lg px-2 py-1.5 text-sm text-dim transition-colors hover:bg-panel-alt hover:text-ink"
         aria-label="Help"
       >
         ?
-      </button>
+      </Link>
       <HelpModal open={open} onClose={() => setOpen(false)} />
     </>
   )
@@ -67,7 +78,7 @@ function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
     >
       <div className="p-6">
         <div className="flex items-center justify-between">
-          <h3 className="font-display text-lg text-ink">How to use Distill</h3>
+          <h3 className="font-display text-lg text-ink">Welcome to Distill</h3>
           <button
             type="button"
             onClick={onClose}
@@ -85,61 +96,18 @@ function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
         </div>
 
         <ol className="mt-5 space-y-4 text-sm text-dim">
-          <li className="flex gap-3">
-            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-wash text-xs font-medium text-accent">
-              1
-            </span>
-            <div>
-              <p className="font-medium text-ink">Add feedback</p>
-              <p className="mt-0.5">
-                Click <span className="font-medium text-ink">+ Add Feedback</span> to
-                paste customer quotes, support tickets, or team observations.
-              </p>
-            </div>
-          </li>
-          <li className="flex gap-3">
-            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-wash text-xs font-medium text-accent">
-              2
-            </span>
-            <div>
-              <p className="font-medium text-ink"><Can role="contentAdmin" fallback="Wait for the weekly synthesis">Run a synthesis</Can></p>
-              <p className="mt-0.5">
-                <Can role="contentAdmin" fallback="Distill analyzes everything each week and surfaces patterns.">
-                  Hit <span className="font-medium text-ink">Run Synthesis</span> to let
-                  Distill analyze your inputs and surface patterns.
-                </Can>
-              </p>
-            </div>
-          </li>
-          <li className="flex gap-3">
-            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-wash text-xs font-medium text-accent">
-              3
-            </span>
-            <div>
-              <p className="font-medium text-ink">Review signals</p>
-              <p className="mt-0.5">
-                Signals are ranked by strength.{' '}
-                <Can role="contentAdmin" fallback="Open one to see the evidence behind it.">
-                  Triage them with status filters&mdash;accept, reject, or mark for later.
-                </Can>
-              </p>
-            </div>
-          </li>
-          <li className="flex gap-3">
-            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-wash text-xs font-medium text-accent">
-              4
-            </span>
-            <div>
-              <p className="font-medium text-ink">Track themes</p>
-              <p className="mt-0.5">
-                The sidebar aggregates recurring themes across syntheses so you
-                can spot trends over time.
-              </p>
-            </div>
-          </li>
+          {STEPS.map(([title, text], i) => (
+            <li key={title} className="flex gap-3">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-wash text-xs font-medium text-accent">{i + 1}</span>
+              <div>
+                <p className="font-medium text-ink">{title}</p>
+                <p className="mt-0.5">{text}</p>
+              </div>
+            </li>
+          ))}
         </ol>
 
-        <div className="mt-6">
+        <div className="mt-6 space-y-3 text-center">
           <button
             type="button"
             onClick={onClose}
@@ -147,6 +115,7 @@ function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
           >
             Got it
           </button>
+          <Link href="/dashboard/help" onClick={onClose} className="inline-block text-sm text-accent hover:text-ink">Read the help</Link>
         </div>
       </div>
     </dialog>

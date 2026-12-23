@@ -1,7 +1,10 @@
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { getCurrentAccess } from '@/lib/current-access'
 import { hasRole } from '@/lib/permissions'
+import { PublishIntro } from './intro'
+import { INTRO_COOKIE } from './intro-cookie'
 import { PublishNav } from './publish-nav'
 
 export default async function PublishLayout({ children }: { children: ReactNode }) {
@@ -23,6 +26,7 @@ export default async function PublishLayout({ children }: { children: ReactNode 
           <p className="mt-1 text-sm text-dim">Share the week&apos;s news with your own network.</p>
         </div>
       )}
+      <PublishIntro admin={admin} startOpen={(await cookies()).get(INTRO_COOKIE)?.value !== 'closed'} />
       {children}
     </div>
   )
