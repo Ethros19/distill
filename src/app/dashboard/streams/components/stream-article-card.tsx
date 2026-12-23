@@ -43,7 +43,7 @@ export function StreamArticleCard({ article }: { article: StreamArticle }) {
             href={article.feedUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="truncate text-accent hover:underline"
+            className="relative z-10 truncate text-accent hover:underline"
           >
             Source
           </a>

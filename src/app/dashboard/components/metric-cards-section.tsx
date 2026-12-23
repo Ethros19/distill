@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
 import { signals, inputs } from '@/lib/schema'
-import { count, gte, eq, desc, sql } from 'drizzle-orm'
+import { count, gte, eq, desc, sql, isNotNull } from 'drizzle-orm'
 import { getStreams } from '@/lib/stream-config'
 import { labelFromStreams } from '@/lib/stream-utils'
 
@@ -25,6 +25,7 @@ export async function MetricCardsSection() {
     db
       .select({ stream: inputs.stream, streamCount: count() })
       .from(inputs)
+      .where(isNotNull(inputs.stream))
       .groupBy(inputs.stream)
       .orderBy(desc(sql`count(*)`))
       .limit(1),

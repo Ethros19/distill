@@ -1,18 +1,20 @@
 import { db } from '@/lib/db'
 import { syntheses, signals } from '@/lib/schema'
-import { asc, sql } from 'drizzle-orm'
+import { desc, sql } from 'drizzle-orm'
 import { SignalTrendChart } from './charts/signal-trend-chart'
 
 export async function SignalTrendSection() {
   // Get the last 24 syntheses
-  const runs = await db
+  const latestRuns = await db
     .select({
       id: syntheses.id,
       createdAt: syntheses.createdAt,
     })
     .from(syntheses)
-    .orderBy(asc(syntheses.createdAt))
+    .orderBy(desc(syntheses.createdAt))
     .limit(24)
+  // Oldest first, the way the chart reads
+  const runs = latestRuns.reverse()
 
   if (runs.length === 0) {
     return (

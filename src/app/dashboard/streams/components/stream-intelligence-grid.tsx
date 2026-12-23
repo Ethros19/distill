@@ -59,14 +59,16 @@ export async function StreamIntelligenceGrid({
           )
 
           return (
-            <Link
+            <div
               key={stream}
-              href={`/dashboard/streams/${stream}`}
-              className="group rounded-xl border border-edge bg-panel p-5 transition-colors hover:border-accent/40"
+              className="group relative rounded-xl border border-edge bg-panel p-5 transition-colors hover:border-accent/40"
             >
               <div className="mb-3 flex items-baseline justify-between">
                 <h3 className="text-sm font-medium text-ink group-hover:text-accent">
-                  {label}
+                  {/* Covers the whole card. The article's own link sits above it. */}
+                  <Link href={`/dashboard/streams/${stream}`} className="after:absolute after:inset-0 after:rounded-xl">
+                    {label}
+                  </Link>
                 </h3>
                 <span className="inline-flex items-center gap-1 font-mono text-xs text-dim">
                   <TrendIndicator trend={volume?.trend} />
@@ -97,7 +99,7 @@ export async function StreamIntelligenceGrid({
                     />
                   </div>
                 )}
-            </Link>
+            </div>
           )
         })}
       </div>
