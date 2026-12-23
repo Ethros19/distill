@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { inputs, signals } from '@/lib/schema'
 import type { Overview } from '@/lib/overview'
 import { NEWS_SOURCES } from '@/lib/source-roles'
+import { CARD_GRID } from './card-grid'
 
 type Source = { id: string; source: string; contributor: string; feedUrl: string | null; rawContent: string; createdAt: Date }
 
@@ -75,66 +76,67 @@ export async function OverviewBrief({ overview, synthesisId }: { overview: Overv
   }
 
   return (
-    <div className="space-y-6">
-      <p className="font-display text-xl leading-snug text-ink">{overview.bottomLine}</p>
-
-      <ol className="divide-y divide-edge-dim border-t border-edge-dim">
+    <div className="space-y-4">
+      <ol className={CARD_GRID}>
         {overview.items.map((item, i) => {
           const signal = signalFor(item.inside)
           return (
-            <li key={i} className="grid gap-x-4 gap-y-3 py-6 sm:grid-cols-[2rem_1fr]">
-              <span className="font-mono text-lg text-muted" aria-hidden="true">{i + 1}</span>
-              <div className="max-w-3xl space-y-3">
-                <h3 className="text-base font-semibold leading-snug text-ink">{item.title}</h3>
-                <p className="text-sm leading-relaxed text-dim">{item.what}</p>
-                <p className="text-sm leading-relaxed text-ink">
+            <li key={i} className="rounded-xl border border-edge bg-panel p-5 sm:p-6">
+              <h3 className="flex gap-3 font-semibold leading-snug text-ink">
+                {/* Most important first */}
+                <span className="font-normal text-muted" aria-hidden="true">{i + 1}</span>
+                <span className="text-pretty">{item.title}</span>
+              </h3>
+              <p className="mt-3 text-[15px] leading-relaxed text-dim">{item.what}</p>
+              <div className="mb-5 mt-4 space-y-3 rounded-lg bg-panel-alt px-4 py-3 text-[15px] leading-relaxed text-ink">
+                <p>
                   <span className="font-semibold">Why it matters: </span>
                   {item.why}
                 </p>
                 {item.action && (
-                  <p className="text-sm leading-relaxed text-accent">
-                    <span className="font-semibold">Next step: </span>
+                  <p>
+                    <span className="font-semibold text-accent">Next step: </span>
                     {item.action}
                   </p>
                 )}
-                <div className="space-y-1 text-xs text-muted">
-                  <ul className="space-y-1">
-                    <MarketSources ids={item.market} rows={rows} />
-                    {item.inside.length === 0 && <li>No direct link to your calls this week</li>}
-                    {item.inside.flatMap((id) => {
-                      const row = rows.get(id)
-                      return row ? [<li key={id}><span className="font-medium">From your side</span>: {clip(firstLine(row), 70)}</li>] : []
-                    })}
-                  </ul>
-                  {signal && (
-                    <Link href={`/dashboard/signals/${signal.id}`} className="inline-block pt-1 text-dim underline-offset-2 hover:text-ink hover:underline">
-                      Related internal signal: {clip(signal.statement, 90)} &rarr;
-                    </Link>
-                  )}
-                </div>
+              </div>
+              <div className="border-t border-edge-dim pt-3 text-xs text-dim">
+                <ul className="space-y-1">
+                  <MarketSources ids={item.market} rows={rows} />
+                  {item.inside.length === 0 && <li>No direct link to your calls this week</li>}
+                  {item.inside.flatMap((id) => {
+                    const row = rows.get(id)
+                    return row ? [<li key={id}><span className="font-medium">From your side</span>: {clip(firstLine(row), 70)}</li>] : []
+                  })}
+                </ul>
+                {signal && (
+                  <Link href={`/dashboard/signals/${signal.id}`} className="mt-2 inline-block text-accent underline-offset-2 hover:underline">
+                    Related internal signal: {clip(signal.statement, 90)}
+                  </Link>
+                )}
               </div>
             </li>
           )
         })}
+        {overview.also.length > 0 && (
+          // Takes the space beside the last story, or a row of its own
+          <li className={`rounded-xl border border-edge bg-panel p-5 sm:p-6 ${overview.items.length % 2 === 0 ? 'md:col-span-2' : ''}`}>
+            <h3 className="font-semibold text-ink">Also worth knowing</h3>
+            <ul className={`mt-3 ${overview.items.length % 2 === 0 ? 'gap-x-10 md:columns-2' : ''}`}>
+              {overview.also.map((fact, i) => (
+                <li key={i} className="break-inside-avoid pb-4 text-[15px] leading-relaxed text-dim last:pb-0">
+                  {fact.text}
+                  <ul className="mt-1 text-xs">
+                    <MarketSources ids={fact.market.slice(0, 2)} rows={rows} />
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </li>
+        )}
       </ol>
 
-      {overview.also.length > 0 && (
-        <div className="border-t border-edge-dim pt-5">
-          <h3 className="text-sm font-semibold text-ink">Also worth knowing</h3>
-          <ul className="mt-3 max-w-3xl space-y-3">
-            {overview.also.map((fact, i) => (
-              <li key={i} className="text-sm leading-relaxed text-dim">
-                {fact.text}
-                <ul className="mt-0.5 text-xs text-muted">
-                  <MarketSources ids={fact.market.slice(0, 2)} rows={rows} />
-                </ul>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <p className="text-xs text-muted">
+      <p className="text-xs text-dim">
         {`Drawn from ${overview.marketRead} articles and newsletters.`}
       </p>
     </div>

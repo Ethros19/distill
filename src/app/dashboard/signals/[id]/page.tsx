@@ -177,7 +177,7 @@ export default async function SignalDetailPage({
       {/* Signal header */}
       <div className="animate-fade-up">
         <div
-          className={`rounded-xl border border-edge border-l-[3px] bg-panel p-6 ${strengthColor(signal.strength)}`}
+          className={`rounded-xl border border-t-[3px] border-edge bg-panel p-6 ${strengthColor(signal.strength)}`}
         >
           <div className="flex items-start justify-between gap-3">
             <h1 className="text-lg font-semibold leading-relaxed text-ink">
@@ -227,7 +227,7 @@ export default async function SignalDetailPage({
         <h2 className="text-sm font-medium uppercase tracking-wider text-dim">
           Reasoning
         </h2>
-        <p className="text-sm leading-relaxed text-dim">{signal.reasoning}</p>
+        <p className="max-w-3xl text-sm leading-relaxed text-dim">{signal.reasoning}</p>
       </div>
 
       {/* Suggested action */}
@@ -239,7 +239,7 @@ export default async function SignalDetailPage({
           <h2 className="text-sm font-medium uppercase tracking-wider text-dim">
             Suggested Action
           </h2>
-          <div className="flex gap-2 text-sm text-accent">
+          <div className="flex max-w-3xl gap-2 text-sm text-accent">
             <span className="shrink-0">&rarr;</span>
             <span>{signal.suggestedAction}</span>
           </div>

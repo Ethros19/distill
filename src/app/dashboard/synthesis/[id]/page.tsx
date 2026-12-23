@@ -25,7 +25,7 @@ function formatDateRange(start: Date, end: Date): string {
 function NarrativeProse({ markdown }: { markdown: string }) {
   return (
     <div
-      className="narrative-prose"
+      className="narrative-prose max-w-3xl"
       dangerouslySetInnerHTML={{ __html: narrativeHtml(markdown) }}
     />
   )

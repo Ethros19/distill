@@ -18,7 +18,7 @@ export function CopyContextButton({ context }: CopyContextProps) {
   return (
     <button
       onClick={handleCopy}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-edge px-3 py-1.5 text-sm font-medium text-dim transition-colors hover:border-accent/30 hover:text-accent"
+      className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg border border-edge px-3 py-1.5 text-sm font-medium text-dim transition-colors hover:border-accent/30 hover:text-accent"
     >
       {copied ? (
         <>

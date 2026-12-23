@@ -93,9 +93,11 @@ export default async function DashboardPage() {
           synthesisCount={synthesisCount}
           unprocessedCount={unprocessedCount}
           unsynthesizedCount={unsynthesizedCount}
-          brief={latest?.overview ? <OverviewBrief overview={latest.overview} synthesisId={latest.id} /> : undefined}
+          lead={latest?.overview?.bottomLine}
         />
       </div>
+
+      {latest?.overview && <OverviewBrief overview={latest.overview} synthesisId={latest.id} />}
 
       {/* Intelligence sections */}
       <div className="animate-fade-up" style={{ animationDelay: setupComplete ? '120ms' : '200ms' }}>

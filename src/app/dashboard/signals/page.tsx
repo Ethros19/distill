@@ -6,6 +6,7 @@ import { syntheses, signals, SIGNAL_STATUSES } from '@/lib/schema'
 import { eq, desc, gte, and, or, ilike, inArray, getTableColumns } from 'drizzle-orm'
 import Link from 'next/link'
 import { Can } from '../components/can'
+import { CARD_GRID } from '../components/card-grid'
 import { SignalCard } from '../components/signal-card'
 import { periodLabels, startOfPeriod } from '../lib/periods'
 import { signalStatusLabel } from '../components/format-utils'
@@ -154,15 +155,9 @@ export default async function SignalsPage({
           </div>
 
           {signalRows.length > 0 ? (
-            shown.map((signal, i) => (
-              <div
-                key={signal.id}
-                className="animate-fade-up"
-                style={{ animationDelay: `${140 + Math.min(i, 6) * 60}ms` }}
-              >
-                <SignalCard signal={signal} />
-              </div>
-            ))
+            <div className={CARD_GRID}>
+              {shown.map((signal) => <SignalCard key={signal.id} signal={signal} />)}
+            </div>
           ) : (
             <div
               className="animate-fade-up py-8 text-center"

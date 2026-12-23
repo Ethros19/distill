@@ -8,9 +8,9 @@ import { signalStatusBadge, signalStatusLabel } from './format-utils'
 import { formatRevenue } from '@/lib/revenue'
 
 export function strengthColor(strength: number): string {
-  if (strength >= 5) return 'border-l-sig-high'
-  if (strength >= 3) return 'border-l-sig-mid'
-  return 'border-l-sig-low'
+  if (strength >= 5) return 'border-t-sig-high'
+  if (strength >= 3) return 'border-t-sig-mid'
+  return 'border-t-sig-low'
 }
 
 function strengthBadge(strength: number): string {
@@ -52,85 +52,67 @@ function buildContext(signal: Signal): string {
 }
 
 export function SignalCard({ signal }: { signal: Signal }) {
+  const reach = accountReach(signal)
   return (
-    <div
-      className={`rounded-xl border border-edge border-l-[3px] bg-panel p-5 ${strengthColor(signal.strength)}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <h3 className="font-medium leading-snug text-ink">
-          <Link
-            href={`/dashboard/signals/${signal.id}`}
-            className="hover:text-accent transition-colors"
-          >
-            {signal.statement}
-          </Link>
-        </h3>
-        <div className="flex shrink-0 items-center gap-2">
-          <Can
-            role="contentAdmin"
-            fallback={
-              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${signalStatusBadge(signal.status)}`}>
-                {signalStatusLabel(signal.status)}
-              </span>
-            }
-          >
-            <SignalStatusDropdown signalId={signal.id} status={signal.status} />
-          </Can>
-          <span
-            className={`flex h-7 w-7 items-center justify-center rounded-full font-mono text-xs font-semibold ${strengthBadge(signal.strength)}`}
-          >
-            {signal.strength}
+    <div className={`flex h-full flex-col rounded-xl border border-t-[3px] border-edge bg-panel p-5 sm:p-6 ${strengthColor(signal.strength)}`}>
+      <div className="flex items-center justify-between gap-3 text-xs text-dim">
+        <p className="flex flex-wrap items-center gap-2">
+          <span className={`rounded-full px-2 py-0.5 font-semibold ${strengthBadge(signal.strength)}`}>Strength {signal.strength}</span>
+          <span>
+            {signal.evidence.length} supporting input{signal.evidence.length !== 1 ? 's' : ''}
           </span>
-        </div>
+          {reach && (
+            <span
+              className="rounded-full bg-accent/10 px-2 py-0.5 font-medium text-accent"
+              title="Known accounts behind this signal's evidence, and their combined ARR"
+            >
+              {reach}
+            </span>
+          )}
+        </p>
+        <Can
+          role="contentAdmin"
+          fallback={
+            <span className={`shrink-0 rounded-full px-2 py-0.5 font-medium ${signalStatusBadge(signal.status)}`}>
+              {signalStatusLabel(signal.status)}
+            </span>
+          }
+        >
+          <SignalStatusDropdown signalId={signal.id} status={signal.status} />
+        </Can>
       </div>
 
-      <p className="mt-2.5 text-sm leading-relaxed text-dim">
-        {signal.reasoning}
-      </p>
+      <h3 className="mt-3 text-pretty font-semibold leading-snug text-ink">
+        <Link href={`/dashboard/signals/${signal.id}`} className="transition-colors hover:text-accent">
+          {signal.statement}
+        </Link>
+      </h3>
 
-      <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        <span>
-          {signal.evidence.length} supporting input
-          {signal.evidence.length !== 1 ? 's' : ''}
-        </span>
-        {accountReach(signal) && (
-          <span
-            className="rounded-full bg-accent/10 px-2 py-0.5 font-medium text-accent"
-            title="Known accounts behind this signal's evidence, and their combined ARR"
-          >
-            {accountReach(signal)}
-          </span>
-        )}
-      </p>
+      <p className="mt-3 text-[15px] leading-relaxed text-dim">{signal.reasoning}</p>
 
       {signal.suggestedAction && (
-        <div className="mt-3 flex gap-2 text-sm text-accent">
-          <span className="shrink-0">&rarr;</span>
-          <span>{signal.suggestedAction}</span>
-        </div>
+        <p className="mt-4 rounded-lg bg-panel-alt px-4 py-3 text-[15px] leading-relaxed text-ink">
+          <span className="font-semibold text-accent">Next step: </span>
+          {signal.suggestedAction}
+        </p>
       )}
 
-      <div className="mt-3 flex items-end justify-between">
-        {signal.themes && signal.themes.length > 0 ? (
+      <div className="mt-auto pt-5">
+        <div className="flex items-end justify-between gap-3">
           <div className="flex flex-wrap gap-1.5">
-            {signal.themes.map((theme) => (
-              <span
-                key={theme}
-                className="rounded-full bg-panel-alt px-2.5 py-0.5 text-[11px] font-medium text-dim"
-              >
-                {theme}
+            {signal.themes?.map((theme) => (
+              <span key={theme} className="rounded-full bg-panel-alt px-2.5 py-0.5 text-[11px] font-medium text-dim">
+                {theme.replace(/_/g, ' ')}
               </span>
             ))}
           </div>
-        ) : (
-          <div />
-        )}
-        <CopyContextButton context={buildContext(signal)} />
-      </div>
+          <CopyContextButton context={buildContext(signal)} />
+        </div>
 
-      <Can role="contentAdmin" fallback={signal.notes && <p className="mt-3 border-t border-edge-dim pt-3 text-xs italic text-dim">Note: {signal.notes}</p>}>
-        <InlineNotes signalId={signal.id} initialNotes={signal.notes} />
-      </Can>
+        <Can role="contentAdmin" fallback={signal.notes && <p className="mt-3 border-t border-edge-dim pt-3 text-xs italic text-dim">Note: {signal.notes}</p>}>
+          <InlineNotes signalId={signal.id} initialNotes={signal.notes} />
+        </Can>
+      </div>
     </div>
   )
 }

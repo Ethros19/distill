@@ -6,6 +6,7 @@ import { signals, syntheses } from '@/lib/schema'
 import { eq, gte, and, sql, getTableColumns } from 'drizzle-orm'
 import { signalOrderBy } from '@/lib/signal-ranking'
 import { SignalCard } from '../../components/signal-card'
+import { CARD_GRID } from '../../components/card-grid'
 import { Synopsis } from '../../components/synopsis'
 import { periodLabels, startOfPeriod } from '../../lib/periods'
 
@@ -82,16 +83,8 @@ export default async function ThemeDetailPage({
           No signals found{isFiltered ? ` for ${periodLabels[period].toLowerCase()}` : ''}
         </p>
       ) : (
-        <div className="space-y-4">
-          {matching.map((signal, i) => (
-            <div
-              key={signal.id}
-              className="animate-fade-up"
-              style={{ animationDelay: `${80 + Math.min(i, 6) * 60}ms` }}
-            >
-              <SignalCard signal={signal} />
-            </div>
-          ))}
+        <div className={CARD_GRID}>
+          {matching.map((signal) => <SignalCard key={signal.id} signal={signal} />)}
         </div>
       )}
     </div>

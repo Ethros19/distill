@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import type { Synthesis } from '@/lib/schema'
-import type { ReactNode } from 'react'
 import { narrativeHtml } from '@/lib/narrative-html'
 import { TriggerButton } from './trigger-button'
 
@@ -33,7 +32,7 @@ function NarrativeProse({ markdown }: { markdown: string }) {
 
   return (
     <div
-      className="narrative-prose"
+      className="narrative-prose max-w-3xl"
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )
@@ -44,14 +43,14 @@ export function SynthesisHeader({
   synthesisCount = 0,
   unprocessedCount = 0,
   unsynthesizedCount = 0,
-  brief,
+  lead,
 }: {
   synthesis: Synthesis | null
   synthesisCount?: number
   unprocessedCount?: number
   unsynthesizedCount?: number
-  /** The written overview, when this run has one */
-  brief?: ReactNode
+  /** The week in a sentence or two, when this run has an overview. Its stories go below. */
+  lead?: string
 }) {
   if (!synthesis) {
     return (
@@ -127,8 +126,8 @@ export function SynthesisHeader({
       </div>
 
       {/* Narrative prose or fallback stats */}
-      {brief ? (
-        brief
+      {lead ? (
+        <p className="max-w-4xl text-pretty font-display text-2xl leading-snug text-ink">{lead}</p>
       ) : synthesis.digestMarkdown ? (
         <NarrativeProse markdown={synthesis.digestMarkdown} />
       ) : (
