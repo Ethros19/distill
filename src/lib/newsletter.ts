@@ -268,7 +268,7 @@ const versionOf = (b: Broadcast) =>
 /** Everything the review page shows. Changes nothing. */
 export async function getReview(): Promise<Review> {
   const { resend } = await connect()
-  const [saved, draft, segments] = [await read(SEGMENT), await currentDraft(), await call(() => resend.segments.list({ limit: 100 }))]
+  const [saved, draft, segments] = await Promise.all([read(SEGMENT), currentDraft(), call(() => resend.segments.list({ limit: 100 }))])
   const listId = segments.data.find((s) => s.id === saved[SEGMENT])?.id ?? null
   const [contacts, broadcast] = await Promise.all([
     listId ? listContacts(resend, listId) : [],

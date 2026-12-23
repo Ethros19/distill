@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { cache } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { db } from '@/lib/db'
@@ -31,7 +32,8 @@ function strengthBadge(strength: number): string {
   return 'bg-sig-low/10 text-sig-low'
 }
 
-async function getSignal(id: string) {
+/** Once per page view: the title and the page both need it */
+const getSignal = cache(async (id: string) => {
   if (!UUID_REGEX.test(id)) return null
 
   const [signal] = await db
@@ -40,7 +42,7 @@ async function getSignal(id: string) {
     .where(eq(signals.id, id))
 
   return signal ?? null
-}
+})
 
 export async function generateMetadata({
   params,
@@ -62,47 +64,38 @@ export default async function SignalDetailPage({
   const signal = await getSignal(id)
   if (!signal) notFound()
 
-  const [linearConfigured, streams] = await Promise.all([isLinearConfigured(), getStreams()])
+  const evidenceIds = validEvidenceIds(signal.evidence)
+  const workIds = validEvidenceIds(signal.relatedWork ?? [])
 
-  // Find prev/next signals (same synthesis, in the default impact order, then id)
-  const siblings = await db
-    .select({ id: signals.id })
-    .from(signals)
-    .where(eq(signals.synthesisId, signal.synthesisId))
-    .orderBy(...signalOrderBy('impact'), signals.id)
+  const [linearConfigured, streams, siblings, evidenceInputs, workRows, accountInfo, briefContext] = await Promise.all([
+    isLinearConfigured(),
+    getStreams(),
+    // Prev/next: same synthesis, in the default impact order, then id
+    db
+      .select({ id: signals.id })
+      .from(signals)
+      .where(eq(signals.synthesisId, signal.synthesisId))
+      .orderBy(...signalOrderBy('impact'), signals.id),
+    evidenceIds.length > 0 ? db.select().from(inputs).where(inArray(inputs.id, evidenceIds)) : [],
+    workIds.length > 0
+      ? db
+          .select({ id: inputs.id, rawContent: inputs.rawContent, summary: inputs.summary })
+          .from(inputs)
+          .where(inArray(inputs.id, workIds))
+      : [],
+    // Known accounts behind the evidence (empty until accounts are set up)
+    getSignalAccounts(signal),
+    loadBriefContext(signal),
+  ])
 
   const currentIdx = siblings.findIndex((s) => s.id === signal.id)
   const prevSignalId = currentIdx > 0 ? siblings[currentIdx - 1].id : null
   const nextSignalId = currentIdx < siblings.length - 1 ? siblings[currentIdx + 1].id : null
 
-  // Resolve evidence inputs
-  const evidenceIds = validEvidenceIds(signal.evidence)
-  const evidenceInputs =
-    evidenceIds.length > 0
-      ? await db
-          .select()
-          .from(inputs)
-          .where(inArray(inputs.id, evidenceIds))
-      : []
-
   // Work already in hand, in the order it was matched
-  const workIds = validEvidenceIds(signal.relatedWork ?? [])
-  const workRows =
-    workIds.length > 0
-      ? await db
-          .select({ id: inputs.id, rawContent: inputs.rawContent, summary: inputs.summary })
-          .from(inputs)
-          .where(inArray(inputs.id, workIds))
-      : []
   const relatedWork = workIds.flatMap((id) => workRows.find((row) => row.id === id) ?? [])
 
-  // Known accounts behind the evidence (empty until accounts are set up)
-  const accountInfo = await getSignalAccounts(signal)
-  const briefPayload = renderBriefPayload(
-    await loadBriefContext(signal),
-    signal.agentSpec ?? null,
-    signal.agentSpecGeneratedAt ?? null,
-  )
+  const briefPayload = renderBriefPayload(briefContext, signal.agentSpec ?? null, signal.agentSpecGeneratedAt ?? null)
   const reach = accountReach(signal)
 
   // Build prompt-ready context block
@@ -429,7 +422,7 @@ export default async function SignalDetailPage({
               <div
                 key={input.id}
                 className="animate-fade-up rounded-xl border border-edge bg-panel p-4"
-                style={{ animationDelay: `${380 + i * 60}ms` }}
+                style={{ animationDelay: `${380 + Math.min(i, 6) * 60}ms` }}
               >
                 <div className="flex items-start justify-between gap-3">
                   <p className="text-sm leading-relaxed text-ink">

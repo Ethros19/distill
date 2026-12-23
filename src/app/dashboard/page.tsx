@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
 import { db } from '@/lib/db'
-import { syntheses, signals, inputs } from '@/lib/schema'
+import { syntheses, inputs } from '@/lib/schema'
 import { eq, desc, and, gt, count, notInArray, sql } from 'drizzle-orm'
 import { WORK_SOURCES } from '@/lib/source-roles'
 import { getWebsiteScan } from '@/lib/website-scan'
@@ -15,7 +15,7 @@ import { SynthesisHeader } from './components/synthesis-header'
 import { formatRelativeTime } from './components/synthesis-header'
 
 export default async function DashboardPage() {
-  const [[latest], [{ value: unprocessedCount }], [{ value: synthesisCount }], setupStatus, websiteScan] = await Promise.all([
+  const [[latest], [{ value: unprocessedCount }], [{ value: synthesisCount }], [{ value: unsynthesizedCount }], setupStatus, websiteScan] = await Promise.all([
     db
       .select()
       .from(syntheses)
@@ -28,24 +28,20 @@ export default async function DashboardPage() {
     db
       .select({ value: count() })
       .from(syntheses),
+    // None when there is no synthesis yet
+    db
+      .select({ value: count() })
+      .from(inputs)
+      .where(
+        and(
+          eq(inputs.status, 'processed'),
+          notInArray(inputs.source, WORK_SOURCES),
+          gt(inputs.createdAt, sql`(select max(${syntheses.createdAt}) from ${syntheses})`),
+        ),
+      ),
     getSetupStatus(),
     getWebsiteScan(),
   ])
-
-  const highStrength = latest
-    ? await db
-        .select({ value: count() })
-        .from(signals)
-        .where(eq(signals.synthesisId, latest.id))
-        .then(([r]) => r.value)
-    : 0
-
-  const [{ value: unsynthesizedCount }] = latest
-    ? await db
-        .select({ value: count() })
-        .from(inputs)
-        .where(and(eq(inputs.status, 'processed'), notInArray(inputs.source, WORK_SOURCES), gt(inputs.createdAt, latest.createdAt)))
-    : [{ value: 0 }]
 
   const setupComplete = isSetupComplete(setupStatus)
   const lastSynthesisLabel = latest

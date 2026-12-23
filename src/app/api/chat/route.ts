@@ -102,6 +102,8 @@ export async function POST(request: NextRequest) {
           const messageStream = client.messages.stream({
             model,
             max_tokens: 8192,
+            // Later turns resend everything so far; this lets the API reuse it
+            cache_control: { type: 'ephemeral' },
             system,
             messages: convo,
             tools: anthropicTools,
@@ -117,16 +119,17 @@ export async function POST(request: NextRequest) {
             )
             convo.push({ role: 'assistant', content: final.content })
 
-            const toolResults: Anthropic.ToolResultBlockParam[] = []
-            for (const toolUse of toolUses) {
-              send({ type: 'tool', name: toolUse.name })
-              const result = await executeChatTool(toolUse.name, toolUse.input)
-              toolResults.push({
-                type: 'tool_result',
-                tool_use_id: toolUse.id,
-                content: result,
-              })
-            }
+            // Read-only lookups, so they can all run at once
+            const toolResults = await Promise.all(
+              toolUses.map(async (toolUse): Promise<Anthropic.ToolResultBlockParam> => {
+                send({ type: 'tool', name: toolUse.name })
+                return {
+                  type: 'tool_result',
+                  tool_use_id: toolUse.id,
+                  content: await executeChatTool(toolUse.name, toolUse.input),
+                }
+              }),
+            )
             convo.push({ role: 'user', content: toolResults })
             continue
           }

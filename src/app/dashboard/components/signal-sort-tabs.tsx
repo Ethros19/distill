@@ -16,6 +16,7 @@ export function SignalSortTabs({ sorts, activeSort, defaultSort }: SignalSortTab
 
   function hrefFor(value: string) {
     const params = new URLSearchParams(searchParams.toString())
+    params.delete('page')
     if (value === defaultSort) params.delete('sort')
     else params.set('sort', value)
     const qs = params.toString()

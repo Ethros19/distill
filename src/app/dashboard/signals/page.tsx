@@ -3,17 +3,22 @@ export const dynamic = 'force-dynamic'
 import { Suspense } from 'react'
 import { db } from '@/lib/db'
 import { syntheses, signals, SIGNAL_STATUSES } from '@/lib/schema'
-import { eq, desc, gte, lt, and, or, ilike, getTableColumns } from 'drizzle-orm'
+import { eq, desc, gte, and, or, ilike, inArray, getTableColumns } from 'drizzle-orm'
 import Link from 'next/link'
 import { Can } from '../components/can'
 import { SignalCard } from '../components/signal-card'
-import { periodLabels, startOfPeriod, endOfPeriod } from '../lib/periods'
+import { periodLabels, startOfPeriod } from '../lib/periods'
 import { signalStatusLabel } from '../components/format-utils'
 import { SignalTrendSection } from '../components/signal-trend-section'
 import { StatusFilterTabs } from '../components/status-filter-tabs'
 import { SignalSearch } from '../components/signal-search'
 import { SignalSortTabs } from '../components/signal-sort-tabs'
+import { contains } from '@/lib/like'
 import { parseSignalSort, signalOrderBy, SIGNAL_SORTS, SIGNAL_SORT_LABELS, DEFAULT_SIGNAL_SORT, type SignalSort } from '@/lib/signal-ranking'
+
+const PAGE_SIZE = 20
+const PAGE_LINK =
+  'rounded-lg border border-edge px-3 py-1.5 text-xs font-medium text-dim transition-colors hover:bg-panel-alt hover:text-ink'
 
 const SORT_HINTS: Record<SignalSort, string> = {
   impact: 'Strength blended with the number of accounts and the ARR behind the evidence',
@@ -25,58 +30,47 @@ const SORT_HINTS: Record<SignalSort, string> = {
 export default async function SignalsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ period?: string; status?: string; q?: string; sort?: string }>
+  searchParams: Promise<{ period?: string; status?: string; q?: string; sort?: string; page?: string }>
 }) {
-  const { period, status, q, sort: sortParam } = await searchParams
+  const { period, status, q, sort: sortParam, page } = await searchParams
   const sort = parseSignalSort(sortParam)
   const isFiltered = period && period in periodLabels
   const validStatus = status && (SIGNAL_STATUSES as readonly string[]).includes(status)
     ? (status as (typeof SIGNAL_STATUSES)[number])
     : undefined
-  const searchPattern = q ? `%${q}%` : null
+  const matches = [
+    validStatus && eq(signals.status, validStatus),
+    q && or(ilike(signals.statement, contains(q)), ilike(signals.reasoning, contains(q))),
+  ].filter((c) => !!c)
 
-  const [latest] = await db
-    .select()
-    .from(syntheses)
-    .orderBy(desc(syntheses.createdAt))
-    .limit(1)
+  const latestRun = db.select({ id: syntheses.id }).from(syntheses).orderBy(desc(syntheses.createdAt)).limit(1)
+  const since = isFiltered ? startOfPeriod(period) : null
+  const [[latest], signalRows] = await Promise.all([
+    latestRun,
+    isFiltered
+      ? db
+          .select(getTableColumns(signals))
+          .from(signals)
+          .innerJoin(syntheses, eq(signals.synthesisId, syntheses.id))
+          .where(and(since ? gte(syntheses.periodEnd, since) : undefined, ...matches))
+          .orderBy(...signalOrderBy(sort), signals.id)
+      : db
+          .select()
+          .from(signals)
+          .where(and(inArray(signals.synthesisId, latestRun), ...matches))
+          .orderBy(...signalOrderBy(sort), signals.id),
+  ])
 
-  let signalRows: (typeof signals.$inferSelect)[]
-
-  if (isFiltered) {
-    const since = startOfPeriod(period)
-    const until = endOfPeriod(period)
-    const conditions = []
-    if (since) conditions.push(gte(syntheses.periodEnd, since))
-    if (until) conditions.push(lt(syntheses.periodEnd, until))
-    if (validStatus) conditions.push(eq(signals.status, validStatus))
-    if (searchPattern) conditions.push(or(ilike(signals.statement, searchPattern), ilike(signals.reasoning, searchPattern))!)
-
-    let query = db
-      .select(getTableColumns(signals))
-      .from(signals)
-      .innerJoin(syntheses, eq(signals.synthesisId, syntheses.id))
-      .$dynamic()
-
-    if (conditions.length > 0) {
-      query = query.where(and(...conditions))
-    }
-
-    signalRows = await query.orderBy(...signalOrderBy(sort))
-  } else {
-    if (latest) {
-      const conditions = [eq(signals.synthesisId, latest.id)]
-      if (validStatus) conditions.push(eq(signals.status, validStatus))
-      if (searchPattern) conditions.push(or(ilike(signals.statement, searchPattern), ilike(signals.reasoning, searchPattern))!)
-
-      signalRows = await db
-        .select()
-        .from(signals)
-        .where(and(...conditions))
-        .orderBy(...signalOrderBy(sort))
-    } else {
-      signalRows = []
-    }
+  // ponytail: reads every match and shows one page of them. Fine for thousands; use limit/offset past that.
+  const pageCount = Math.max(1, Math.ceil(signalRows.length / PAGE_SIZE))
+  const pageNum = Math.min(pageCount, Math.max(1, parseInt(page || '1', 10) || 1))
+  const shown = signalRows.slice((pageNum - 1) * PAGE_SIZE, pageNum * PAGE_SIZE)
+  const pageHref = (n: number) => {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries({ period, status, q, sort: sortParam })) if (value) params.set(key, value)
+    if (n > 1) params.set('page', String(n))
+    const qs = params.toString()
+    return `/dashboard/signals${qs ? `?${qs}` : ''}`
   }
 
   // How many listed signals trace back to known accounts (summary line)
@@ -160,11 +154,11 @@ export default async function SignalsPage({
           </div>
 
           {signalRows.length > 0 ? (
-            signalRows.map((signal, i) => (
+            shown.map((signal, i) => (
               <div
                 key={signal.id}
                 className="animate-fade-up"
-                style={{ animationDelay: `${140 + i * 60}ms` }}
+                style={{ animationDelay: `${140 + Math.min(i, 6) * 60}ms` }}
               >
                 <SignalCard signal={signal} />
               </div>
@@ -182,6 +176,22 @@ export default async function SignalsPage({
                     : 'No signals detected in this synthesis.'}
               </p>
             </div>
+          )}
+
+          {pageCount > 1 && (
+            <nav aria-label="Pages" className="flex items-center justify-between">
+              {pageNum > 1 ? (
+                <Link href={pageHref(pageNum - 1)} className={PAGE_LINK}>&larr; Previous</Link>
+              ) : (
+                <span className={`${PAGE_LINK} pointer-events-none opacity-40`}>&larr; Previous</span>
+              )}
+              <span className="text-xs text-muted">Page {pageNum} of {pageCount}</span>
+              {pageNum < pageCount ? (
+                <Link href={pageHref(pageNum + 1)} className={PAGE_LINK}>Next &rarr;</Link>
+              ) : (
+                <span className={`${PAGE_LINK} pointer-events-none opacity-40`}>Next &rarr;</span>
+              )}
+            </nav>
           )}
         </div>
       )}

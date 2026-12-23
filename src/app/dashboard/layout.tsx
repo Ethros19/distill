@@ -2,9 +2,8 @@ import { Suspense } from 'react'
 import { db } from '@/lib/db'
 import { settings } from '@/lib/schema'
 import { inArray } from 'drizzle-orm'
-import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { getAccess } from '@/lib/auth'
+import { getCurrentAccess } from '@/lib/current-access'
 import { hasRole } from '@/lib/permissions'
 import { listSubscribers } from '@/lib/subscribers'
 import { AccountMenu } from './components/account-menu'
@@ -23,7 +22,7 @@ export default async function DashboardLayout({
   children: React.ReactNode
 }) {
   const [access, subscribers, brandingRows, streams] = await Promise.all([
-    getAccess(await headers()),
+    getCurrentAccess(),
     listSubscribers(),
     db
       .select()

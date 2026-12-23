@@ -2,10 +2,9 @@ export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
 import { asc, eq, max } from 'drizzle-orm'
-import { headers } from 'next/headers'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { getAccess } from '@/lib/auth'
+import { getCurrentAccess } from '@/lib/current-access'
 import { authSessions, authUsers, members } from '@/lib/auth-schema'
 import { db } from '@/lib/db'
 import { hasRole, isRole } from '@/lib/permissions'
@@ -15,11 +14,12 @@ import { UsersClient } from './users-client'
 export const metadata: Metadata = { title: 'Users | Distill' }
 
 export default async function UsersPage() {
-  const access = await getAccess(await headers())
+  const access = await getCurrentAccess()
   if (!access || !hasRole(access.role, 'accountAdmin')) redirect('/dashboard')
 
-  const subscribers = await listSubscribers()
-  const rows = await db
+  const [subscribers, rows] = await Promise.all([
+    listSubscribers(),
+    db
     .select({
       id: members.id,
       userId: authUsers.id,
@@ -33,7 +33,8 @@ export default async function UsersPage() {
     .innerJoin(authUsers, eq(authUsers.id, members.userId))
     .leftJoin(authSessions, eq(authSessions.userId, authUsers.id))
     .groupBy(members.id, authUsers.id)
-    .orderBy(asc(members.createdAt))
+    .orderBy(asc(members.createdAt)),
+  ])
 
   const signals = new Set(subscribers.filter((s) => s.active).map((s) => s.email))
   const signIn = new Set(rows.map((r) => r.email))

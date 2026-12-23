@@ -8,6 +8,8 @@ import { categoryToStream } from '@/lib/stream-utils'
 import { FEED_TIMEOUT_MS, fetchFeed } from '@/lib/feed-fetch'
 
 const MAX_ITEMS_PER_POLL = 50
+/** Most of a poll is waiting for the other site, so several go at once */
+const FEEDS_AT_ONCE = 5
 
 /**
  * Poll a single feed source: fetch, parse, dedup, insert, and trigger structuring.
@@ -41,15 +43,10 @@ export async function pollFeed(feedSource: FeedSource): Promise<number> {
   // Batch dedup: single query for all hashes and URLs
   const allHashes = candidates.map((c) => c.contentHash)
   const allUrls = candidates.map((c) => c.item.link!)
-  const existingRows = await db
-    .select({ contentHash: inputs.contentHash, feedUrl: inputs.feedUrl })
-    .from(inputs)
-    .where(inArray(inputs.contentHash, allHashes))
-
-  const existingUrlRows = await db
-    .select({ feedUrl: inputs.feedUrl })
-    .from(inputs)
-    .where(inArray(inputs.feedUrl, allUrls))
+  const [existingRows, existingUrlRows] = await Promise.all([
+    db.select({ contentHash: inputs.contentHash }).from(inputs).where(inArray(inputs.contentHash, allHashes)),
+    db.select({ feedUrl: inputs.feedUrl }).from(inputs).where(inArray(inputs.feedUrl, allUrls)),
+  ])
 
   const existingHashes = new Set(existingRows.map((r) => r.contentHash))
   const existingUrls = new Set(existingUrlRows.map((r) => r.feedUrl))
@@ -87,7 +84,12 @@ export async function pollFeed(feedSource: FeedSource): Promise<number> {
 
   if (toInsert.length === 0) return 0
 
-  const inserted = await db.insert(inputs).values(toInsert).returning({ id: inputs.id, rawContent: inputs.rawContent })
+  // Two feeds polled together can carry the same article: the first one keeps it
+  const inserted = await db
+    .insert(inputs)
+    .values(toInsert)
+    .onConflictDoNothing()
+    .returning({ id: inputs.id, rawContent: inputs.rawContent })
   newCount = inserted.length
 
   structureLater(
@@ -121,15 +123,19 @@ export async function pollAllDueFeeds(): Promise<{
 
   const summary = { feedsPolled: 0, newItems: 0, errors: [] as string[] }
 
-  for (const feed of enabledFeeds) {
-    const result = await pollAndRecord(feed, now)
-    if (result.ok) {
-      summary.newItems += result.newItems
-      summary.feedsPolled++
-    } else {
-      summary.errors.push(`${feed.name}: ${result.error}`)
+  const queue = [...enabledFeeds]
+  const worker = async () => {
+    for (let feed = queue.shift(); feed; feed = queue.shift()) {
+      const result = await pollAndRecord(feed, now)
+      if (result.ok) {
+        summary.newItems += result.newItems
+        summary.feedsPolled++
+      } else {
+        summary.errors.push(`${feed.name}: ${result.error}`)
+      }
     }
   }
+  await Promise.all(Array.from({ length: FEEDS_AT_ONCE }, worker))
 
   return summary
 }

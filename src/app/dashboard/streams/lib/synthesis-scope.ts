@@ -72,19 +72,29 @@ async function fetchSignals(synthesisId: string): Promise<SynthesisSignal[]> {
 async function fetchIndustryInputs(
   synthesis: SynthesisRecord,
 ): Promise<IndustryInput[]> {
-  let rows: (typeof inputs.$inferSelect)[]
+  // Not the full text, which is most of each row
+  const list = () =>
+    db
+      .select({
+        id: inputs.id,
+        summary: inputs.summary,
+        stream: inputs.stream,
+        themes: inputs.themes,
+        urgency: inputs.urgency,
+        source: inputs.source,
+        publishedAt: inputs.publishedAt,
+        feedUrl: inputs.feedUrl,
+      })
+      .from(inputs)
+  let rows: Awaited<ReturnType<typeof list>>
 
   if (synthesis.industryInputIds && synthesis.industryInputIds.length > 0) {
     // Exact: query by stored IDs
-    rows = await db
-      .select()
-      .from(inputs)
+    rows = await list()
       .where(inArray(inputs.id, synthesis.industryInputIds))
   } else {
     // Fallback: period-window approximation
-    rows = await db
-      .select()
-      .from(inputs)
+    rows = await list()
       .where(
         and(
           eq(inputs.isFeedback, false),

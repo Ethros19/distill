@@ -1,10 +1,9 @@
 export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
-import { headers } from 'next/headers'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { getAccess } from '@/lib/auth'
+import { getCurrentAccess } from '@/lib/current-access'
 import { getLinkedInPosts } from '@/lib/linkedin-post'
 import { NewsletterError, getReview, type Review } from '@/lib/newsletter'
 import { hasRole } from '@/lib/permissions'
@@ -24,7 +23,7 @@ async function load(): Promise<{ review: Review } | { problem: string }> {
 }
 
 export default async function NewsletterPage() {
-  const access = await getAccess(await headers())
+  const access = await getCurrentAccess()
   if (!access || !hasRole(access.role, 'contentAdmin')) redirect('/dashboard')
   const isAccountAdmin = hasRole(access.role, 'accountAdmin')
   const [result, linkedIn] = await Promise.all([load(), getLinkedInPosts(access.userId)])

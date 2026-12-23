@@ -6,6 +6,7 @@ import { inputs, accounts } from '@/lib/schema'
 import { eq, desc, count, and, or, ilike, inArray, sql, asc } from 'drizzle-orm'
 import Link from 'next/link'
 import { InputRow } from '../components/input-row'
+import { contains } from '@/lib/like'
 import { getStreams, deriveStreamMaps } from '@/lib/stream-config'
 import { SourceHealthPanel } from './components/source-health-panel'
 import { InputSearch } from './components/input-search'
@@ -25,6 +26,7 @@ export default async function InputsPage({
     getStreams(),
     db.select({ id: accounts.id, name: accounts.name }).from(accounts).orderBy(asc(accounts.name)),
   ])
+  const streamOptions = streamConfigs.map((s) => ({ id: s.id, label: s.label }))
   const { values: STREAM_VALUES, labels: STREAM_LABELS } = deriveStreamMaps(streamConfigs)
 
   const validStatus = status === 'unprocessed' || status === 'processed' ? status : undefined
@@ -48,7 +50,7 @@ export default async function InputsPage({
   if (isInternal) conditions.push(inArray(inputs.source, ['email', 'paste']))
   else if (validStream) conditions.push(eq(inputs.stream, validStream))
   if (searchQuery) {
-    const pattern = `%${searchQuery}%`
+    const pattern = contains(searchQuery)
     conditions.push(
       or(
         ilike(inputs.rawContent, pattern),
@@ -63,12 +65,14 @@ export default async function InputsPage({
     countQuery = countQuery.where(where)
   }
 
-  const [rows, [{ value: total }], [{ value: unprocessedCount }], [{ value: processedCount }]] = await Promise.all([
+  const [rows, [{ value: total }], statusCounts] = await Promise.all([
     dataQuery.orderBy(desc(inputs.createdAt)).limit(PAGE_SIZE).offset(offset),
     countQuery,
-    db.select({ value: count() }).from(inputs).where(eq(inputs.status, 'unprocessed')),
-    db.select({ value: count() }).from(inputs).where(eq(inputs.status, 'processed')),
+    db.select({ status: inputs.status, value: count() }).from(inputs).groupBy(inputs.status),
   ])
+  const countOf = (s: string) => statusCounts.find((row) => row.status === s)?.value ?? 0
+  const unprocessedCount = countOf('unprocessed')
+  const processedCount = countOf('processed')
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
   const activeStream = isInternal ? 'internal' : validStream
@@ -203,7 +207,7 @@ export default async function InputsPage({
         <div className="rounded-xl border border-edge bg-panel p-5">
           <ul className="divide-y divide-edge-dim">
             {rows.map((input) => (
-              <InputRow key={input.id} input={input} streams={streamConfigs.map(s => ({ id: s.id, label: s.label }))} accounts={accountOptions} />
+              <InputRow key={input.id} input={input} streams={streamOptions} accounts={accountOptions} />
             ))}
           </ul>
         </div>

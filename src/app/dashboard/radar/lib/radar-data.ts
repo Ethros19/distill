@@ -1,16 +1,14 @@
+import { createHash } from 'crypto'
+import { eq, sql } from 'drizzle-orm'
+import { after } from 'next/server'
 import { db } from '@/lib/db'
-import { inputs } from '@/lib/schema'
-import { sql } from 'drizzle-orm'
+import { settings } from '@/lib/schema'
 import { getStreams, deriveStreamMaps } from '@/lib/stream-config'
 import { getWorkspaceProfile, type WorkspaceProfile } from '@/lib/company-config'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import type { LLMProvider } from '@/lib/llm/provider'
 import { trendDirection } from '../../streams/lib/stream-intelligence'
 import type { TrendDirection } from '../../streams/lib/types'
-
-// In-memory cache for stream insights (survives across requests in the same serverless instance)
-const insightCache = new Map<string, { insight: StreamInsight; expiresAt: number }>()
-const CACHE_TTL_MS = 60 * 60 * 1000 // 1 hour
 
 export interface RadarArticle {
   id: string
@@ -38,34 +36,44 @@ interface StreamInsight {
 }
 
 /**
- * Generate an AI synopsis and company implication for a stream.
- * Single LLM call returns both. Falls back gracefully on error.
+ * The last AI brief for each stream, kept in the database: writing one takes seconds and costs
+ * money, and a server's own memory is lost whenever it goes idle.
  */
+const SAVED = 'radar_insights'
+/** Older than this, a brief is rewritten before it is shown again */
+const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+
+interface SavedInsight extends StreamInsight {
+  /** What it was written from. A different value means it needs rewriting. */
+  basis: string
+  at: number
+}
+
+function readSaved(value: string | undefined): Record<string, SavedInsight> {
+  try {
+    return JSON.parse(value ?? '{}')
+  } catch {
+    console.error('[radar] saved briefs are not valid JSON, writing new ones')
+    return {}
+  }
+}
+
+async function save(insights: Record<string, SavedInsight>): Promise<void> {
+  const value = JSON.stringify(insights)
+  await db
+    .insert(settings)
+    .values({ key: SAVED, value })
+    .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } })
+}
+
+/** AI synopsis and company implication for a stream, from one call. Null when it fails. */
 async function generateStreamInsight(
-  provider: LLMProvider | null,
+  provider: LLMProvider,
   profile: WorkspaceProfile,
   label: string,
   articles: RadarArticle[],
-  themes: string[],
-  trend: TrendDirection,
-  count: number,
-): Promise<StreamInsight> {
-  const summaries = articles
-    .filter((a) => a.summary)
-    .slice(0, 10)
-    .map((a, i) => `${i + 1}. ${a.summary}`)
-
-  if (summaries.length === 0) {
-    const fallbackSynopsis = themes.length > 0
-      ? `No articles yet. Tracked themes include ${themes.join(', ')}.`
-      : 'No intelligence data available for this stream yet.'
-    return { synopsis: fallbackSynopsis, companyImplication: '' }
-  }
-
-  if (!provider) {
-    return { synopsis: buildFallbackSynopsis(summaries, themes, trend, count), companyImplication: '' }
-  }
-
+): Promise<StreamInsight | null> {
+  const summaries = articles.map((a, i) => `${i + 1}. ${a.summary}`)
   const company = profile.companyName ?? 'the company'
   try {
     const text = await provider.generateText({
@@ -85,32 +93,29 @@ Respond with ONLY a JSON object in this exact format, no markdown:
     })
     const cleaned = text.replace(/```(?:json)?\s*\n?([\s\S]*?)\n?\s*```/, '$1').trim()
     const parsed = JSON.parse(cleaned)
-    return {
-      synopsis: parsed.synopsis || buildFallbackSynopsis(summaries, themes, trend, count),
-      companyImplication: parsed.company_implication || '',
-    }
-  } catch {
-    // Fall through to fallback
+    return parsed.synopsis ? { synopsis: parsed.synopsis, companyImplication: parsed.company_implication || '' } : null
+  } catch (error) {
+    console.error(`[radar] brief for ${label} failed:`, error instanceof Error ? error.message : error)
+    return null
   }
-
-  return { synopsis: buildFallbackSynopsis(summaries, themes, trend, count), companyImplication: '' }
 }
 
-function buildFallbackSynopsis(
-  summaries: string[],
-  themes: string[],
-  trend: TrendDirection,
-  count: number,
-): string {
+/** What a stream says when there is no AI brief for it */
+function plainSynopsis({ articles, topThemes: themes, trend, inputCount: count }: Pick<StreamBrief, 'articles' | 'topThemes' | 'trend' | 'inputCount'>): string {
+  if (articles.length === 0) {
+    return themes.length > 0
+      ? `No articles yet. Tracked themes include ${themes.join(', ')}.`
+      : 'No intelligence data available for this stream yet.'
+  }
   const trendWord = trend === 'rising' ? 'Rising' : trend === 'falling' ? 'Declining' : 'Steady'
   const themeStr = themes.length > 0 ? ` Key themes: ${themes.slice(0, 3).join(', ')}.` : ''
-  return `${trendWord} activity with ${count} items tracked.${themeStr} ${summaries.length} articles available.`
+  return `${trendWord} activity with ${count} items tracked.${themeStr} ${articles.length} articles available.`
 }
 
 /**
  * Fetch per-stream intelligence briefs: volume/trend, top themes, top 10 articles,
- * and AI-generated synopses. DB queries run in parallel, then synopses generated
- * in parallel from the results.
+ * and the AI brief. A brief whose articles have changed is still shown, and rewritten
+ * after the page is sent, so the page only waits for AI when a stream has none.
  */
 export async function getRadarData(windowDays = 14): Promise<StreamBrief[]> {
   const now = Date.now()
@@ -119,7 +124,7 @@ export async function getRadarData(windowDays = 14): Promise<StreamBrief[]> {
   const priorStart = new Date(now - windowDays * 24 * 60 * 60 * 1000)
   const since = priorStart
 
-  const [volumeResult, themeResult, articleResult] = await Promise.all([
+  const [volumeResult, themeResult, articleResult, streams, provider, profile, [savedRow]] = await Promise.all([
     db.execute(sql`
       SELECT
         stream,
@@ -169,6 +174,11 @@ export async function getRadarData(windowDays = 14): Promise<StreamBrief[]> {
       WHERE rn <= 10
       ORDER BY stream, rn
     `),
+    getStreams(),
+    // No AI configured yet: the radar still works, with plain summaries
+    getLLMProviderAsync().catch(() => null),
+    getWorkspaceProfile(),
+    db.select({ value: settings.value }).from(settings).where(eq(settings.key, SAVED)),
   ])
 
   // Build lookup maps
@@ -199,8 +209,6 @@ export async function getRadarData(windowDays = 14): Promise<StreamBrief[]> {
     articleMap.set(row.stream, arr)
   }
 
-  // Load stream config from DB
-  const streams = await getStreams()
   const { labels } = deriveStreamMaps(streams)
 
   // Build base briefs (without synopsis)
@@ -222,29 +230,47 @@ export async function getRadarData(windowDays = 14): Promise<StreamBrief[]> {
     }
   })
 
-  // No AI configured yet: the radar still works, with plain summaries
-  const [provider, profile] = await Promise.all([getLLMProviderAsync().catch(() => null), getWorkspaceProfile()])
+  const saved = readSaved(savedRow?.value)
+  const current: Record<string, SavedInsight> = {}
+  const write = async (b: (typeof baseBriefs)[number], basis: string) => {
+    const insight = provider && (await generateStreamInsight(provider, profile, b.label, b.articles))
+    if (insight) current[b.stream] = { ...insight, basis, at: Date.now() }
+  }
 
-  // Generate insights with caching — cache key is stream + article IDs
-  const insights = await Promise.all(
-    baseBriefs.map((b) => {
-      const articleKey = b.articles.map((a) => a.id).sort().join(',')
-      const cacheKey = `${b.stream}:${articleKey}`
-      const cached = insightCache.get(cacheKey)
-      if (cached && cached.expiresAt > Date.now()) {
-        return cached.insight
+  const later: (() => Promise<void>)[] = []
+  let wrote = false
+  await Promise.all(
+    baseBriefs.map(async (b) => {
+      if (b.articles.length === 0) return
+      const basis = createHash('sha256')
+        .update(JSON.stringify([profile, b.label, b.articles.map((a) => a.id).sort()]))
+        .digest('hex')
+      const last = saved[b.stream]
+      if (last && now - last.at < MAX_AGE_MS) {
+        current[b.stream] = last
+        if (last.basis !== basis && provider) later.push(() => write(b, basis))
+        return
       }
-      return generateStreamInsight(provider, profile, b.label, b.articles, b.topThemes, b.trend, b.inputCount)
-        .then((insight) => {
-          insightCache.set(cacheKey, { insight, expiresAt: Date.now() + CACHE_TTL_MS })
-          return insight
-        })
+      await write(b, basis)
+      wrote ||= b.stream in current
     }),
   )
 
-  return baseBriefs.map((b, i) => ({
+  const briefs = baseBriefs.map((b) => ({
     ...b,
-    synopsis: insights[i].synopsis,
-    companyImplication: insights[i].companyImplication,
+    synopsis: current[b.stream]?.synopsis ?? plainSynopsis(b),
+    companyImplication: current[b.stream]?.companyImplication ?? '',
   }))
+
+  if (wrote || later.length > 0) {
+    after(async () => {
+      try {
+        await Promise.all(later.map((run) => run()))
+        await save(current)
+      } catch (error) {
+        console.error('[radar] saving briefs failed:', error)
+      }
+    })
+  }
+  return briefs
 }

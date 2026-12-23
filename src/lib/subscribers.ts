@@ -15,21 +15,23 @@ const IMPORTED = 'digest_recipients_imported'
 
 const normal = (email: string) => email.trim().toLowerCase()
 
-/** Carry over the old comma-separated recipients (setting or DIGEST_RECIPIENTS), once */
-async function importOldRecipients(): Promise<void> {
+/** Carry over the old comma-separated recipients (setting or DIGEST_RECIPIENTS), once. True when it changed the list. */
+async function importOldRecipients(): Promise<boolean> {
   const rows = await db.select().from(settings).where(inArray(settings.key, [IMPORTED, 'digest_recipients']))
-  if (rows.some((r) => r.key === IMPORTED)) return
+  if (rows.some((r) => r.key === IMPORTED)) return false
   const saved = rows.find((r) => r.key === 'digest_recipients')?.value.trim()
   const emails = [...new Set(parseRecipients(saved || process.env.DIGEST_RECIPIENTS).map(normal))]
   if (emails.length > 0) {
     await db.insert(digestSubscribers).values(emails.map((email) => ({ email, edition: 'signals' as const }))).onConflictDoNothing()
   }
   await db.insert(settings).values({ key: IMPORTED, value: 'true' }).onConflictDoNothing()
+  return emails.length > 0
 }
 
 export async function listSubscribers(): Promise<DigestSubscriber[]> {
-  await importOldRecipients()
-  return db.select().from(digestSubscribers).where(SIGNALS).orderBy(asc(digestSubscribers.createdAt))
+  const list = () => db.select().from(digestSubscribers).where(SIGNALS).orderBy(asc(digestSubscribers.createdAt))
+  const [imported, listed] = await Promise.all([importOldRecipients(), list()])
+  return imported ? list() : listed
 }
 
 /** Turn someone's Signals email on, adding them if they are new */

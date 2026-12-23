@@ -9,7 +9,7 @@
 // Pure matching and scoring logic lives in lib/accounts.ts.
 // ---------------------------------------------------------------------------
 
-import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { db } from './db'
 import { accounts, inputs, signals } from './schema'
 import type { AccountMatchSource } from './schema'
@@ -73,7 +73,13 @@ export async function relinkInputsToAccounts(): Promise<number> {
       accountMatchedBy: inputs.accountMatchedBy,
     })
     .from(inputs)
-    .where(or(isNull(inputs.accountMatchedBy), ne(inputs.accountMatchedBy, 'manual')))
+    .where(
+      and(
+        or(isNull(inputs.accountMatchedBy), ne(inputs.accountMatchedBy, 'manual')),
+        // Feed items only matter here if they were linked before; most inputs are feed items
+        or(ne(inputs.source, FEED_SOURCE), isNotNull(inputs.accountId)),
+      ),
+    )
 
   // Group changed inputs by their new link so each group is one UPDATE
   const groups = new Map<string, { accountId: string | null; matchedBy: AccountMatchSource | null; ids: string[] }>()
@@ -140,7 +146,7 @@ export async function refreshSignalImpact(signalIds?: string[]): Promise<number>
 
   const accountsById = new Map((await loadAccounts()).map((a) => [a.id, a]))
 
-  let updated = 0
+  const changed: (Pick<SignalImpact, 'accountCount' | 'arrTotal' | 'impactScore'> & { id: string })[] = []
   for (const signal of signalRows) {
     const evidenceInputs = validEvidenceIds(signal.evidence).map((id) => ({
       accountId: inputAccount.get(id) ?? null,
@@ -153,17 +159,15 @@ export async function refreshSignalImpact(signalIds?: string[]): Promise<number>
     ) {
       continue
     }
-    await db
-      .update(signals)
-      .set({
-        accountCount: impact.accountCount,
-        arrTotal: impact.arrTotal,
-        impactScore: impact.impactScore,
-      })
-      .where(eq(signals.id, signal.id))
-    updated++
+    const { accountCount, arrTotal, impactScore } = impact
+    changed.push({ id: signal.id, accountCount, arrTotal, impactScore })
   }
-  return updated
+  for (let i = 0; i < changed.length; i += 10) {
+    await Promise.all(
+      changed.slice(i, i + 10).map(({ id, ...values }) => db.update(signals).set(values).where(eq(signals.id, id))),
+    )
+  }
+  return changed.length
 }
 
 /** Signals whose evidence includes the given input. */

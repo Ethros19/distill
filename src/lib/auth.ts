@@ -1,6 +1,7 @@
 import { after } from 'next/server'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { getSessionCookie } from 'better-auth/cookies'
 import { createAccessControl } from 'better-auth/plugins/access'
 import { emailOTP } from 'better-auth/plugins/email-otp'
 import { organization } from 'better-auth/plugins/organization'
@@ -34,6 +35,7 @@ export const auth = betterAuth({
   session: { expiresIn: 30 * 24 * 60 * 60, disableSessionRefresh: true },
   rateLimit: { storage: 'database' },
   advanced: {
+    database: { joins: true },
     // Answering before the email goes out keeps response times from showing who has an account
     backgroundTasks: { handler: (task) => after(() => task) },
   },
@@ -72,9 +74,26 @@ export interface Access {
 
 /** Who is making this request, or null when they aren't signed in or no longer belong here */
 export async function getAccess(headers: Headers): Promise<Access | null> {
-  const session = await auth.api.getSession({ headers })
+  // This runs before every page, so the role is looked up while the session is being
+  // checked. Only getSession decides if the cookie is genuine: until then the role is a guess.
+  const token = getSessionCookie(headers)?.split('.')[0]
+  const [session, guess] = await Promise.all([
+    auth.api.getSession({ headers }),
+    token
+      ? db
+          .select({ userId: t.members.userId, role: t.members.role })
+          .from(t.members)
+          .innerJoin(t.authSessions, eq(t.authSessions.userId, t.members.userId))
+          .where(eq(t.authSessions.token, token))
+          .limit(1)
+          .then(([row]) => row)
+      : undefined,
+  ])
   if (!session) return null
-  const [member] = await db.select({ role: t.members.role }).from(t.members).where(eq(t.members.userId, session.user.id)).limit(1)
+  const member =
+    guess?.userId === session.user.id
+      ? guess
+      : (await db.select({ role: t.members.role }).from(t.members).where(eq(t.members.userId, session.user.id)).limit(1))[0]
   if (!member || !isRole(member.role)) return null
   const { id, email, name } = session.user
   return { userId: id, email, name, role: member.role }

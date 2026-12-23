@@ -87,7 +87,7 @@ export default async function ThemeDetailPage({
             <div
               key={signal.id}
               className="animate-fade-up"
-              style={{ animationDelay: `${80 + i * 60}ms` }}
+              style={{ animationDelay: `${80 + Math.min(i, 6) * 60}ms` }}
             >
               <SignalCard signal={signal} />
             </div>

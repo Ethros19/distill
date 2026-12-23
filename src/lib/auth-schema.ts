@@ -1,3 +1,4 @@
+import { relations } from 'drizzle-orm'
 import { bigint, boolean, index, integer, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
 
 /**
@@ -109,3 +110,21 @@ export const invitations = pgTable('invitations', {
   createdAt: at('created_at').notNull().defaultNow(),
   inviterId: text('inviter_id').notNull().references(() => authUsers.id, { onDelete: 'cascade' }),
 })
+
+// Let Better Auth read a session and its user in one query (advanced.database.joins).
+// The names are the ones it looks for.
+export const authUsersRelations = relations(authUsers, ({ many }) => ({ accounts: many(authAccounts), members: many(members) }))
+export const authSessionsRelations = relations(authSessions, ({ one }) => ({
+  user: one(authUsers, { fields: [authSessions.userId], references: [authUsers.id] }),
+}))
+export const authAccountsRelations = relations(authAccounts, ({ one }) => ({
+  user: one(authUsers, { fields: [authAccounts.userId], references: [authUsers.id] }),
+}))
+export const organizationsRelations = relations(organizations, ({ many }) => ({ members: many(members), invitations: many(invitations) }))
+export const membersRelations = relations(members, ({ one }) => ({
+  user: one(authUsers, { fields: [members.userId], references: [authUsers.id] }),
+  organization: one(organizations, { fields: [members.organizationId], references: [organizations.id] }),
+}))
+export const invitationsRelations = relations(invitations, ({ one }) => ({
+  organization: one(organizations, { fields: [invitations.organizationId], references: [organizations.id] }),
+}))

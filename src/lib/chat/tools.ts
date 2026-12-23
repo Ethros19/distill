@@ -223,17 +223,14 @@ export const chatTools: ChatTool[] = [
         conditions.push(gte(signals.strength, minStrength))
       }
 
-      let results = await db
+      const rows = await db
         .select()
         .from(signals)
         .where(and(...conditions))
         .orderBy(...signalOrderBy(sort))
-        .limit(limit)
 
-      // Theme containment isn't expressible in Drizzle without raw SQL — filter in JS.
-      if (theme) {
-        results = results.filter((s) => s.themes?.includes(theme))
-      }
+      // One synthesis has a handful of signals. The theme goes first, so the limit counts only matches.
+      const results = (theme ? rows.filter((s) => s.themes?.includes(theme)) : rows).slice(0, limit)
 
       return JSON.stringify({
         synthesisId: latest.id,
@@ -451,16 +448,10 @@ export async function executeChatTool(name: string, input: unknown): Promise<str
  * round-trip. Deeper questions still go through the tools above.
  */
 export async function buildSignalContext(): Promise<string> {
-  const [latest] = await db
-    .select()
-    .from(syntheses)
-    .orderBy(desc(syntheses.createdAt))
-    .limit(1)
-
-  const [industry] = await db
-    .select({ value: count() })
-    .from(inputs)
-    .where(eq(inputs.isFeedback, false))
+  const [[latest], [industry]] = await Promise.all([
+    db.select().from(syntheses).orderBy(desc(syntheses.createdAt)).limit(1),
+    db.select({ value: count() }).from(inputs).where(eq(inputs.isFeedback, false)),
+  ])
   const industryCount = industry?.value ?? 0
 
   if (!latest) {

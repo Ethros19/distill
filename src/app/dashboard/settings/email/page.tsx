@@ -1,10 +1,9 @@
 export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
-import { headers } from 'next/headers'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { getAccess } from '@/lib/auth'
+import { getCurrentAccess } from '@/lib/current-access'
 import { hasRole } from '@/lib/permissions'
 import { getEmailBrand, getEmailDesign } from '@/lib/weekly-email'
 import { EmailSettings } from './email-settings'
@@ -12,7 +11,7 @@ import { EmailSettings } from './email-settings'
 export const metadata: Metadata = { title: 'Email settings | Distill' }
 
 export default async function EmailSettingsPage() {
-  const access = await getAccess(await headers())
+  const access = await getCurrentAccess()
   if (!access || !hasRole(access.role, 'contentAdmin')) redirect('/dashboard')
   const [design, brand] = await Promise.all([getEmailDesign(), getEmailBrand('')])
 

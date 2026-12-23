@@ -23,7 +23,3 @@ export function startOfPeriod(period: string): Date | null {
       return null
   }
 }
-
-export function endOfPeriod(period: string): Date | null {
-  return null
-}

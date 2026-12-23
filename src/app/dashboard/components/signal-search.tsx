@@ -13,6 +13,7 @@ export function SignalSearch() {
   const updateUrl = useCallback(
     (q: string) => {
       const params = new URLSearchParams(searchParams.toString())
+      params.delete('page')
       if (q) {
         params.set('q', q)
       } else {
