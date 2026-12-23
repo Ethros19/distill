@@ -4,7 +4,6 @@ import { settings } from '@/lib/schema'
 import { inArray } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
-import { hasRole } from '@/lib/permissions'
 import { listSubscribers } from '@/lib/subscribers'
 import { AccountMenu } from './components/account-menu'
 import { HelpButton } from './components/help-modal'
@@ -31,7 +30,6 @@ export default async function DashboardLayout({
     getStreams(),
   ])
   if (!access) redirect('/login')
-  const managesContent = hasRole(access.role, 'contentAdmin')
   const branding = Object.fromEntries(brandingRows.map((r) => [r.key, r.value]))
   const companyName = branding.company_name || process.env.COMPANY_NAME || ''
   const companyLogoUrl = branding.company_logo_url || ''
@@ -74,21 +72,6 @@ export default async function DashboardLayout({
             <NavLink href="/dashboard/chat">
               Chat
             </NavLink>
-            <span className="mx-1 hidden h-4 w-px shrink-0 bg-edge-dim sm:inline-block" aria-hidden="true" />
-            <span className="hidden text-[10px] uppercase tracking-wider text-muted sm:inline">Data</span>
-            <NavLink href="/dashboard/inputs">
-              Inputs
-            </NavLink>
-            {managesContent && (
-              <>
-                <NavLink href="/dashboard/sources">
-                  Sources
-                </NavLink>
-                <NavLink href="/dashboard/accounts">
-                  Accounts
-                </NavLink>
-              </>
-            )}
           </nav>
           <div className="flex shrink-0 items-center gap-1">
             {/* Phones have their own text size setting */}
@@ -97,7 +80,7 @@ export default async function DashboardLayout({
             </div>
             <HelpButton />
             <ThemeSwitcher />
-            {managesContent && <SettingsDropdown isAccountAdmin={hasRole(access.role, 'accountAdmin')} />}
+            <SettingsDropdown role={access.role} />
             <AccountMenu
               name={access.name}
               email={access.email}
