@@ -172,7 +172,7 @@ describe('Middleware route coverage', () => {
 
 describe('Middleware roles', () => {
   const as = (role: Role) =>
-    vi.mocked(getAccess).mockResolvedValue({ userId: 'u', email: 'a@example.com', name: 'A', role })
+    vi.mocked(getAccess).mockResolvedValue({ userId: 'u', email: 'a@example.com', name: 'A', role, photo: null })
   const call = (path: string, method = 'GET') => middleware(makeRequest(path, method, { origin: BASE_URL }, 'token'))
 
   it('signs out someone whose access was removed', async () => {

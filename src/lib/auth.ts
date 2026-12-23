@@ -11,6 +11,7 @@ import { db } from './db'
 import * as t from './auth-schema'
 import { sendSignInCode } from './auth-email'
 import { getWorkspaceProfile } from './company-config'
+import { photoOf } from './people'
 import { isRole, type Role } from './permissions'
 import { removeSubscriber } from './subscribers'
 
@@ -70,6 +71,8 @@ export interface Access {
   email: string
   name: string
   role: Role
+  /** Their headshot's id */
+  photo: string | null
 }
 
 /** Who is making this request, or null when they aren't signed in or no longer belong here */
@@ -95,8 +98,8 @@ export async function getAccess(headers: Headers): Promise<Access | null> {
       ? guess
       : (await db.select({ role: t.members.role }).from(t.members).where(eq(t.members.userId, session.user.id)).limit(1))[0]
   if (!member || !isRole(member.role)) return null
-  const { id, email, name } = session.user
-  return { userId: id, email, name, role: member.role }
+  const { id, email, name, image } = session.user
+  return { userId: id, email, name, role: member.role, photo: photoOf(image) }
 }
 
 /** This copy's company, created on first use */

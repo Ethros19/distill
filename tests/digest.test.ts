@@ -83,6 +83,14 @@ describe('renderSignals', () => {
 })
 
 describe('renderNewsletter', () => {
+  it('shows a face beside a personal take, and nothing in its place without one', () => {
+    const take = { title: "Bo's take", text: 'Mine.', name: 'Bo <Li>' }
+    const html = renderNewsletter({ ...newsletter, take: { ...take, photo: 'https://d.example/headshot/x' } }, design(), brand)
+    expect(html).toMatch(/<img src="https:\/\/d\.example\/headshot\/x" alt="" width="64" height="64"/)
+    expect(html).toContain('Bo &lt;Li&gt;')
+    expect(renderNewsletter({ ...newsletter, take }, design(), brand)).not.toContain('width="64"')
+  })
+
   it('links published sources only, and never mentions signals', () => {
     const html = renderNewsletter(newsletter, design(), brand)
     expect(html.match(/Source:/g)).toHaveLength(1)

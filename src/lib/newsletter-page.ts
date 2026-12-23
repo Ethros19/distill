@@ -37,6 +37,9 @@ export const pageDefaults = ({ author }: Pick<PageSettings, 'author'>) => ({
 
 export const takeTitle = (author: string) => (author ? `${author.split(/\s+/)[0]}'s take` : 'Our take')
 
+/** The line under that title, when it says more than the title does */
+export const fullName = (author: string) => (/\s/.test(author.trim()) ? author : '')
+
 export function readPage(saved: string | undefined): PageSettings {
   try {
     const parsed = PageSettingsSchema.safeParse(JSON.parse(saved ?? '{}'))
@@ -78,6 +81,8 @@ export interface PublishedIssue {
   headline: string
   intro: string
   take?: string
+  /** Who the take is from, when it isn't the author named on the page */
+  takeBy?: { name: string; photo?: string }
   items: { title: string; what: string; why?: string; help?: string; helpPage?: string; picture?: Picture; sources: Source[] }[]
   also: { text: string; sources: Source[] }[]
   read: { count: number; headlines: Headline[] }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { state } = vi.hoisted(() => ({ state: { saved: new Map<string, Record<string, unknown>>(), run: null as unknown, articles: [] as unknown[] } }))
+const { authorNow, state } = vi.hoisted(() => ({ authorNow: vi.fn(), state: { saved: new Map<string, Record<string, unknown>>(), run: null as unknown, articles: [] as unknown[] } }))
 
 vi.mock('@/lib/page-store', () => ({
   getPage: async () => ({}),
@@ -12,6 +12,7 @@ vi.mock('@/lib/page-store', () => ({
 vi.mock('@/lib/db', () => ({
   db: { select: () => ({ from: () => ({ where: () => ({ limit: async () => (state.run ? [state.run] : []), orderBy: async () => state.articles }) }) }) },
 }))
+vi.mock('@/lib/people', () => ({ authorNow }))
 vi.mock('@/lib/story-pictures', () => ({
   storyExtras: async () => [{ picture: { kind: 'drawn', src: '/email-graphic/x.png', alt: 'A rose' } }, { page: 'https://acme.example/how' }],
 }))
@@ -77,6 +78,18 @@ describe('publishing an issue', () => {
     expect((await publicIssues())[0]).toMatchObject({ slug: '2026-12-20-roses', take: 'Mine' })
     await unpublishIssue('r', true)
     expect([await live(), state.saved.get('r')]).toEqual([[], { take: 'Mine', off: true }])
+  })
+
+  it('keeps who the take is from, with their newest photo, and never their id', async () => {
+    const by = { id: 'user-1', name: 'Bo', photo: 'old' }
+    state.saved.set('r', { take: 'Mine', by })
+    authorNow.mockResolvedValue({ name: 'Bo', photo: 'new' })
+    await publishIssue('r')
+    const [issue] = await publicIssues()
+    expect(issue.takeBy).toEqual({ name: 'Bo', photo: 'new' })
+    expect(JSON.stringify(issue)).not.toContain('user-1')
+    await unpublishIssue('r', true)
+    expect(state.saved.get('r')).toEqual({ take: 'Mine', by, off: true })
   })
 })
 

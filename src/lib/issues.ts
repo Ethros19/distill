@@ -4,8 +4,9 @@ import { db } from './db'
 import type { EmailDesign } from './email-design'
 import type { NewsView } from './news-html'
 import type { Headline, PageSettings, Picture, PublishedIssue } from './newsletter-page'
-import { allSavedIssues, getPage, getSavedIssue, photoVersion, saveIssue } from './page-store'
+import { allSavedIssues, getPage, getSavedIssue, photoVersion, saveIssue, type SavedIssue } from './page-store'
 import { storyExtras, type StoryExtras } from './story-pictures'
+import { authorNow } from './people'
 import { inputs, syntheses, type Synthesis } from './schema'
 import { NEWS_SOURCES } from './source-roles'
 import { getEmailBrand, getEmailDesign, publicLinks } from './weekly-email'
@@ -127,8 +128,11 @@ async function getRun(id: string): Promise<Run | null> {
 
 const pictureOf = ({ picture }: StoryExtras = {}): { picture?: Picture } => (picture ? { picture: { kind: picture.kind, path: picture.src, alt: picture.alt } } : {})
 
+/** What a person wrote, which stays whatever happens to the page */
+const written = ({ take, by }: SavedIssue): SavedIssue => (take ? { take, ...(by ? { by } : {}) } : {})
+
 /** The issue as readers of the email get it, with the same parts switched on */
-async function freeze(run: Run, design: EmailDesign, at: string, saved: { take?: string; page?: PublishedIssue }): Promise<PublishedIssue> {
+async function freeze(run: Run, design: EmailDesign, at: string, saved: SavedIssue): Promise<PublishedIssue> {
   const { newsletter } = run
   const { newsletter: set } = design
   const shown = newsletter.items.slice(0, set.stories).map((item) => ({ ...item, help: set.help ? item.help : undefined }))
@@ -148,7 +152,7 @@ async function freeze(run: Run, design: EmailDesign, at: string, saved: { take?:
     at,
     headline: newsletter.headline,
     intro: newsletter.intro,
-    ...(saved.take ? { take: saved.take } : {}),
+    ...(saved.take ? { take: saved.take, ...(saved.by ? { takeBy: await authorNow(saved.by) } : {}) } : {}),
     items: shown.map(({ title, what, why, help, market }, i) => ({
       title,
       what,
@@ -167,7 +171,7 @@ export async function publishIssue(id: string, at = new Date().toISOString(), sc
   const [run, saved, design] = await Promise.all([getRun(id), getSavedIssue(id), getEmailDesign()])
   if (!run) return false
   const page = await freeze(run, design, at, saved)
-  await saveIssue(id, { ...(saved.take ? { take: saved.take } : {}), page: { ...page, ...(scheduled ? { scheduled } : {}) } })
+  await saveIssue(id, { ...written(saved), page: { ...page, ...(scheduled ? { scheduled } : {}) } })
   return true
 }
 
@@ -179,8 +183,7 @@ export async function publishByHand(id: string): Promise<boolean> {
 
 /** Takes an issue off the page. By hand, it stays off. */
 export async function unpublishIssue(id: string, byHand: boolean): Promise<void> {
-  const { take } = await getSavedIssue(id)
-  await saveIssue(id, { ...(take ? { take } : {}), ...(byHand ? { off: true } : {}) })
+  await saveIssue(id, { ...written(await getSavedIssue(id)), ...(byHand ? { off: true } : {}) })
 }
 
 /** Keeps the page in step with a newsletter that was sent, scheduled or cancelled, in Distill or in Resend */

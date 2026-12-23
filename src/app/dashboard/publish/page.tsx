@@ -10,6 +10,7 @@ import { listIssues } from '@/lib/issues'
 import { getLinkedInPosts } from '@/lib/linkedin-post'
 import { NewsletterError, getReview, getStoryPictures, type Review } from '@/lib/newsletter'
 import { getPage, photoVersion } from '@/lib/page-store'
+import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
 import { getStrategy } from '@/lib/strategy-settings'
 import { getEmailDesign } from '@/lib/weekly-email'
@@ -51,7 +52,7 @@ export default async function PublishPage() {
   // Once it has gone out, its pictures can't change
   const pictures = !draft || draft.status === 'draft' ? await getStoryPictures(draft?.html ?? null) : null
   // After load(), which can put an issue that went out from Resend on the page
-  const [page, design, issues, photo] = await Promise.all([getPage(), getEmailDesign(), listIssues(), photoVersion()])
+  const [page, design, issues, photo, people] = await Promise.all([getPage(), getEmailDesign(), listIssues(), photoVersion(), listPeople()])
 
   return (
     <div className="space-y-10">
@@ -73,7 +74,7 @@ export default async function PublishPage() {
         }
       >
         {'review' in result ? (
-          <NewsletterReview review={result.review} pictures={pictures} />
+          <NewsletterReview review={result.review} pictures={pictures} people={people} you={access.userId} pageAuthor={page.author} />
         ) : (
           <div role="alert" className="rounded-xl border border-edge bg-panel p-5 text-sm text-ink">
             {result.problem}

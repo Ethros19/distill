@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeResend } from './helpers/fake-resend'
 
-const { store, letter, saved, writeNewsletter, issue, publishIssue, followBroadcast } = vi.hoisted(() => ({
-  issue: { saved: {} as { take?: string; off?: boolean } },
+const { getPerson, renamePerson, store, letter, saved, writeNewsletter, issue, publishIssue, followBroadcast } = vi.hoisted(() => ({
+  issue: { saved: {} as { take?: string; by?: object; off?: boolean } },
+  getPerson: vi.fn(),
+  renamePerson: vi.fn(),
   publishIssue: vi.fn(),
   followBroadcast: vi.fn(),
   saved: [] as unknown[],
@@ -28,6 +30,7 @@ vi.mock('@/lib/integration-config', () => ({ getEmailConfig: async () => ({ apiK
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }), publicAbout: () => 'Acme' }))
 vi.mock('@/lib/issues', () => ({ publishIssue, followBroadcast }))
 vi.mock('@/lib/page-store', () => ({ getPage: async () => ({ covers: 'gardens' }), getSavedIssue: async () => issue.saved, saveIssue: async (_id: string, next: object) => void (issue.saved = next) }))
+vi.mock('@/lib/people', () => ({ getPerson, renamePerson }))
 vi.mock('@/lib/overview', () => ({ writeNewsletter }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({}) }))
 vi.mock('@/lib/stream-config', () => ({ getStreams: async () => [] }))
@@ -212,6 +215,31 @@ describe('your take', () => {
     await saveTake('', 'https://distill.example')
     expect(issue.saved.take).toBeUndefined()
     expect(resend.state.sent).toEqual([])
+  })
+
+  it('is from the person chosen, and gives a name to someone without one', async () => {
+    await addReaders(READERS)
+    await prepare()
+    const save = (id: string, name = '', take = 'Mine') => saveTake(take, 'https://distill.example', { id, name })
+    getPerson.mockResolvedValueOnce({ name: 'Bo', photo: 'p' })
+    await save('bo', 'Ignored')
+    expect(issue.saved.by).toEqual({ id: 'bo', name: 'Bo', photo: 'p' })
+    expect((await getReview()).draft!.takeBy).toEqual({ id: 'bo', name: 'Bo' })
+    expect(renamePerson).not.toHaveBeenCalled()
+
+    getPerson.mockResolvedValue({ name: '', photo: null })
+    await expect(save('cy')).rejects.toThrow('Enter the name')
+    await save('cy', 'Cy')
+    expect(renamePerson).toHaveBeenCalledWith('cy', 'Cy')
+    expect(issue.saved.by).toEqual({ id: 'cy', name: 'Cy' })
+
+    // Removed since: their own words stay theirs, but they can't be given new ones
+    getPerson.mockResolvedValue(null)
+    await save('cy')
+    expect(issue.saved.by).toEqual({ id: 'cy', name: 'Cy' })
+    await expect(save('gone')).rejects.toThrow('removed from Distill')
+    await save('cy', '', '')
+    expect(issue.saved).toMatchObject({ take: undefined, by: undefined })
   })
 
   it('belongs to the week being reviewed, not to a newer one', async () => {

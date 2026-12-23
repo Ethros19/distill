@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import type { IssueRow } from '@/lib/issues'
 import { pageDefaults, type PageSettings } from '@/lib/newsletter-page'
+import { squarePhoto } from '../components/square-photo'
 
 const FIELD = 'w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
@@ -27,18 +28,6 @@ async function post<T>(body: object, signal?: AbortSignal): Promise<T> {
   throw new Error(`${name ? `${name}: ` : ''}${data.error ?? 'Something went wrong. Try again.'}`)
 }
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.')
-
-const PHOTO_SIDE = 480
-
-/** A small square from the middle of a picture, so a photo straight from a phone is fine */
-async function square(file: File): Promise<string> {
-  const picture = await createImageBitmap(file)
-  const side = Math.min(picture.width, picture.height)
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = Math.min(side, PHOTO_SIDE)
-  canvas.getContext('2d')!.drawImage(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height)
-  return canvas.toDataURL('image/jpeg', 0.88)
-}
 
 function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -223,8 +212,7 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
                     const file = e.target.files?.[0]
                     e.target.value = ''
                     if (file) run(async () => {
-                      const photo = await square(file).catch(() => { throw new Error("That picture couldn't be opened. Try a JPG or PNG.") })
-                      await post({ action: 'photo', photo })
+                      await post({ action: 'photo', photo: await squarePhoto(file) })
                       return 'Photo saved.'
                     })
                   }}

@@ -1,6 +1,6 @@
 import { SURFACES, esc, textOn } from './digest'
 import type { EmailDesign } from './email-design'
-import { pageDefaults, takeTitle, type PageSettings, type PublishedIssue, type Source } from './newsletter-page'
+import { fullName, pageDefaults, takeTitle, type PageSettings, type PublishedIssue, type Source } from './newsletter-page'
 
 /**
  * The newsletter's public pages. Each is one file with its styles inside and
@@ -61,7 +61,7 @@ input[type=email]{flex:1 1 200px;min-height:48px;padding:0 14px;border:1px solid
 .foot{border-top:1px solid var(--line);font-size:15px;color:var(--soft)}.foot .w{display:flex;flex-wrap:wrap;gap:8px 28px;padding-block:28px}
 article,.message{max-width:740px;margin:auto;padding:clamp(32px,5vw,60px) 18px}article h1{font-size:clamp(32px,4.8vw,52px);line-height:1.05}article .lead{max-width:none}
 .by{display:flex;gap:12px;align-items:center;margin-top:24px;font-size:15px;line-height:1.4}.by img{width:44px;height:44px;border-radius:50%;object-fit:cover}
-.take{background:var(--mark);color:var(--markink);padding:24px 26px;border-radius:6px;margin-top:32px}.take p{margin-top:10px}
+.take{background:var(--mark);color:var(--markink);padding:24px 26px;border-radius:6px;margin-top:32px}.take p{margin-top:10px}.who{display:flex;gap:16px;align-items:center}.who img{width:64px;height:64px;border-radius:50%;object-fit:cover}.take .who p{margin-top:2px;font-size:15px}
 .story{padding:28px 0;border-top:1px solid var(--line)}.story:first-of-type{margin-top:32px}.story p{margin-top:10px}.story h2{font-size:25px;line-height:1.18}.story img{display:block;max-width:100%;height:auto;border-radius:6px;margin-block:16px}.src{font-size:15px;color:var(--soft)}
 .end{border-top:1px solid var(--line);padding-top:28px}.more{margin-top:48px}.more h2{font-size:25px}.more li{padding:12px 0}
 @media(max-width:800px){.hero,.latest .w,.how{grid-template-columns:minmax(0,1fr)}.how img{width:120px;height:120px}.past a{grid-template-columns:minmax(0,1fr);gap:4px}}`
@@ -148,6 +148,12 @@ function storyParts({ base, company }: NewsView, i: Story): string {
 
 const helpLabel = (company: string) => (company ? `How ${company} helps` : 'How we help')
 
+function takeHead({ base, page }: NewsView, { takeBy }: PublishedIssue): string {
+  const heading = `<h3>${esc(takeTitle(takeBy?.name ?? page.author))}</h3>`
+  if (!takeBy) return heading
+  return `<div class="who">${takeBy.photo ? `<img src="${esc(`${base}/headshot/${takeBy.photo}`)}" alt="" width="64" height="64">` : ''}<div>${heading}${fullName(takeBy.name) ? `<p>${esc(takeBy.name)}</p>` : ''}</div></div>`
+}
+
 /** One issue in full */
 export function renderIssue(view: NewsView, issue: PublishedIssue, others: PublishedIssue[] = []): string {
   const { page, base, name, company, photo } = view
@@ -167,7 +173,7 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, others: Publi
     ...(company ? { publisher: { '@type': 'Organization', name: company } } : {}),
   }
   const body = `<article><p class="date">${a(base, name)}, ${date(issue.at)}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}
-${issue.take ? `<aside class="take"><h3>${esc(takeTitle(page.author))}</h3>${typed(issue.take)}</aside>` : ''}
+${issue.take ? `<aside class="take">${takeHead(view, issue)}${typed(issue.take)}</aside>` : ''}
 ${stories.join('\n')}
 ${issue.also.length > 0 ? `<section class="story"><h2>Also this week</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
 <div class="end"><h2>Get the next one by email</h2>${signUp(view)}</div>
@@ -193,7 +199,7 @@ export function renderForPasting(view: NewsView, issue: PublishedIssue): string 
   const h2 = (text: string) => `<h2>${esc(text)}</h2>`
   return [
     `<p>${esc(issue.intro)}</p>`,
-    issue.take ? h2(takeTitle(page.author)) + typed(issue.take) : '',
+    issue.take ? h2(takeTitle(issue.takeBy?.name ?? page.author)) + (issue.takeBy?.photo ? `<p><img src="${esc(`${base}/headshot/${issue.takeBy.photo}`)}" alt="${esc(issue.takeBy.name)}" width="96" height="96"></p>` : '') + typed(issue.take) : '',
     ...issue.items.map((i) => storyParts(view, i).replace(' class="src"', '').replace(' loading="lazy"', '')),
     issue.also.length > 0 ? h2('Also this week') + issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources).replace(' class="src"', '')}`).join('') : '',
     page.on ? `<p>${a(base, `Get ${name} by email`)}</p>` : '',

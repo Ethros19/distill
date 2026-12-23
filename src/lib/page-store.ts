@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm'
 import { db } from './db'
 import { readPage, type PageSettings, type PublishedIssue } from './newsletter-page'
+import type { TakeAuthor } from './people'
 import { settings } from './schema'
 
 /** Saved page settings, and what is saved for each issue. Kept apart from lib/issues.ts so the email can read them too. */
@@ -12,6 +13,8 @@ const ISSUE = 'issue_'
 export interface SavedIssue {
   /** The author's own few sentences */
   take?: string
+  /** Who wrote it. Without this it is from the author named on the page. */
+  by?: TakeAuthor
   page?: PublishedIssue
   /** Taken off the page by hand, so sending doesn't put it back */
   off?: boolean

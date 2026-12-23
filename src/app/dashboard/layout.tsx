@@ -84,6 +84,7 @@ export default async function DashboardLayout({
               name={access.name}
               email={access.email}
               role={access.role}
+              photo={access.photo}
               weeklyEmail={subscribers.some((s) => s.active && s.email === access.email)}
             />
           </div>

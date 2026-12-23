@@ -30,7 +30,7 @@ describe('getAccess', () => {
   it('needs one query of its own for a signed-in person', async () => {
     getSession.mockResolvedValue(signedIn as never)
     results.push([{ userId: 'u1', role: 'contentAdmin' }])
-    expect(await getAccess(cookie)).toEqual({ userId: 'u1', email: 'a@example.com', name: 'A', role: 'contentAdmin' })
+    expect(await getAccess(cookie)).toEqual({ userId: 'u1', email: 'a@example.com', name: 'A', role: 'contentAdmin', photo: null })
     expect(queries.n).toBe(1)
   })
 

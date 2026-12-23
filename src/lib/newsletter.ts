@@ -12,6 +12,7 @@ import { followBroadcast, publishIssue } from './issues'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import { writeNewsletter } from './overview'
 import { getPage, getSavedIssue, saveIssue } from './page-store'
+import { getPerson, renamePerson, type TakeAuthor } from './people'
 import { settings, syntheses, type Synthesis } from './schema'
 import { getStreams } from './stream-config'
 import { chooseGraphics } from './choose-graphics'
@@ -238,14 +239,27 @@ async function wentOut(run: Synthesis): Promise<boolean> {
   return broadcast !== null && broadcast.status !== 'draft'
 }
 
+/** Someone Distill had no name for gets the one that was typed in */
+async function signer({ id, name }: { id: string; name: string }, before?: TakeAuthor): Promise<TakeAuthor> {
+  const person = await getPerson(id)
+  if (!person) {
+    if (before?.id === id) return before
+    throw new NewsletterError('That person has been removed from Distill. Choose someone else.')
+  }
+  if (!person.name && !name) throw new NewsletterError('Enter the name readers should see.')
+  if (!person.name) await renamePerson(id, name)
+  return { id, name: person.name || name, ...(person.photo ? { photo: person.photo } : {}) }
+}
+
 /** The author's own few sentences on this week, added to the draft that is waiting. Empty takes them out. Sends nothing. */
-export async function saveTake(take: string, origin: string): Promise<void> {
+export async function saveTake(take: string, origin: string, by?: { id: string; name: string } | null): Promise<void> {
   const draft = await currentDraft()
   // The week that is being reviewed, even when a newer one has been written since
   const [run] = draft ? await db.select().from(syntheses).where(eq(syntheses.id, draft.synthesisId)).limit(1) : []
   if (!run) throw new NewsletterError("There isn't a draft to add your take to. Create one first.")
   if (await wentOut(run)) throw new NewsletterError("This week's newsletter has already been sent or scheduled, so it can't be changed.")
-  await saveIssue(run.id, { ...(await getSavedIssue(run.id)), take: take || undefined })
+  const saved = await getSavedIssue(run.id)
+  await saveIssue(run.id, { ...saved, take: take || undefined, by: take && by ? await signer(by, saved.by) : undefined })
   const letter = (await buildLetters(run, origin)).newsletter
   if (letter) await saveDraft(run, letter)
 }
@@ -366,6 +380,8 @@ export interface Review {
     ownList: boolean
     /** The author's own few sentences, as saved */
     take: string
+    /** Who it is from. Null for the author named on the web page. */
+    takeBy: { id: string; name: string } | null
   } | null
 }
 
@@ -402,7 +418,7 @@ export async function getReview(): Promise<Review> {
     draft ? find(() => resend.broadcasts.get(draft.broadcastId)) : null,
   ])
   if (draft && broadcast) await updatePage(() => followBroadcast(draft.synthesisId, broadcast))
-  const { take = '' } = draft ? await getSavedIssue(draft.synthesisId) : {}
+  const { take = '', by } = draft ? await getSavedIssue(draft.synthesisId) : {}
   return {
     lists: segments.data.map(({ id, name }) => ({ id, name })),
     listId,
@@ -424,6 +440,7 @@ export async function getReview(): Promise<Review> {
       version: versionOf(broadcast),
       ownList: broadcast.segment_id === listId,
       take,
+      takeBy: by ? { id: by.id, name: by.name } : null,
     },
   }
 }

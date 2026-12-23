@@ -107,6 +107,17 @@ describe('settings', () => {
     expect(PageSettingsSchema.parse({ address: 'acme.example/news/' }).address).toBe('https://acme.example/news')
     expect(PageSettingsSchema.safeParse({ address: 'javascript:alert(1)' }).success).toBe(false)
   })
+  it('shows who the take is from, with their photo, in place of the page\'s author', () => {
+    const photo = 'a'.repeat(32)
+    for (const html of [renderIssue(view(), issue({ take: 'Mine.', takeBy: { name: 'Bo <b>', photo } })), renderForPasting(view(), issue({ take: 'Mine.', takeBy: { name: 'Bo <b>', photo } }))]) {
+      expect(html).toContain('Bo&#39;s take')
+      expect(html).toContain(`src="https://acme.example/news/headshot/${photo}"`)
+      expect(html).not.toMatch(/Ana&#39;s take|Bo <b>/)
+    }
+    // A first name alone is already in the title
+    expect(renderIssue(view(), issue({ take: 'Mine.', takeBy: { name: 'Bo' } }))).not.toMatch(/\/headshot\/|<p>Bo<\/p>/)
+  })
+
   it('name the take after its author', () => expect([takeTitle('Ana Lima'), takeTitle('')]).toEqual(["Ana's take", 'Our take']))
 })
 

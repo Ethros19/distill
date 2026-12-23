@@ -5,9 +5,10 @@ import { formatDateRange, renderNewsletter, renderSignals, type Brand, type News
 import type { Edition } from './editions'
 import { readDesign, type EmailDesign } from './email-design'
 import { SAMPLE_NEWSLETTER, SAMPLE_SIGNALS } from './email-samples'
-import { takeTitle } from './newsletter-page'
+import { fullName, takeTitle } from './newsletter-page'
 import type { Newsletter } from './overview'
 import { getPage, getSavedIssue } from './page-store'
+import { authorNow } from './people'
 import { workTitle } from './related-work'
 import { inputs, settings, signals, syntheses, type Synthesis } from './schema'
 import { NEWS_SOURCES } from './source-roles'
@@ -84,9 +85,10 @@ async function linksFor(newsletter: Newsletter, design: EmailDesign, base: strin
 
 /** What the author added, and the way to past issues */
 async function fromTheAuthor(synthesisId: string, base: string): Promise<Pick<NewsletterContent, 'take' | 'archive'>> {
-  const [page, { take }] = await Promise.all([getPage(), getSavedIssue(synthesisId)])
+  const [page, { take, by }] = await Promise.all([getPage(), getSavedIssue(synthesisId)])
+  const author = take && by ? await authorNow(by) : null
   return {
-    ...(take ? { take: { title: takeTitle(page.author), text: take } } : {}),
+    ...(take ? { take: { title: takeTitle(author?.name ?? page.author), text: take, ...(author ? { name: fullName(author.name) } : {}), ...(author?.photo ? { photo: `${base}/headshot/${author.photo}` } : {}) } } : {}),
     ...(page.on ? { archive: page.address || `${base}/news` } : {}),
   }
 }

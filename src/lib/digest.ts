@@ -38,7 +38,7 @@ export interface NewsletterContent {
   /** For each story in order, its picture and the page that shows how the product helps */
   extras?: StoryExtras[]
   /** The author's own few sentences */
-  take?: { title: string; text: string }
+  take?: { title: string; text: string; name?: string; photo?: string }
   /** Where past issues are, when they are public */
   archive?: string
 }
@@ -107,6 +107,12 @@ function kit({ look }: EmailDesign) {
     /** What someone typed: blank lines make paragraphs */
     typed: (text: string, style = '') => text.split(/\n\s*\n/).filter((part) => part.trim()).map((part) => p(esc(part).replace(/\n/g, '<br>'), style)).join(''),
     h2: (text: string) => `<h2 style="margin:0 0 10px;font-size:21px;line-height:1.3;color:${INK};">${esc(text)}</h2>`,
+    /** A heading with the person's face beside it. Outlook shows the photo square. */
+    signed: ({ title, name, photo }: { title: string; name?: string; photo?: string }) => {
+      const heading = `<h2 style="margin:0;font-size:21px;line-height:1.3;color:${INK};">${esc(title)}</h2>${name ? `<p style="margin:2px 0 0;font-size:14px;line-height:1.4;color:${QUIET};">${esc(name)}</p>` : ''}`
+      const face = photo ? `<td width="64" style="width:64px;padding:0 16px 14px 0;"><img src="${esc(photo)}" alt="" width="64" height="64" style="display:block;width:64px;height:64px;border:0;border-radius:50%;"></td>` : ''
+      return `<table role="presentation" cellpadding="0" cellspacing="0"><tr>${face}<td valign="middle" style="padding:0 0 ${photo ? 14 : 10}px;">${heading}</td></tr></table>`
+    },
     small: (html: string) => p(html, `font-size:14px;color:${QUIET};`),
     labelled: (label: string, text: string, after = '') => p(`<strong style="color:${ink};">${label}:</strong> ${esc(text)}${after}`),
     /** As wide as the panel's text. The width is for Outlook, which ignores the style. */
@@ -196,7 +202,7 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links, ex
         (set.welcome.trim() ? k.typed(set.welcome, `font-size:18px;color:${INK};`) + k.line : '') +
         k.p(`Hello ${FIRST_NAME}! ${esc(withoutGreeting(newsletter.intro))}`),
     ),
-    take ? k.panel(k.h2(take.title) + k.typed(take.text)) : '',
+    take ? k.panel(k.signed(take) + k.typed(take.text)) : '',
     ...newsletter.items
       .slice(0, set.stories)
       .map((item, i) => {
