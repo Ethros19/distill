@@ -4,7 +4,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import type { IssueRow } from '@/lib/issues'
 import { pageDefaults, type PageSettings } from '@/lib/newsletter-page'
-import { squarePhoto } from '../components/square-photo'
+import { squarePhoto } from '../../components/square-photo'
+import { Note, type NoteState } from '../note'
+import { useKept } from '../use-kept'
 
 const FIELD = 'w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
@@ -54,15 +56,14 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'n
 export function WebPage({ settings: initial, issues, hasPhoto, here }: { settings: Settings; issues: IssueRow[]; hasPhoto: boolean; here: string | null }) {
   const router = useRouter()
   const [saved, setSaved] = useState(initial)
-  const [settings, setSettings] = useState(initial)
+  const [settings, setSettings] = useKept('web-page', saved)
   const [show, setShow] = useState<'page' | 'issue'>('page')
   const [html, setHtml] = useState('')
   const [previewError, setPreviewError] = useState('')
   const [redraw, setRedraw] = useState(0)
   const [working, setWorking] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [note, setNote] = useState<NoteState | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
   const firstPreview = useRef(true)
 
@@ -73,7 +74,7 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
   const set = (patch: Partial<PageSettings>) => change({ ...settings, page: { ...page, ...patch } })
   function change(next: Settings) {
     setSettings(next)
-    setNotice('')
+    setNote(null)
   }
 
   // Redraw shortly after typing stops
@@ -105,24 +106,24 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
-  async function run(action: () => Promise<string>) {
+  /** at: where the person did it, which is where they are told how it went */
+  async function run(at: string, action: () => Promise<string>) {
     setWorking(true)
-    setError('')
-    setNotice('')
+    setNote(null)
     setConfirming(false)
     try {
-      setNotice(await action())
+      setNote({ at, text: await action() })
       setRedraw((n) => n + 1)
       router.refresh()
     } catch (e) {
-      setError(message(e))
+      setNote({ at, text: message(e), bad: true })
     } finally {
       setWorking(false)
     }
   }
 
-  const save = (next: Settings, done: string) =>
-    run(async () => {
+  const save = (at: string, next: Settings, done: string) =>
+    run(at, async () => {
       const { page: kept } = await post<{ page: PageSettings }>({ action: 'save', settings: next })
       setSaved({ ...next, page: kept })
       setSettings({ ...next, page: kept })
@@ -130,7 +131,7 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
     })
 
   async function copy(id: string) {
-    setError('')
+    setNote(null)
     try {
       const issue = post<{ title: string; html: string }>({ action: 'copy', id })
       const as = (type: string, text: (i: { title: string; html: string }) => string) => issue.then((i) => new Blob([text(i)], { type }))
@@ -143,7 +144,7 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
       ])
       setCopied(id)
     } catch (e) {
-      setError(e instanceof DOMException ? "Your browser didn't allow copying. Try again, or use another browser." : message(e))
+      setNote({ at: `issue-${id}`, text: e instanceof DOMException ? "Your browser didn't allow copying. Try again, or use another browser." : message(e), bad: true })
     }
   }
 
@@ -153,9 +154,6 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
 
   return (
     <div className="space-y-6">
-      {error && <p role="alert" className="rounded-xl border border-sig-high/30 bg-sig-high/10 px-4 py-3 text-sm text-sig-high">{error}</p>}
-      {notice && <p role="status" className="rounded-xl border border-edge bg-panel px-4 py-3 text-sm text-ink">{notice}</p>}
-
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-edge bg-panel p-5">
         <div className="min-w-0">
           <h4 className="text-sm font-medium text-ink">{saved.page.on ? 'Your page is public' : "Your page isn't public yet"}</h4>
@@ -166,19 +164,20 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
         {confirming ? (
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm text-ink">{saved.page.on ? 'Take it offline? Links people have saved will stop working.' : 'Anyone will be able to see it.'}</p>
-            <button onClick={() => save({ ...settings, page: { ...page, on: !saved.page.on } }, saved.page.on ? 'The page is offline.' : 'The page is public.')} disabled={working} className={PRIMARY}>{saved.page.on ? 'Take it offline' : 'Make it public'}</button>
+            <button onClick={() => save('public', { ...settings, page: { ...page, on: !saved.page.on } }, saved.page.on ? 'The page is offline.' : 'The page is public.')} disabled={working} className={PRIMARY}>{saved.page.on ? 'Take it offline' : 'Make it public'}</button>
             <button onClick={() => setConfirming(false)} className={SECONDARY}>Cancel</button>
           </div>
         ) : (
           <button onClick={() => setConfirming(true)} disabled={working} className={saved.page.on ? SECONDARY : PRIMARY}>{saved.page.on ? 'Take it offline' : 'Make it public'}</button>
         )}
+        {note?.at === 'public' && <div className="basis-full"><Note note={note} at="public" /></div>}
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            save(settings, 'Saved.')
+            save('form', settings, 'Saved.')
           }}
           className="space-y-5 rounded-xl border border-edge bg-panel p-5"
         >
@@ -211,7 +210,7 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
                   onChange={(e) => {
                     const file = e.target.files?.[0]
                     e.target.value = ''
-                    if (file) run(async () => {
+                    if (file) run('photo', async () => {
                       await post({ action: 'photo', photo: await squarePhoto(file) })
                       return 'Photo saved.'
                     })
@@ -219,7 +218,8 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
                   className="block w-full text-sm text-dim file:mr-3 file:rounded-lg file:border file:border-edge file:bg-panel file:px-3 file:py-2 file:text-sm file:text-dim"
                 />
               </Field>
-              {hasPhoto && <button type="button" onClick={() => run(async () => { await post({ action: 'photo', photo: null }); return 'Photo removed.' })} disabled={working} className={LINK}>Remove photo</button>}
+              {hasPhoto && <button type="button" onClick={() => run('photo', async () => { await post({ action: 'photo', photo: null }); return 'Photo removed.' })} disabled={working} className={LINK}>Remove photo</button>}
+              <Note note={note} at="photo" />
             </div>
             <Field label="How it's made" hint="Readers trust it more when you say that AI helps and a person decides.">
               <textarea rows={7} maxLength={1000} value={page.how} placeholder={defaults.how} onChange={(e) => set({ how: e.target.value })} className={FIELD} />
@@ -237,9 +237,12 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
             <Field label="Address" hint={<>Leave this empty to use {here ? `${here.replace(/^https?:\/\//, '')}/news` : 'the address of this site'}. Only fill it in once your own website is set up to show the page, or its links won&apos;t work.</>}>{input('address', 500, 'acme.com/news')}</Field>
           </Group>
 
-          <div className="flex items-center gap-3 border-t border-edge-dim pt-4">
-            <button type="submit" disabled={!dirty || working} className={PRIMARY}>{working ? 'Working\u2026' : 'Save'}</button>
-            {dirty && <p className="text-xs text-muted">Not saved yet</p>}
+          <div className="space-y-3 border-t border-edge-dim pt-4">
+            <div className="flex items-center gap-3">
+              <button type="submit" disabled={!dirty || working} className={PRIMARY}>{working ? 'Working\u2026' : 'Save'}</button>
+              {dirty && <p className="text-xs text-muted">Not saved yet</p>}
+            </div>
+            <Note note={note} at="form" />
           </div>
         </form>
 
@@ -273,11 +276,12 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
                 <div className="flex flex-wrap items-center gap-4">
                   <button onClick={() => copy(issue.id)} className={LINK}>{copied === issue.id ? 'Copied' : 'Copy for my website'}</button>
                   {issue.state === 'off' ? (
-                    <button onClick={() => run(async () => { await post({ action: 'publish', id: issue.id }); return saved.page.on ? 'It is on the page. That can take a minute to show.' : "It is on the page, which isn't public yet." })} disabled={working} className={LINK}>Put on the page</button>
+                    <button onClick={() => run(`issue-${issue.id}`, async () => { await post({ action: 'publish', id: issue.id }); return saved.page.on ? 'It is on the page. That can take a minute to show.' : "It is on the page, which isn't public yet." })} disabled={working} className={LINK}>Put on the page</button>
                   ) : (
-                    <button onClick={() => run(async () => { await post({ action: 'remove', id: issue.id }); return 'It is off the page. That can take a minute or two to show.' })} disabled={working} className={LINK}>Take off the page</button>
+                    <button onClick={() => run(`issue-${issue.id}`, async () => { await post({ action: 'remove', id: issue.id }); return 'It is off the page. That can take a minute or two to show.' })} disabled={working} className={LINK}>Take off the page</button>
                   )}
                 </div>
+                {note?.at === `issue-${issue.id}` && <div className="basis-full"><Note note={note} at={`issue-${issue.id}`} /></div>}
               </li>
             ))}
           </ul>

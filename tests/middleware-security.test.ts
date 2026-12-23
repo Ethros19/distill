@@ -190,7 +190,8 @@ describe('Middleware roles', () => {
     expect((await call('/dashboard/sources')).headers.get('location')).toBe(`${BASE_URL}/dashboard`)
     expect((await call('/api/settings/newsletter', 'POST')).status).toBe(403)
     // For their own LinkedIn post
-    expect((await call('/dashboard/publish')).status).toBe(200)
+    expect((await call('/dashboard/publish/linkedin')).status).toBe(200)
+    expect((await call('/dashboard/publish/web-page')).headers.get('location')).toBe(`${BASE_URL}/dashboard`)
     expect((await call('/api/settings/newsletter/linkedin', 'POST')).status).toBe(200)
   })
 

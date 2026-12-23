@@ -38,7 +38,7 @@ vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => 'Be direct'
 vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => 'British' }))
 vi.mock('@/lib/weekly-email', () => ({ buildLetters: async () => ({ newsletter: { ...letter, subject: 'Rewritten' } }), getEmailDesign: async () => ({ newsletter: { name: 'The Weekly' } }) }))
 
-import { addReaders, approveDraft, chooseList, getReview, joinList, prepareNewsletter, removeReader, renameReader, rewriteLatest, saveTake, syncPage } from '@/lib/newsletter'
+import { addReaders, approveDraft, canRewriteLatest, chooseList, getReview, joinList, prepareNewsletter, removeReader, renameReader, rewriteLatest, saveTake, syncPage } from '@/lib/newsletter'
 import type { Synthesis } from '@/lib/schema'
 
 let resend: ReturnType<typeof fakeResend>
@@ -275,6 +275,17 @@ describe('signing up on the page', () => {
 
 describe('rewriting with a new strategy', () => {
   const rewrite = () => rewriteLatest('https://distill.example')
+
+  it('is offered until the newsletter goes out, and when Resend cannot be asked', async () => {
+    expect(await canRewriteLatest()).toBe(true)
+    await addReaders(READERS)
+    await prepare()
+    expect(await canRewriteLatest()).toBe(true)
+    await approveDraft(await version())
+    expect(await canRewriteLatest()).toBe(false)
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ name: 'application_error', message: 'down' }), { status: 500 }))
+    expect(await canRewriteLatest()).toBe(true)
+  })
 
   it('replaces the draft that is waiting, and sends nothing', async () => {
     await addReaders(READERS)

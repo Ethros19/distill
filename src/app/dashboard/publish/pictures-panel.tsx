@@ -1,66 +1,101 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import type { StoryPictures } from '@/lib/newsletter'
+import { PRIMARY, type Act } from './act'
+import { InView, Note } from './note'
 
-const LINK = 'text-sm disabled:opacity-50'
+const LINK = 'py-1 text-sm disabled:opacity-50'
 
-/** One picture for each story at most: draw another, or take it out */
-export function PicturesPanel({
-  pictures,
-  busy,
-  run,
-  onUpdate,
-  asking,
-}: {
-  pictures: StoryPictures
-  busy: boolean
-  run: (body: object, done: string) => Promise<boolean>
-  /** Asks before replacing the draft */
-  onUpdate: () => void
-  /** That question is showing already */
-  asking: boolean
-}) {
-  const [drawing, setDrawing] = useState<number | null>(null)
+/** The stories in the order of the email, each with room for one picture: draw it, draw another, or take it out */
+export function PicturesPanel({ pictures, act, onUpdate }: { pictures: StoryPictures; act: Act; onUpdate: (at: string) => void }) {
+  /** The story changed last, where updating the draft is offered */
+  const [changed, setChanged] = useState<number | null>(null)
+  /** A new picture pushes what is under it down when it arrives */
+  const [arrived, setArrived] = useState(1)
+  const [large, setLarge] = useState<number | null>(null)
+  const { busy, doing } = act
 
   async function change(story: number, title: string, change: 'draw' | 'remove') {
-    setDrawing(change === 'draw' ? story : null)
-    await run({ action: 'drawing', story, title, change }, change === 'draw' ? 'Drawn.' : 'Picture removed.')
-    setDrawing(null)
+    const done = await act.run(`story-${story}`, { action: 'drawing', story, title, change }, change === 'draw' ? 'Drawn.' : 'Picture removed.')
+    if (!done) return
+    setChanged(story)
+    // A new one is worth a proper look
+    setLarge(change === 'draw' ? story : null)
   }
 
+  const update = (at: string) => (
+    <div className="space-y-3 rounded-lg bg-panel-alt p-3">
+      <p className="text-sm text-ink">
+        {act.note?.at === at && !act.note.bad && `${act.note.text} `}
+        {at === 'pictures' ? "Your draft doesn't have these pictures yet." : "Your draft doesn't show this yet."} Updating it also replaces any changes made in Resend.
+      </p>
+      <button type="button" onClick={() => onUpdate(at)} disabled={busy} className={PRIMARY}>{busy && doing === at ? 'Updating\u2026' : 'Update the draft'}</button>
+    </div>
+  )
+
   return (
-    <section aria-labelledby="pictures-title" className="space-y-3 rounded-xl border border-edge bg-panel p-5">
+    <section aria-labelledby="pictures-title" className="p-5">
       <h4 id="pictures-title" className="text-sm font-medium text-ink">Pictures</h4>
       {!pictures.on ? (
-        <p className="text-sm text-dim">
+        <p className="mt-1 text-sm text-dim">
           Pictures are off. <Link href="/dashboard/settings/email" className="text-accent hover:text-ink">Turn them on in Email settings</Link>
         </p>
       ) : (
         <>
-          {pictures.stale && !asking && (
-            <div className="space-y-2 rounded-lg bg-panel-alt p-3">
-              <p className="text-sm text-ink">Your draft doesn&apos;t have these pictures yet.</p>
-              <button type="button" onClick={onUpdate} disabled={busy} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50">Update the draft</button>
-            </div>
-          )}
-          <ul className="divide-y divide-edge-dim">
-            {pictures.stories.map(({ title, picture, spare }, i) => (
-              <li key={i} className="space-y-2 py-3">
-                <p className="text-sm text-ink">{title}</p>
-                {/* eslint-disable-next-line @next/next/no-img-element -- drawn on request, at the size the email uses */}
-                {picture && <img src={picture.src} alt={picture.alt} className="block h-auto w-full rounded-lg border border-edge-dim" />}
-                {picture?.kind === 'product' ? (
-                  <p className="text-sm text-dim">Your product. <Link href="/dashboard/product-context#pages" className="text-accent hover:text-ink">Change it in Product Context</Link></p>
-                ) : spare ? (
-                  <p className="text-sm text-dim">Has a drawing, but three pictures is the most a newsletter shows. Remove another to show it.</p>
-                ) : (
-                  <div className="flex gap-4">
-                    <button type="button" disabled={busy} onClick={() => change(i, title, 'draw')} className={`${LINK} text-accent hover:text-ink`}>{drawing === i ? 'Drawing\u2026' : picture ? 'Try another' : 'Draw a picture'}</button>
-                    {picture && <button type="button" disabled={busy} onClick={() => change(i, title, 'remove')} className={`${LINK} text-dim hover:text-sig-high`}>Remove</button>}
+          <p className="mt-1 text-sm text-dim">One for each story, and three at most in an issue.</p>
+          {pictures.stale && changed === null && <div className="mt-3">{update('pictures')}</div>}
+          <div className="mt-3 empty:hidden"><Note note={act.note} at="pictures" /></div>
+          <ul className="mt-2 divide-y divide-edge-dim">
+            {pictures.stories.map(({ title, picture, spare }, i) => {
+              const at = `story-${i}`
+              const drawing = busy && doing === at && !(pictures.stale && changed === i)
+              const wide = large === i && picture !== null
+              return (
+                <li key={i} className={`grid items-start gap-x-3 gap-y-3 py-4 ${wide ? '' : 'grid-cols-[6.5rem_minmax(0,1fr)]'}`}>
+                  {picture ? (
+                    <button
+                      type="button"
+                      onClick={() => setLarge(wide ? null : i)}
+                      aria-expanded={wide}
+                      aria-label={`${picture.alt || 'Picture'}. ${wide ? 'Show smaller' : 'Show larger'}`}
+                      className={`block overflow-hidden rounded-lg border border-edge-dim focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${wide ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element -- drawn on request, at the size the email uses */}
+                      <img src={picture.src} alt="" onLoad={() => changed === i && setArrived((n) => n + 1)} className={`block w-full ${wide ? 'h-auto' : 'aspect-[9/5] object-cover'}`} />
+                    </button>
+                  ) : (
+                    <span aria-hidden="true" className={`flex aspect-[9/5] items-center justify-center rounded-lg border border-dashed border-muted/60 text-muted ${drawing ? 'animate-pulse bg-accent-wash motion-reduce:animate-none' : ''}`}>
+                      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round">
+                        <rect x="2.5" y="4" width="15" height="12" rx="1.5" />
+                        <circle cx="7" cy="8" r="1.25" />
+                        <path d="M3 14.5l4.5-3.5 2.5 2 3.5-4 4 4.5" />
+                      </svg>
+                    </span>
+                  )}
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-sm text-ink">{title}</p>
+                    {picture?.kind === 'product' ? (
+                      <p className="text-sm text-dim">Your product. <Link href="/dashboard/product-context#pages" className="text-accent hover:text-ink">Change it in Product Context</Link></p>
+                    ) : spare ? (
+                      <p className="text-sm text-dim">It has a drawing, but the issue is full. Remove another to show it.</p>
+                    ) : (
+                      <div className="flex gap-4">
+                        <button type="button" disabled={busy} onClick={() => change(i, title, 'draw')} className={`${LINK} text-accent hover:text-ink`}>{drawing ? 'Working\u2026' : picture ? 'Try another' : 'Draw a picture'}</button>
+                        {picture && <button type="button" disabled={busy} onClick={() => change(i, title, 'remove')} className={`${LINK} text-dim hover:text-sig-high`}>Remove</button>}
+                      </div>
+                    )}
+                    {pictures.stale && changed === i ? (
+                      <>
+                        <InView when={arrived}>{update(at)}</InView>
+                        {act.note?.bad && <Note note={act.note} at={at} />}
+                      </>
+                    ) : (
+                      <Note note={act.note} at={at} />
+                    )}
                   </div>
-                )}
-              </li>
-            ))}
+                </li>
+              )
+            })}
           </ul>
         </>
       )}

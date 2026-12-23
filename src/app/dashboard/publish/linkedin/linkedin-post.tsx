@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { LinkedInPosts, Post } from '@/lib/linkedin-post'
+import { Note, type NoteState } from '../note'
 import { FIGURE_MAX, LINE_MAX, POST_MAX, VOICES, type Voice } from '@/lib/linkedin-voice'
 
 const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
@@ -46,8 +47,8 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
   }
   const [writing, setWriting] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [note, setNote] = useState<NoteState | null>(null)
+  const fail = (at: string, e: unknown, otherwise = 'Something went wrong. Try again.') => setNote({ at, text: e instanceof Error ? e.message : otherwise, bad: true })
 
   const post = posts[voice]
   const name = companyName ?? 'the company'
@@ -57,12 +58,12 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
   const over = post ? post.text.length - POST_MAX : 0
 
   function clear() {
-    setError('')
-    setNotice('')
+    setNote(null)
     setConfirming(false)
   }
 
-  async function write() {
+  /** at: where the person did it, which is where they are told how it went. The same goes for keep(). */
+  async function write(at: string) {
     clear()
     setWriting(true)
     try {
@@ -75,7 +76,7 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
       setDrawn((n) => n + 1)
       router.refresh()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong. Try again.')
+      fail(at, e)
     } finally {
       setWriting(false)
     }
@@ -84,17 +85,17 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
   const change = (part: Partial<Post>) => post && setPosts((all) => ({ ...all, [voice]: { ...post, ...part } }))
 
   /** False when there were changes and they couldn't be saved */
-  async function keep(changed?: Post): Promise<boolean> {
+  async function keep(at: string, changed?: Post): Promise<boolean> {
     const post = changed ?? posts[voice]
     if (!post || same(post, kept[voice])) return true
     try {
       await send({ action: 'edit', voice, synthesisId, ...edits(post) })
       setKept((all) => ({ ...all, [voice]: post }))
       setDrawn((n) => n + 1)
-      setError('')
+      setNote(null)
       return true
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Your changes weren't saved. Try again.")
+      fail(at, e, "Your changes weren't saved. Try again.")
       return false
     }
   }
@@ -106,12 +107,12 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
     const next = { ...post, image: { ...post.image, color } }
     change({ image: next.image })
     clearTimeout(waiting.current)
-    waiting.current = setTimeout(() => keep(next), 400)
+    waiting.current = setTimeout(() => keep('image', next), 400)
   }
 
   /** The picture is drawn from what is saved, so a change just typed has to be saved first */
   async function download() {
-    if (!(await keep())) return
+    if (!(await keep('image'))) return
     const link = document.createElement('a')
     link.href = `${ENDPOINT}?voice=${voice}&v=${Date.now()}`
     link.download = 'linkedin-post.png'
@@ -124,11 +125,11 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
     try {
       await navigator.clipboard.writeText(post.text)
     } catch {
-      setError("Your browser didn't allow copying. Select the text and copy it yourself.")
+      setNote({ at: 'post', text: "Your browser didn't allow copying. Select the text and copy it yourself.", bad: true })
       return
     }
     window.open(open, '_blank', 'noopener')
-    setNotice('Copied. Start a post on LinkedIn, paste it in and add the image.')
+    setNote({ at: 'post', text: 'Copied. Start a post on LinkedIn, paste it in and add the image.' })
   }
 
   async function copyComment() {
@@ -136,9 +137,9 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
     clear()
     try {
       await navigator.clipboard.writeText(comment)
-      setNotice('Copied. Once your post is up, paste this as the first comment.')
+      setNote({ at: 'comment', text: 'Copied. Once your post is up, paste this as the first comment.' })
     } catch {
-      setError("Your browser didn't allow copying. Select the text and copy it yourself.")
+      setNote({ at: 'comment', text: "Your browser didn't allow copying. Select the text and copy it yourself.", bad: true })
     }
   }
 
@@ -166,9 +167,6 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
         </div>
       </div>}
 
-      {error && <p role="alert" className="rounded-lg border border-sig-high/30 bg-sig-high/10 px-4 py-3 text-sm text-sig-high">{error}</p>}
-      {notice && <p role="status" className="rounded-lg bg-panel-alt px-4 py-3 text-sm text-ink">{notice}</p>}
-
       {!synthesisId && <p className="text-sm text-dim">There isn&apos;t a newsletter yet. The next weekly synthesis that finds market news writes one.</p>}
       {synthesisId && (
         <label className="block text-xs font-medium text-dim">
@@ -190,15 +188,16 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
         </label>
       )}
       {synthesisId && !post && (
-        <button type="button" onClick={write} disabled={writing} className={PRIMARY}>{writing ? 'Writing\u2026' : 'Write post'}</button>
+        <button type="button" onClick={() => write('story')} disabled={writing} className={PRIMARY}>{writing ? 'Writing\u2026' : 'Write post'}</button>
       )}
+      <Note note={note} at="story" />
 
       {post && (
         <>
           {choice !== null && choice !== post.story && !confirming && (
             <div className="flex flex-wrap items-center gap-3 rounded-lg bg-panel-alt p-4">
               <p className="text-sm text-ink">The post below is still about the other story. Writing a new one replaces it, including your changes.</p>
-              <button type="button" onClick={write} disabled={writing} className={PRIMARY}>{writing ? 'Writing\u2026' : 'Write about this story'}</button>
+              <button type="button" onClick={() => write('story')} disabled={writing} className={PRIMARY}>{writing ? 'Writing\u2026' : 'Write about this story'}</button>
             </div>
           )}
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -210,12 +209,13 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
                   value={post.text}
                   disabled={writing}
                   onChange={(e) => change({ text: e.target.value })}
-                  onBlur={() => keep()}
+                  onBlur={() => keep('text')}
                   className="block w-full rounded-lg border border-edge bg-canvas px-4 py-3 text-sm leading-relaxed text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:opacity-60"
                 />
                 <p className={`mt-1 text-xs ${over > 0 ? 'text-sig-high' : 'text-muted'}`}>
                   {post.text.length.toLocaleString('en-GB')} of {POST_MAX.toLocaleString('en-GB')} characters{over > 0 ? `. Cut ${over.toLocaleString('en-GB')} to fit LinkedIn's limit.` : ''}
                 </p>
+                <Note note={note} at="text" />
               </div>
 
               {post.sources.length > 0 && (
@@ -237,6 +237,7 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
                   <p className="text-dim">Your product answers this story. The post doesn&apos;t mention it, so you can add this under it if you want to.</p>
                   <p className="whitespace-pre-line break-words text-ink">{comment}</p>
                   <button type="button" onClick={copyComment} className={SECONDARY}>Copy comment</button>
+                  <Note note={note} at="comment" />
                 </div>
               )}
             </div>
@@ -274,13 +275,14 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
               </div>
               <label className="block text-xs font-medium text-dim">
                 Large text
-                <input value={post.image.figure} maxLength={FIGURE_MAX} disabled={writing} onChange={(e) => change({ image: { ...post.image, figure: e.target.value } })} onBlur={() => keep()} className={FIELD} />
+                <input value={post.image.figure} maxLength={FIGURE_MAX} disabled={writing} onChange={(e) => change({ image: { ...post.image, figure: e.target.value } })} onBlur={() => keep('image')} className={FIELD} />
               </label>
               <label className="block text-xs font-medium text-dim">
                 Message
-                <textarea rows={3} value={post.image.line} maxLength={LINE_MAX} disabled={writing} onChange={(e) => change({ image: { ...post.image, line: e.target.value } })} onBlur={() => keep()} className={FIELD} />
+                <textarea rows={3} value={post.image.line} maxLength={LINE_MAX} disabled={writing} onChange={(e) => change({ image: { ...post.image, line: e.target.value } })} onBlur={() => keep('image')} className={FIELD} />
               </label>
               <button type="button" onClick={download} disabled={writing} className={SECONDARY}>Download image</button>
+              <Note note={note} at="image" />
               {post.image.photo && <p className="text-sm text-dim"><span className="font-medium text-ink">Or use your own photo:</span> {post.image.photo}</p>}
             </div>
           </div>
@@ -289,7 +291,7 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
             <div className="space-y-3 rounded-lg bg-panel-alt p-4">
               <p className="text-sm text-ink">Write a new version? It replaces this one, including your changes.</p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={write} className={PRIMARY}>Write a new one</button>
+                <button type="button" onClick={() => write('post')} className={PRIMARY}>Write a new one</button>
                 <button type="button" onClick={() => setConfirming(false)} className={SECONDARY}>Cancel</button>
               </div>
             </div>
@@ -299,6 +301,7 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
               <button type="button" onClick={() => setConfirming(true)} disabled={writing} className={SECONDARY}>{writing ? 'Writing\u2026' : 'Write a new version'}</button>
             </div>
           )}
+          <Note note={note} at="post" />
         </>
       )}
     </div>

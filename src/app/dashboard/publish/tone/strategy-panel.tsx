@@ -4,8 +4,10 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { STRATEGY_MAX, strategyChatPrompt } from '@/lib/strategy'
-import { RichTextEditor } from '../components/rich-text-editor'
-import { setDraft } from '../chat/lib/chat-store'
+import { RichTextEditor } from '../../components/rich-text-editor'
+import { InView } from '../note'
+import { useKept } from '../use-kept'
+import { setDraft } from '../../chat/lib/chat-store'
 
 const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
 const SECONDARY = 'rounded-lg border border-edge px-4 py-2 text-sm font-medium text-dim hover:border-accent/40 hover:text-accent disabled:opacity-50'
@@ -23,14 +25,12 @@ async function post<T>(body: object): Promise<T> {
   throw new Error(data.error ?? 'Something went wrong. Try again.')
 }
 
-/** Text not saved yet when someone goes to chat, so it is still here when they come back */
-let unsaved: string | null = null
-
 /** canRewrite: there is a newsletter, and it hasn't gone out */
 export function StrategyPanel({ strategy: saved, canRewrite }: { strategy: string; canRewrite: boolean }) {
   const router = useRouter()
-  const [strategy, setStrategy] = useState(unsaved ?? saved)
   const [kept, setKept] = useState(saved)
+  // Still here after going to chat, or to another page
+  const [strategy, setStrategy] = useKept('strategy', kept)
   const [working, setWorking] = useState<'save' | 'redraft' | 'rewrite' | null>(null)
   const [confirming, setConfirming] = useState(false)
   /** What was in the box before a redraft */
@@ -38,11 +38,13 @@ export function StrategyPanel({ strategy: saved, canRewrite }: { strategy: strin
   const [questions, setQuestions] = useState<string[]>([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [rewritten, setRewritten] = useState(false)
   const changed = strategy.trim() !== kept.trim()
   const tooLong = strategy.length > STRATEGY_MAX
 
   async function run(rewrite: boolean) {
     setWorking(rewrite ? 'rewrite' : 'save')
+    setRewritten(false)
     setError('')
     setNotice('')
     setConfirming(false)
@@ -50,14 +52,14 @@ export function StrategyPanel({ strategy: saved, canRewrite }: { strategy: strin
       if (changed) {
         await post({ action: 'strategy', strategy })
         setKept(strategy)
-        unsaved = null
         setQuestions([])
       }
       if (rewrite) {
         await post({ action: 'rewrite' })
         router.refresh()
       }
-      setNotice(rewrite ? "This week's newsletter is rewritten. Read it at the top of this page." : 'Saved. The next newsletter and any new LinkedIn post will use it.')
+      setRewritten(rewrite)
+      setNotice(rewrite ? "This week's newsletter is rewritten." : 'Saved. The next newsletter and any new LinkedIn post will use it.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Try again.')
     } finally {
@@ -67,6 +69,7 @@ export function StrategyPanel({ strategy: saved, canRewrite }: { strategy: strin
 
   async function redraft() {
     setWorking('redraft')
+    setRewritten(false)
     setError('')
     setNotice('')
     setConfirming(false)
@@ -92,15 +95,12 @@ export function StrategyPanel({ strategy: saved, canRewrite }: { strategy: strin
   }
 
   function openChat() {
-    unsaved = changed ? strategy : null
     setDraft(strategyChatPrompt(strategy))
     router.push('/dashboard/chat')
   }
 
   return (
     <div className="space-y-4 rounded-xl border border-edge bg-panel p-5">
-      {error && <p role="alert" className="rounded-lg border border-sig-high/30 bg-sig-high/10 px-4 py-3 text-sm text-sig-high">{error}</p>}
-      {notice && <p role="status" className="rounded-lg bg-panel-alt px-4 py-3 text-sm text-ink">{notice}</p>}
       <RichTextEditor
         labelledBy="strategy-label"
         describedBy="strategy-help strategy-limits"
@@ -143,6 +143,13 @@ export function StrategyPanel({ strategy: saved, canRewrite }: { strategy: strin
             </button>
           )}
         </div>
+      )}
+      {/* Under the buttons, since the text above can be longer than the screen */}
+      {(error || notice) && (
+        <InView when={error || notice}>
+          {error && <p role="alert" className="rounded-lg bg-sig-high/10 px-3 py-2 text-sm text-sig-high">{error}</p>}
+          {notice && <p role="status" className="rounded-lg bg-panel-alt px-3 py-2 text-sm text-ink">{notice}{rewritten && <> <Link href="/dashboard/publish" className="text-accent hover:text-ink">Read it</Link></>}</p>}
+        </InView>
       )}
       <p className="text-xs leading-relaxed text-muted">
         Rough notes are fine. Redraft turns them into a short guide that starts with why you do what you do, and nothing is saved until you save it. Want to talk it through against this week&apos;s news?{' '}

@@ -239,6 +239,12 @@ async function wentOut(run: Synthesis): Promise<boolean> {
   return broadcast !== null && broadcast.status !== 'draft'
 }
 
+/** There is a newsletter, and it hasn't gone out. When Resend can't say, rewriteLatest() has the last word. */
+export async function canRewriteLatest(): Promise<boolean> {
+  const run = await latestRun().catch(() => null)
+  return run !== null && !(await wentOut(run).catch(() => false))
+}
+
 /** Someone Distill had no name for gets the one that was typed in */
 async function signer({ id, name }: { id: string; name: string }, before?: TakeAuthor): Promise<TakeAuthor> {
   const person = await getPerson(id)
@@ -467,7 +473,7 @@ export async function approveDraft(version: string, at?: string): Promise<void> 
   if (broadcast.status !== 'draft') throw new NewsletterError('This newsletter has already been sent or scheduled.')
   if (!broadcast.html || versionOf(broadcast) !== version) throw new NewsletterError('The newsletter changed after you opened this page. Reload, read it again, then send it.')
   const segmentId = (await read(SEGMENT))[SEGMENT]
-  if (!segmentId || broadcast.segment_id !== segmentId) throw new NewsletterError("This draft is set to go to a different list in Resend. Choose the list below again, or send it from Resend.")
+  if (!segmentId || broadcast.segment_id !== segmentId) throw new NewsletterError("This draft is set to go to a different list in Resend. Choose the list again under Readers, or send it from Resend.")
   const readers = (await listContacts(resend, segmentId)).filter((c) => !c.unsubscribed)
   if (readers.length === 0) throw new NewsletterError('Nobody is on the list yet. Add someone first.')
   await call(() => resend.broadcasts.send(broadcast.id, at ? { scheduledAt: at } : undefined))

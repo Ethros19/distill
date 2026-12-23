@@ -50,7 +50,7 @@ export function HeadshotButtons({ photo, person, disabled, save }: { photo: stri
           />
         </label>
         {photo && !saving && (
-          <button type="button" aria-label={person && `Remove photo of ${person}`} disabled={disabled} onClick={() => run(async () => null)} className="py-1 text-muted hover:text-sig-high disabled:opacity-50">
+          <button type="button" aria-label={person && `Remove photo of ${person}`} disabled={disabled} onClick={() => run(async () => null)} className="py-1 text-dim hover:text-sig-high disabled:opacity-50">
             {person ? 'Remove photo' : 'Remove'}
           </button>
         )}
