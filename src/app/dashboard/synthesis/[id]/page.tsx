@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation'
 import { db } from '@/lib/db'
 import { syntheses, signals } from '@/lib/schema'
 import { eq, desc } from 'drizzle-orm'
+import { narrativeHtml } from '@/lib/narrative-html'
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
@@ -22,19 +23,10 @@ function formatDateRange(start: Date, end: Date): string {
 }
 
 function NarrativeProse({ markdown }: { markdown: string }) {
-  const html = markdown
-    .replace(/^### (.+)$/gm, '<h3>$1</h3>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\n{2,}/g, '</p><p>')
-    .replace(/^(?!<[hp])(.+)/gm, '<p>$1</p>')
-    .replace(/<p>\s*<\/p>/g, '')
-    .replace(/<p>(<h3>)/g, '$1')
-    .replace(/(<\/h3>)<\/p>/g, '$1')
-
   return (
     <div
       className="narrative-prose"
-      dangerouslySetInnerHTML={{ __html: html }}
+      dangerouslySetInnerHTML={{ __html: narrativeHtml(markdown) }}
     />
   )
 }

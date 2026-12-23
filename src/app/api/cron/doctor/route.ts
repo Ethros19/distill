@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { hasBearer } from '@/lib/cron-auth'
 import { runDoctor } from '@/lib/source-doctor/run'
 
 export const maxDuration = 300
 
 /** Daily: diagnose every source and apply the fixes that only retry work. */
 export async function GET(request: NextRequest) {
-  const authHeader = request.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!hasBearer(request, process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

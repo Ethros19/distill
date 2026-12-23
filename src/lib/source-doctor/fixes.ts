@@ -4,8 +4,7 @@ import { db } from '@/lib/db'
 import { feedSources, inputs } from '@/lib/schema'
 import { pollAndRecord, removeFeed } from '@/lib/feed-poller'
 import { describeFeedError } from '@/lib/feed-errors'
-import { structureInput } from '@/lib/structurer'
-import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
+import { structureNow } from '@/lib/structure-later'
 import {
   FOLDER_ID_PATTERN,
   getSelectedFolderIds,
@@ -35,34 +34,12 @@ async function retryUnprocessed(): Promise<FixResult> {
     .limit(MAX_RETRY_INPUTS)
   if (pending.length === 0) return { ok: true, message: 'Nothing waiting' }
 
-  const provider = await getLLMProviderAsync()
-  let done = 0
-  let lastError = ''
-  for (const input of pending) {
-    try {
-      const s = await structureInput(input.rawContent, input.source, input.contributor, provider)
-      await db
-        .update(inputs)
-        .set({
-          summary: s.summary,
-          type: s.type,
-          themes: s.themes,
-          urgency: s.urgency,
-          confidence: s.confidence,
-          isFeedback: s.is_feedback,
-          stream: input.stream ?? s.stream ?? null,
-          status: 'processed',
-        })
-        .where(eq(inputs.id, input.id))
-      done++
-    } catch (error) {
-      lastError = redact(error instanceof Error ? error.message : String(error))
-    }
-  }
-  const failed = pending.length - done
+  const { done, failed, lastError } = await structureNow(
+    pending.map((r) => ({ id: r.id, content: r.rawContent, source: r.source, contributor: r.contributor, keepStream: r.stream !== null })),
+  )
   return {
     ok: failed === 0,
-    message: `Structured ${done} of ${pending.length}${failed ? `; ${failed} failed (${lastError})` : ''}`,
+    message: `Structured ${done} of ${pending.length}${failed ? `; ${failed} failed (${redact(lastError ?? 'unknown error')})` : ''}`,
   }
 }
 

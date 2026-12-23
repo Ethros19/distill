@@ -189,9 +189,9 @@ export async function countLinearWaiting(): Promise<number> {
 /** Run the AI step on the next batch of saved Linear items, newest first. */
 export async function structureLinearBatch(): Promise<{ done: number; failed: number; waiting: number }> {
   const rows = await db.select().from(inputs).where(waitingLinear).orderBy(desc(inputs.createdAt)).limit(STRUCTURE_BATCH)
-  const result = await structureNow(
+  const { done, failed } = await structureNow(
     rows.map((r) => ({ id: r.id, content: r.rawContent, source: r.source, contributor: r.contributor })),
     STRUCTURE_CONCURRENCY,
   )
-  return { ...result, waiting: await countLinearWaiting() }
+  return { done, failed, waiting: await countLinearWaiting() }
 }

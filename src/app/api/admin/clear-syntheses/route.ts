@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { hasBearer } from '@/lib/cron-auth'
 import { db } from '@/lib/db'
 import { signals, syntheses } from '@/lib/schema'
 import { runSynthesis } from '@/lib/synthesis'
 
 export async function POST(request: NextRequest) {
   // Verify admin secret
-  const authHeader = request.headers.get('authorization')
   const adminSecret = process.env.ADMIN_SECRET || process.env.CRON_SECRET
 
-  if (!adminSecret || authHeader !== `Bearer ${adminSecret}`) {
+  if (!hasBearer(request, adminSecret)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { hasBearer } from '@/lib/cron-auth'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { syntheses } from '@/lib/schema'
@@ -12,8 +13,7 @@ export const maxDuration = 300
 
 /** Weekly: synthesize the last 7 days and email Signals, and draft the newsletter. Failures return a 500 so they show up in Vercel. */
 export async function GET(request: NextRequest) {
-  const authHeader = request.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!hasBearer(request, process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

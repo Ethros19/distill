@@ -18,14 +18,17 @@ export interface PendingInput {
 const CONCURRENCY = 4
 
 /** Structure saved inputs now. Failures stay 'unprocessed' for the daily cron. */
-export async function structureNow(pending: PendingInput[], concurrency = CONCURRENCY): Promise<{ done: number; failed: number }> {
+export async function structureNow(pending: PendingInput[], concurrency = CONCURRENCY): Promise<{ done: number; failed: number; lastError?: string }> {
   const provider = await getLLMProviderAsync()
   const queue = [...pending]
   let done = 0
+  let lastError: string | undefined
   const worker = async () => {
     for (let input = queue.shift(); input; input = queue.shift()) {
       try {
         const s = await structureInput(input.content, input.source, input.contributor, provider)
+        // contentHash is the dedup key from intake (for RSS, the item's URL). Rewriting it from
+        // the text would collide when two items share the same text.
         await db
           .update(inputs)
           .set({
@@ -41,12 +44,13 @@ export async function structureNow(pending: PendingInput[], concurrency = CONCUR
           .where(eq(inputs.id, input.id))
         done++
       } catch (error) {
+        lastError = error instanceof Error ? error.message : String(error)
         console.error(`Structuring failed for ${input.source} input`, input.id, error)
       }
     }
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker))
-  return { done, failed: pending.length - done }
+  return { done, failed: pending.length - done, lastError }
 }
 
 /**

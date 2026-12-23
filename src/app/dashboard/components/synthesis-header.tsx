@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { Synthesis } from '@/lib/schema'
 import type { ReactNode } from 'react'
+import { narrativeHtml } from '@/lib/narrative-html'
 import { TriggerButton } from './trigger-button'
 
 function formatDateRange(start: Date, end: Date): string {
@@ -27,19 +28,8 @@ function formatRelativeTime(date: Date): string {
 }
 
 function NarrativeProse({ markdown }: { markdown: string }) {
-  // Simple markdown→HTML: headings, bold, paragraphs
-  const html = markdown
-    .replace(/^### (.+)$/gm, '<h3>$1</h3>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\n{2,}/g, '</p><p>')
-    .replace(/^(?!<[hp])(.+)/gm, '<p>$1</p>')
-    // Clean up empty paragraphs
-    .replace(/<p>\s*<\/p>/g, '')
-    // Remove <p> wrapping around headings
-    .replace(/<p>(<h3>)/g, '$1')
-    .replace(/(<\/h3>)<\/p>/g, '$1')
-    // Add line break after bold titles at start of paragraphs
-    .replace(/<p><strong>(.+?)<\/strong>\s*/g, '<p><strong>$1</strong><br />')
+  // Line break after a bold title at the start of a paragraph
+  const html = narrativeHtml(markdown).replace(/<p><strong>(.+?)<\/strong>\s*/g, '<p><strong>$1</strong><br />')
 
   return (
     <div
