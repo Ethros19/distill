@@ -253,7 +253,7 @@ export function StreamEditor({
                         className="w-full rounded-md border border-edge bg-panel px-3 py-1.5 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
                       />
                     </div>
-                    <div className="flex items-end gap-4">
+                    <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
                       <label className="flex items-center gap-2 text-xs text-dim">
                         <input
                           type="checkbox"
@@ -270,7 +270,7 @@ export function StreamEditor({
                           onChange={(e) => updateStream(idx, { highVolume: e.target.checked })}
                           className="rounded border-edge"
                         />
-                        High volume
+                        High volume: up to 80 stories a week, not 50
                       </label>
                     </div>
                   </div>

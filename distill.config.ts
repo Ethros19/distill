@@ -17,7 +17,7 @@ export interface StreamConfig {
   hex: string
   /** Pin this stream first on the Intelligence Radar page */
   pinFirst?: boolean
-  /** Mark as high-volume — gets a lower query limit in synthesis to avoid prompt bloat */
+  /** A stream with a lot of news: the weekly summary reads up to 80 of its stories instead of 50 */
   highVolume?: boolean
   /** Feed source categories that map to this stream (used by RSS feed ingestion) */
   categories?: string[]

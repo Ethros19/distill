@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { calculatePeriod } from '@/lib/synthesis'
+import { calculatePeriod, loadSynthesisInputs } from '@/lib/synthesis'
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -7,7 +7,8 @@ import { calculatePeriod } from '@/lib/synthesis'
 
 // Mock db module. `where` resolves to the next queued result (default: no rows)
 // and also supports the `.orderBy().limit()` chain the industry queries use.
-const { mockWhere, mockInsert, mockValues, mockReturning, mockUpdateSet, mockSynthesize, mockGenerateText, mockRefreshSignalImpact } = vi.hoisted(() => ({
+const { mockWhere, mockInsert, mockValues, mockReturning, mockUpdateSet, mockSynthesize, mockGenerateText, mockRefreshSignalImpact, mockLimit } = vi.hoisted(() => ({
+  mockLimit: vi.fn(),
   mockWhere: vi.fn((): unknown => []),
   mockInsert: vi.fn(),
   mockValues: vi.fn(),
@@ -24,7 +25,7 @@ vi.mock('@/lib/db', () => ({
       from: () => ({
         where: () => {
           const result = Promise.resolve(mockWhere())
-          return Object.assign(result, { orderBy: () => ({ limit: () => result }) })
+          return Object.assign(result, { orderBy: () => ({ limit: (n: number) => (mockLimit(n), result) }) })
         },
       }),
     }),
@@ -121,6 +122,16 @@ describe('calculatePeriod', () => {
 // ---------------------------------------------------------------------------
 // runSynthesis tests
 // ---------------------------------------------------------------------------
+
+describe('loadSynthesisInputs', () => {
+  it('reads more stories from a stream marked high volume', async () => {
+    const stream = (id: string, highVolume?: boolean) => ({ id, label: id, description: '', hex: '#000000', highVolume })
+    mockWhere.mockReturnValueOnce([]).mockReturnValueOnce([{ value: JSON.stringify([stream('product', true), stream('events'), stream('tech', true)]) }])
+    mockLimit.mockClear()
+    await loadSynthesisInputs(new Date('2026-12-21'), new Date('2026-12-28'))
+    expect(mockLimit.mock.calls.flat()).toEqual([50, 80, 50])
+  })
+})
 
 describe('runSynthesis', () => {
   // Import dynamically after mocks are set up

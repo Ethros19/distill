@@ -38,6 +38,8 @@ export type SynthesisResult =
 
 /** Wider items read per topic */
 const WIDER_LIMIT = 50
+/** For a stream marked High volume in Settings */
+const BUSY_LIMIT = 80
 
 function toSynthesisInput(row: typeof inputs.$inferSelect): SynthesisInput {
   return {
@@ -112,7 +114,7 @@ export async function loadSynthesisInputs(periodStart: Date, periodEnd: Date) {
       .orderBy(desc(inputs.urgency), desc(inputs.createdAt))
       .limit(limit)
   const widerRows = await Promise.all([
-    ...streams.filter((s) => s.id !== 'product').map((s) => wider(eq(inputs.stream, s.id), WIDER_LIMIT)),
+    ...streams.filter((s) => s.id !== 'product').map((s) => wider(eq(inputs.stream, s.id), s.highVolume ? BUSY_LIMIT : WIDER_LIMIT)),
     // Newsletters and articles often match no topic
     wider(isNull(inputs.stream), WIDER_LIMIT),
   ])
