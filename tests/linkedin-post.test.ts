@@ -36,7 +36,7 @@ const run = (id: string) => ({
     newsletter: {
       headline: 'H',
       intro: 'I',
-      items: [{ title: 'Flour is up', what: 'Prices rose 5%.', why: 'Bread likely costs more.', market: ['a'] }],
+      items: [{ title: 'Flour is up', what: 'Prices rose 5%.', why: 'Bread likely costs more.', help: 'PRIVATE PITCH', market: ['a'] }],
       also: [{ text: 'An oven recall.', market: ['b'] }],
     },
   },

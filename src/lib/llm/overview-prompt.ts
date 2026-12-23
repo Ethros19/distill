@@ -62,6 +62,19 @@ Write short, plain, friendly sentences. No jargon, no hype, no markdown.
 Respond with ONLY a JSON object in this exact format, where "item" is the story's number:
 {"headline": "...", "intro": "...", "items": [{"item": 1, "title": "...", "what": "...", "why": "..."}], "also": [{"item": 2, "text": "..."}]}`
 
+/** Added when there are released features to draw on. The help line is kept apart from the news, and LinkedIn posts never see it. */
+export const NEWSLETTER_HELP_RULES = `
+
+WHERE THE COMPANY'S PRODUCT ANSWERS A STORY. You also get a numbered list of what the product can do today. Some stories are about the very problem it solves, and readers should be able to tell that this company knows that problem well:
+- For those stories, write "why" with that knowledge: name the part of the job that really goes wrong, and what good looks like. Still don't mention the product there.
+- Then add "help": one or two sentences, as "we", on how the product does that job today, starting from the reader's task and not the feature. This is the one place where you may name the product. It is exempt from the rule against mentioning the product, and from anything in the communication strategy that says not to name it or to leave out features.
+- Only add it where a listed feature does the same job the story is about. A shared topic is not enough. At most two stories, often one, and none in a week where nothing fits. Never pick or rank a story because of it.
+- Say only what the listed features say. No results, savings, comparisons, prices or plans, no "coming soon", and no call to action such as "book a demo". If a person still has to check the result, say so.
+- "features" holds the numbers of the features you relied on.
+
+So an item with help looks like this, and other items leave "help" out:
+{"item": 1, "title": "...", "what": "...", "why": "...", "help": {"text": "...", "features": [3]}}`
+
 /** Long enough for a full newsletter once its links are gone */
 const MAX_ARTICLE_CHARS = 6_000
 const MAX_CONVERSATION_CHARS = 12_000
@@ -108,8 +121,8 @@ export function buildConnectPrompt(
   return `MARKET OVERVIEW:\n\n${news.join('\n\n')}\n\nCALLS AND FEEDBACK:\n\n${calls.join('\n\n---\n\n')}`
 }
 
-/** Takes only what is already public: the news itself, and the company's name and topics */
-export function buildNewsletterPrompt(stories: string[], publicAbout?: string): string {
+/** Takes only what is already public: the news itself, the company's name and topics, and released features */
+export function buildNewsletterPrompt(stories: string[], publicAbout?: string, features: string[] = []): string {
   const list = stories.map((text, i) => `${i + 1}. ${text}`).join('\n\n')
-  return `${publicAbout ? `THE COMPANY:\n${publicAbout}\n\n` : ''}THIS WEEK'S STORIES:\n\n${list}`
+  return `${publicAbout ? `THE COMPANY:\n${publicAbout}\n\n` : ''}THIS WEEK'S STORIES:\n\n${list}${features.length > 0 ? `\n\nWHAT THE PRODUCT CAN DO TODAY:\n${features.map((f, i) => `${i + 1}. ${f}`).join('\n')}` : ''}`
 }

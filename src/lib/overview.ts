@@ -1,7 +1,9 @@
 import { z } from 'zod'
+import { liveFeatures } from './live-features'
 import type { LLMProvider } from './llm/provider'
 import {
   CONNECT_SYSTEM_PROMPT,
+  NEWSLETTER_HELP_RULES,
   NEWSLETTER_SYSTEM_PROMPT,
   OVERVIEW_SYSTEM_PROMPT,
   buildConnectPrompt,
@@ -32,11 +34,18 @@ export interface Overview {
   newsletter?: Newsletter | null
 }
 
-/** Safe to publish: written from the news alone, never from calls or company plans */
+/** Safe to publish: written from the news and released features, never from calls or company plans */
 export interface Newsletter {
   headline: string
   intro: string
-  items: { title: string; what: string; why: string; market: string[] }[]
+  items: {
+    title: string
+    what: string
+    why: string
+    /** How the company's own product does this job. Only where a released feature does. */
+    help?: string
+    market: string[]
+  }[]
   also: { text: string; market: string[] }[]
   /** Set when it was written again after the weekly run */
   rewrittenAt?: string
@@ -55,7 +64,7 @@ const ConnectionsSchema = z.object({
 const NewsletterSchema = z.object({
   headline: line,
   intro: line,
-  items: z.array(z.object({ item: z.number().int(), title: line, what: line, why: line })),
+  items: z.array(z.object({ item: z.number().int(), title: line, what: line, why: line, help: z.object({ text: line, features: z.array(z.number().int()) }).nullish().catch(null) })),
   also: z.array(z.object({ item: z.number().int(), text: line })).default([]),
 })
 
@@ -94,12 +103,20 @@ export function applyConnections(items: OverviewItem[], text: string, inside: Sy
   })
 }
 
-/** Stories are numbered as in newsletterStories. One that matches no story is dropped. */
-export function parseNewsletter(text: string, stories: { market: string[] }[]): Newsletter {
+const MAX_HELP = 2
+
+/** Stories are numbered as in newsletterStories. One that matches no story is dropped, and so is help that names no released feature. */
+export function parseNewsletter(text: string, stories: { market: string[] }[], features: string[] = []): Newsletter {
   const { headline, intro, items, also } = NewsletterSchema.parse(readJson(text))
   const traced = <T extends { item: number }>(list: T[]) =>
     list.flatMap(({ item, ...rest }) => (stories[item - 1] ? [{ ...rest, market: stories[item - 1].market }] : []))
-  const newsletter = { headline, intro, items: traced(items), also: traced(also) }
+  let helped = 0
+  const checked = traced(items).map(({ help, ...item }) => {
+    const real = help && help.features.length > 0 && help.features.every((n) => features[n - 1]) && helped < MAX_HELP
+    if (real) helped++
+    return real ? { ...item, help: help.text } : item
+  })
+  const newsletter = { headline, intro, items: checked, also: traced(also) }
   if (newsletter.items.length === 0) throw new Error('The newsletter had no stories')
   return newsletter
 }
@@ -111,14 +128,15 @@ const newsletterStories = (overview: Overview) => [
 ]
 
 /** wording comes from wordingRules */
-export async function writeNewsletter(overview: Overview, publicAbout: string | undefined, { strategy, wording }: { strategy: string; wording: string }, provider: LLMProvider): Promise<Newsletter> {
+export async function writeNewsletter(overview: Overview, publicAbout: string | undefined, { strategy, wording, productContext }: { strategy: string; wording: string; productContext?: string }, provider: LLMProvider): Promise<Newsletter> {
   const stories = newsletterStories(overview)
+  const features = liveFeatures(productContext)
   const answer = await provider.generateText({
-    system: NEWSLETTER_SYSTEM_PROMPT + strategyRules(strategy) + wording,
-    prompt: buildNewsletterPrompt(stories.map((s) => s.text), publicAbout),
+    system: NEWSLETTER_SYSTEM_PROMPT + (features.length > 0 ? NEWSLETTER_HELP_RULES : '') + strategyRules(strategy) + wording,
+    prompt: buildNewsletterPrompt(stories.map((s) => s.text), publicAbout, features),
     quality: 'best',
   })
-  return parseNewsletter(answer, stories)
+  return parseNewsletter(answer, stories, features)
 }
 
 async function tryNewsletter(...args: Parameters<typeof writeNewsletter>): Promise<Newsletter | null> {
@@ -144,7 +162,7 @@ export async function writeOverview(
   if (overview.items.length === 0) return overview
   const [items, newsletter] = await Promise.all([
     connect(overview.items, inside, wording, provider),
-    tryNewsletter(overview, publicAbout, { strategy, wording }, provider),
+    tryNewsletter(overview, publicAbout, { strategy, wording, productContext: news.productContext }, provider),
   ])
   return { ...overview, items, newsletter }
 }

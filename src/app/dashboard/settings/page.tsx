@@ -84,7 +84,8 @@ export default async function SettingsPage() {
         </h3>
         <p className="mt-1 text-xs text-muted">
           What your company makes, and what is built or still to come. Distill uses it to judge which
-          news matters to you. Keep it in step with your website, or edit it by hand.
+          news matters to you, and the newsletter says how you help where a feature marked ✓ answers a story.
+          Features marked ✗ are never published. Keep it in step with your website, or edit it by hand.
         </p>
         <div className="mt-4">
           <ProductContextEditor

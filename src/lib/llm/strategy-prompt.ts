@@ -17,7 +17,7 @@ Rules:
 - Use only what the notes say or clearly imply. Never add a fact, number, customer, competitor, product feature, promise or audience that isn't there. Leave a part empty ("" or []) if the notes give you nothing for it.
 - Keep what makes the company distinct: its strongest opinions and its own good phrases. Don't soften them into marketing language.
 - Keep every specific instruction in the notes, such as words to use, topics to avoid or rules for one channel, in the part where it fits.
-- The posts it guides comment on news and never sell or name the product. Turn a wish to sell into the belief behind it.
+- The newsletter and posts it guides comment on news and never sell. The product only appears in its own short line in the newsletter, which is written separately. Turn a wish to sell into the belief behind it.
 - If the notes are already a good guide, change little.
 - Be concise: about 150 to 250 words in all, more only where the notes hold more specific instructions. Short, plain sentences, no jargon, no hype. Write as "we", in the language of the notes. Don't mention Simon Sinek or "Start with Why".
 

@@ -41,6 +41,8 @@ export const EmailDesignSchema = z.object({
       welcome: text(1000),
       stories: z.number().int().min(1).max(10).default(6),
       why: on,
+      /** How the company's product helps, on the stories it answers */
+      help: on,
       sources: on,
       also: on,
       buttonLabel: text(40),

@@ -12,7 +12,7 @@ export const SAMPLE_NEWSLETTER: NewsletterContent = {
     headline: 'Sample: your first headline goes here',
     intro: 'This is sample text. Your own newsletter appears here after the first weekly synthesis.',
     items: [
-      { title: 'A story from your market', what: 'A short account of what happened, crediting who reported it.', why: 'What it means for people in your industry.', market: ['sample'] },
+      { title: 'A story from your market', what: 'A short account of what happened, crediting who reported it.', why: 'What it means for people in your industry.', help: 'How your product does this job, on the stories it answers.', market: ['sample'] },
       { title: 'A second story', what: 'Another short account, so you can see the spacing.', why: 'Another reason to care.', market: [] },
     ],
     also: [{ text: 'A one-sentence story that is worth knowing.', market: [] }],

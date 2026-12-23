@@ -131,6 +131,15 @@ describe('renderNewsletter', () => {
     expect(plain.match(/class="panel"/g)).toHaveLength(3)
   })
 
+  it('says how the company helps on that story only, unless it is turned off', () => {
+    const [first, second] = newsletter.newsletter.items
+    const helped = { ...newsletter, newsletter: { ...newsletter.newsletter, items: [{ ...first, help: 'We draft <b>quotes</b>.' }, second] } }
+    const html = renderNewsletter(helped, design(), brand)
+    expect(html.match(/How we help/g)).toHaveLength(1)
+    expect(html).toContain('We draft &lt;b&gt;quotes&lt;/b&gt;.')
+    expect(renderNewsletter(helped, design({ newsletter: { help: false } }), brand)).not.toContain('How we help')
+  })
+
   it('leaves out what is turned off, and a button without a link', () => {
     const html = renderNewsletter(newsletter, design({ newsletter: { stories: 1, why: false, sources: false, also: false, buttonLabel: 'Book' } }), brand)
     expect(html).not.toMatch(/Second story|Why it matters|Source:|A small fact|Book/)

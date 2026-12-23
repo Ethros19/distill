@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { LLMProvider } from '@/lib/llm/provider'
-import { overviewToMarkdown, parseOverview, writeOverview } from '@/lib/overview'
+import { liveFeatures } from '@/lib/live-features'
+import { overviewToMarkdown, parseNewsletter, parseOverview, writeOverview } from '@/lib/overview'
 import { buildOverviewPrompt, readableText } from '@/lib/llm/overview-prompt'
 import { wordingRules } from '@/lib/wording'
 
@@ -77,6 +78,35 @@ describe('writeOverview', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { overview } = await run(async () => { throw new Error('down') })
     expect(overview.items).toEqual([item(['m1']), item(['m2'])])
+  })
+})
+
+describe('how the product helps', () => {
+  const context = 'Acme makes ovens. We compete with Rivalo.\n\n## Baking\n- Oven timers \u2713\n- Secret steam mode \u2717 (planned)\n- Dough alerts (beta) \u2713\n\nQuotes\n- **Quotes** from an email \u2713\nInternal: we lose deals on price'
+
+  it('takes only what is marked as released', () => {
+    expect(liveFeatures(context)).toEqual(['Baking: Oven timers', 'Quotes: Quotes from an email'])
+    expect(liveFeatures('We make ovens.')).toEqual([])
+    expect(liveFeatures()).toEqual([])
+  })
+
+  it('gives the writer released features and nothing else from Product Context', async () => {
+    const generateText = vi.fn().mockResolvedValueOnce(answer).mockResolvedValueOnce('{"connections": []}').mockResolvedValueOnce('{}')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await writeOverview({ market, inside, productContext: context }, { generateText } as unknown as LLMProvider)
+    const { system, prompt } = generateText.mock.calls[2][0]
+    expect(system).toContain('"help"')
+    expect(prompt).toContain('1. Baking: Oven timers')
+    expect(prompt).not.toMatch(/Secret|Dough|Rivalo|lose deals/)
+  })
+
+  it('keeps help only when it rests on a real feature, for two stories at most', () => {
+    const story = (item: number, help?: unknown) => ({ item, title: 'T', what: 'W', why: 'Y', help })
+    const help = (...features: number[]) => ({ text: 'We help', features })
+    const read = (...items: object[]) => parseNewsletter(JSON.stringify({ headline: 'H', intro: 'I', items }), [{ market: [] }, { market: [] }, { market: [] }], ['a', 'b']).items.map((i) => i.help)
+    expect(read(story(1, help(1)), story(2, help(3)), story(3, help()))).toEqual(['We help', undefined, undefined])
+    expect(read(story(1, help(1)), story(2, help(2)), story(3, help(1)))).toEqual(['We help', 'We help', undefined])
+    expect(read(story(1, 'odd'), story(2, null), story(3))).toEqual([undefined, undefined, undefined])
   })
 })
 

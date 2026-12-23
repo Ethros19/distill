@@ -186,7 +186,7 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links }: 
     ),
     ...newsletter.items
       .slice(0, set.stories)
-      .map((item) => k.panel(k.h2(item.title) + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + sources(item.market))),
+      .map((item) => k.panel(k.h2(item.title) + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + (set.help && item.help ? k.labelled('How we help', item.help) : '') + sources(item.market))),
     set.also && newsletter.also.length > 0
       ? k.panel(k.h2('Also this week') + newsletter.also.map((fact) => k.p(esc(fact.text)) + sources(fact.market)).join(k.line))
       : '',

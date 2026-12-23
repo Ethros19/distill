@@ -221,8 +221,8 @@ export async function rewriteLatest(origin: string): Promise<void> {
     const broadcast = await find(() => resend.broadcasts.get(draft.broadcastId))
     if (broadcast && broadcast.status !== 'draft') throw new NewsletterError("This week's newsletter has already been sent or scheduled. The next one will follow the new strategy.")
   }
-  const [{ companyName }, streams, strategy, wording, provider] = await Promise.all([getWorkspaceProfile(), getStreams(), getStrategy(), getWordingRules(), getLLMProviderAsync()])
-  const newsletter = { ...(await writeNewsletter(run.overview!, publicAbout(companyName, streams), { strategy, wording }, provider)), rewrittenAt: new Date().toISOString() }
+  const [{ companyName, productContext }, streams, strategy, wording, provider] = await Promise.all([getWorkspaceProfile(), getStreams(), getStrategy(), getWordingRules(), getLLMProviderAsync()])
+  const newsletter = { ...(await writeNewsletter(run.overview!, publicAbout(companyName, streams), { strategy, wording, productContext }, provider)), rewrittenAt: new Date().toISOString() }
   // Only this part, so nothing else that changed meanwhile is undone
   await db
     .update(syntheses)
