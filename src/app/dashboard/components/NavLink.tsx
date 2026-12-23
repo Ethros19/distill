@@ -16,7 +16,7 @@ export default function NavLink({
   const pathname = usePathname()
   const isActive = exact ? pathname === href : pathname.startsWith(href)
 
-  // On a phone the menu scrolls sideways, so bring the current page into view
+  // On a narrow screen the menu can scroll sideways, so bring the current page into view
   const ref = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
     if (isActive) ref.current?.scrollIntoView({ block: 'nearest', inline: 'center' })

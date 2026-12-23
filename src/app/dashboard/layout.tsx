@@ -13,6 +13,7 @@ import { SettingsDropdown } from './components/settings-dropdown'
 import { TextSizeControl } from './components/text-size-control'
 import { SignalStats } from './components/signal-stats'
 import NavLink from './components/NavLink'
+import { MobileNav, type NavItem } from './components/mobile-nav'
 import { WorkspaceProvider } from './components/workspace-context'
 import { getStreams } from '@/lib/stream-config'
 
@@ -34,11 +35,20 @@ export default async function DashboardLayout({
   const branding = Object.fromEntries(brandingRows.map((r) => [r.key, r.value]))
   const companyName = branding.company_name || process.env.COMPANY_NAME || ''
   const companyLogoUrl = branding.company_logo_url || ''
+  const pages: NavItem[] = [
+    { href: '/dashboard', label: 'Overview', exact: true },
+    { href: '/dashboard/signals', label: 'Signals' },
+    { href: '/dashboard/radar', label: 'Radar' },
+    { href: '/dashboard/streams', label: 'Streams' },
+    { href: '/dashboard/chat', label: 'Chat' },
+    ...(hasRole(access.role, 'contentAdmin') ? [{ href: '/dashboard/publish', label: 'Publish' }] : []),
+  ]
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <header className="sticky top-0 z-30 border-b border-edge-dim bg-canvas/80 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 px-4 pb-2 pt-3 sm:px-6 lg:flex-nowrap lg:py-5">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 px-4 py-2 sm:px-6 sm:pt-3 lg:flex-nowrap lg:py-5">
           <div className="flex min-w-0 flex-1 items-center gap-3 lg:flex-initial">
+            <MobileNav items={pages} />
             {companyLogoUrl && (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img
@@ -56,24 +66,11 @@ export default async function DashboardLayout({
               <p className="hidden text-sm leading-tight text-muted sm:block">Signal Intelligence</p>
             </div>
           </div>
-          {/* A row of its own that scrolls sideways when there is no room beside the name */}
-          <nav className="order-last -mx-2 mt-1 flex w-[calc(100%+1rem)] items-center gap-1 overflow-x-auto [scrollbar-width:none] lg:order-none lg:mx-0 lg:mt-0 lg:w-auto lg:overflow-visible">
-            <NavLink href="/dashboard" exact>
-              Overview
-            </NavLink>
-            <NavLink href="/dashboard/signals">
-              Signals
-            </NavLink>
-            <NavLink href="/dashboard/radar">
-              Radar
-            </NavLink>
-            <NavLink href="/dashboard/streams">
-              Streams
-            </NavLink>
-            <NavLink href="/dashboard/chat">
-              Chat
-            </NavLink>
-            {hasRole(access.role, 'contentAdmin') && <NavLink href="/dashboard/publish">Publish</NavLink>}
+          {/* Tablets get a row of its own below the name. Phones have MobileNav. */}
+          <nav aria-label="Main" className="order-last -mx-2 mt-1 hidden w-[calc(100%+1rem)] items-center gap-1 overflow-x-auto sm:flex [scrollbar-width:none] lg:order-none lg:mx-0 lg:mt-0 lg:w-auto lg:overflow-visible">
+            {pages.map(({ href, label, exact }) => (
+              <NavLink key={href} href={href} exact={exact}>{label}</NavLink>
+            ))}
           </nav>
           <div className="flex shrink-0 items-center gap-1">
             {/* Phones have their own text size setting */}
