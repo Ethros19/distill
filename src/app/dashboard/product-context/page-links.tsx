@@ -3,36 +3,9 @@
 import { useState } from 'react'
 import { liveTopics } from '@/lib/live-features'
 import { LINKS_MAX, sameTopic, type ProductLink } from '@/lib/product-links'
+import { uploadPicture } from '../components/upload-picture'
 
 const FIELD = 'w-full min-w-0 rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none'
-
-/** Twice as wide as the email shows it, so it is sharp on phones */
-const PICTURE_WIDTH = 1088
-
-/** Makes it small enough for an email, then saves it. Answers with its id. */
-async function upload(file: File): Promise<string> {
-  const picture = await createImageBitmap(file).catch(() => null)
-  if (!picture) throw new Error("That picture couldn't be opened. Choose a PNG or JPEG.")
-  const scale = Math.min(1, PICTURE_WIDTH / picture.width)
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(picture.width * scale)
-  canvas.height = Math.round(picture.height * scale)
-  const pen = canvas.getContext('2d')!
-  const save = (type: string) => new Promise<Blob | null>((done) => canvas.toBlob(done, type, 0.88))
-  pen.drawImage(picture, 0, 0, canvas.width, canvas.height)
-  // PNG keeps the text in screenshots crisp, but makes photos large
-  let blob = await save('image/png')
-  if (!blob || blob.size > 500_000) {
-    pen.globalCompositeOperation = 'destination-over'
-    pen.fillStyle = '#ffffff'
-    pen.fillRect(0, 0, canvas.width, canvas.height)
-    blob = await save('image/jpeg')
-  }
-  const res = await fetch('/api/settings/product-context/picture', { method: 'POST', body: blob })
-  const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error ?? "The picture wasn't added. Try again.")
-  return data.id
-}
 
 /** Which page shows each part of the product. The parent keeps the list, so an accepted suggestion can join it. */
 export function PageLinks({
@@ -68,7 +41,7 @@ export function PageLinks({
     setUploading(i)
     onError('')
     try {
-      edit(i, { picture: await upload(file) })
+      edit(i, { picture: await uploadPicture(file) })
     } catch (e) {
       onError(e instanceof Error ? e.message : "The picture wasn't added. Try again.")
     } finally {

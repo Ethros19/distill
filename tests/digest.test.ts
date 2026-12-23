@@ -152,10 +152,10 @@ describe('renderNewsletter', () => {
     expect(linked).toContain('href="https://acme.example/q?a=1&amp;b=2"')
   })
 
-  it('puts each picture inside its own story: a drawing under the heading, the product under how we help', () => {
+  it.each(['drawn', 'photo'] as const)('puts each picture inside its own story: a %s one under the heading, the product under how we help', (kind) => {
     const [first, second] = newsletter.newsletter.items
     const content = { ...newsletter, newsletter: { ...newsletter.newsletter, items: [first, { ...second, help: 'We help.' }] } }
-    const html = renderNewsletter({ ...content, extras: [{ picture: { kind: 'drawn', src: 'https://d.example/a.png', alt: 'A "b"' } }, { page: 'https://acme.example/q', picture: { kind: 'product', src: 'https://d.example/p', alt: 'Quotes' } }] }, design(), brand)
+    const html = renderNewsletter({ ...content, extras: [{ picture: { kind, src: 'https://d.example/a.png', alt: 'A "b"' } }, { page: 'https://acme.example/q', picture: { kind: 'product', src: 'https://d.example/p', alt: 'Quotes' } }] }, design(), brand)
     const [, one, two] = html.split('class="panel"')
     expect(one).toMatch(/<\/h2><img src="https:\/\/d.example\/a.png" alt="A &quot;b&quot;" width="544"/)
     expect(two.indexOf('We help.')).toBeLessThan(two.indexOf('<a href="https://acme.example/q" style="text-decoration:none;"><img src="https://d.example/p"'))

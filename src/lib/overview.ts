@@ -51,6 +51,8 @@ export interface Newsletter {
     helpFrom?: string[]
     /** A drawing that makes the story's point, on the few it suits */
     graphic?: Graphic
+    /** The id of a picture someone added, which shows in place of any other */
+    photo?: string
     market: string[]
   }[]
   also: { text: string; market: string[] }[]

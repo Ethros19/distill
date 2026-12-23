@@ -6,8 +6,8 @@ export interface Act {
   /** Where something is happening now */
   doing: string | null
   note: NoteState | null
-  /** at: where the person did it, which is where they are told how it went. noteAt: when that place is gone afterwards. */
-  run: (at: string, body: object, done: string, noteAt?: string) => Promise<boolean>
+  /** at: where the person did it, which is where they are told how it went. noteAt: when that place is gone afterwards. body: may take work of its own, such as an upload. */
+  run: (at: string, body: object | (() => Promise<object>), done: string, noteAt?: string) => Promise<boolean>
 }
 
 export const FIELD = 'rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'

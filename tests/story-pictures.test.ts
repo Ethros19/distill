@@ -84,7 +84,7 @@ describe('the address of a drawing', () => {
 })
 
 describe('storyExtras', () => {
-  const story = (graphic?: Graphic) => ({ title: 't', what: 'w', why: 'y', market: [], graphic })
+  const story = (graphic?: Graphic, photo?: string) => ({ title: 't', what: 'w', why: 'y', market: [], graphic, photo })
   const design = (newsletter = {}) => readDesign(JSON.stringify({ newsletter }))
   const kinds = async (items: ReturnType<typeof story>[], set = {}) => (await storyExtras({ items }, design(set), 'https://d.example')).map((e) => e.picture?.kind)
   const product = { name: 'Quotes', url: 'https://a.example/q', picture: 'f'.repeat(32) }
@@ -95,6 +95,14 @@ describe('storyExtras', () => {
     expect(MAX_PICTURES).toBe(3)
     const extras = await storyExtras({ items: [story(), story()] }, design(), 'https://d.example')
     expect(extras[1]).toEqual({ page: product.url, picture: { kind: 'product', src: `https://d.example/product-picture/${product.picture}`, alt: 'Quotes' } })
+  })
+  it('shows a picture someone added before any other, and counts it', async () => {
+    const id = 'a'.repeat(32)
+    helpPages.mockResolvedValue([product, product])
+    expect(await kinds([story(), story(undefined, id), story(swap), story(share), story(undefined, id)])).toEqual(['product', 'photo', undefined, undefined, 'photo'])
+    const [first] = await storyExtras({ items: [story(swap, id)] }, design(), 'https://d.example')
+    expect(first).toEqual({ page: product.url, picture: { kind: 'photo', src: `https://d.example/product-picture/${id}`, alt: 'Picture: t' } })
+    expect(await kinds([story(undefined, id)], { pictures: false })).toEqual([undefined])
   })
   it('follows the email settings', async () => {
     helpPages.mockResolvedValue([product])

@@ -19,7 +19,7 @@ export function publishHelp(role: Role): HelpSection[] {
             steps={[
               <>Open <To href="/dashboard/publish">Newsletter</To>. On Monday, a new draft is waiting there. Read it as one of your readers would.</>,
               <>Add a <strong>Personal take</strong>: two or three sentences on what you make of the week. It is the part only you can write.</>,
-              <>Check the pictures. Draw another, or remove one that doesn’t help.</>,
+              <>Check the pictures. Draw another, upload your own, or remove one that doesn’t help.</>,
               <>Choose <strong>Send a test</strong> to see it in your own inbox first.</>,
               <>Choose <strong>Approve for Tuesday</strong>. It goes to your readers on {SEND_WHEN}. If your web page is public, the issue goes on it once it is sent.</>,
               <>Open <To href="/dashboard/publish/linkedin">LinkedIn</To>, pick a story and post it. Ask your team to do the same in their own words.</>,
@@ -37,7 +37,7 @@ export function publishHelp(role: Role): HelpSection[] {
           rows={[
             ['Personal take', 'Choose who it is from. Their name and photo show beside it. Save it to the draft before you send.'],
             ['How we help', <>When a story is about a problem you solve, a line says how. It only uses features marked ✓ in <To href="/dashboard/product-context">Product Context</To>, so it never promises something you don’t have yet.</>],
-            ['Pictures', 'Up to three in an issue, each inside its own story. Distill draws them in your colour. If you added a picture to one of your product pages, that shows in place of a drawing.'],
+            ['Pictures', 'Up to three in an issue, each inside its own story. Distill draws them in your colour, or you can upload your own: a photo, chart or screenshot that you have the right to use. A tall one is trimmed to a square. If you added a picture to one of your product pages, that shows in place of a drawing.'],
             ['Update the draft', 'Changes to pictures only reach the draft when you update it. Updating or saving a take replaces edits made in Resend.'],
             ['Readers', 'Add people here or in Resend. It is the same list. Anyone who has unsubscribed is skipped.'],
             ['Send a test', 'Sends the waiting draft to up to five addresses, and to nobody else. Save your take first, so the test has it.'],

@@ -76,11 +76,11 @@ describe('one issue', () => {
     expect(html.match(/<\/script>/g)).toHaveLength(1)
   })
 
-  it('shows a drawing under the title, and the product under how it helps', () => {
+  it('shows a drawing or an added picture under the title, and the product under how it helps', () => {
     const [item] = issue().items
-    const html = (kind: 'drawn' | 'product') => renderIssue(view(), issue({ items: [{ ...item, picture: { kind, path: '/pic/1', alt: 'Two "roses"' } }] }))
+    const html = (kind: 'drawn' | 'product' | 'photo') => renderIssue(view(), issue({ items: [{ ...item, picture: { kind, path: '/pic/1', alt: 'Two "roses"' } }] }))
     const image = '<img src="https://acme.example/news/pic/1" alt="Two &quot;roses&quot;" loading="lazy">'
-    expect(html('drawn')).toContain(`Roses are up</h2><p>${image}</p><p>They rose.`)
+    for (const kind of ['drawn', 'photo'] as const) expect(html(kind)).toContain(`Roses are up</h2><p>${image}</p><p>They rose.`)
     expect(html('product')).toContain(`See how it works</a></p><p>${image}</p>`)
   })
 

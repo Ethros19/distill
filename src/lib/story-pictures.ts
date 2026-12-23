@@ -40,7 +40,8 @@ export function readGraphicFile(file: string): { graphic: Graphic; color: string
 }
 
 export interface StoryPicture {
-  kind: 'drawn' | 'product'
+  /** 'photo': someone added it to this story */
+  kind: 'drawn' | 'product' | 'photo'
   src: string
   alt: string
 }
@@ -51,20 +52,25 @@ export interface StoryExtras {
   picture?: StoryPicture
 }
 
-/** What goes with each story, in order. A picture of the product comes before a drawing, and a story has one at most. */
+/** What goes with each story, in order. One that someone added comes first, then a picture of the product, then a drawing. A story has one at most. */
 export async function storyExtras(newsletter: Pick<Newsletter, 'items'>, { newsletter: set, look }: EmailDesign, base: string): Promise<StoryExtras[]> {
   const pages = set.help ? await helpPages(newsletter) : []
   const shown = newsletter.items.slice(0, set.stories)
   let left = MAX_PICTURES
+  const photos = shown.map(({ title, photo }): StoryPicture | undefined => {
+    if (!set.pictures || !photo || left === 0) return undefined
+    left--
+    return { kind: 'photo', src: `${base}/product-picture/${photo}`, alt: `Picture: ${title}` }
+  })
   const products = shown.map((_, i): StoryPicture | undefined => {
     const page = pages[i]
-    if (!set.pictures || !page?.picture || left === 0) return undefined
+    if (!set.pictures || !page?.picture || photos[i] || left === 0) return undefined
     left--
     return { kind: 'product', src: `${base}/product-picture/${page.picture}`, alt: page.name }
   })
   return shown.map(({ graphic }, i) => {
-    const path = set.pictures && graphic && !products[i] && left > 0 ? graphicPath(graphic, look.color) : null
+    const path = set.pictures && graphic && !photos[i] && !products[i] && left > 0 ? graphicPath(graphic, look.color) : null
     if (path) left--
-    return { page: pages[i]?.url, picture: products[i] ?? (path && graphic ? { kind: 'drawn', src: `${base}${path}`, alt: describeGraphic(graphic) } : undefined) }
+    return { page: pages[i]?.url, picture: photos[i] ?? products[i] ?? (path && graphic ? { kind: 'drawn', src: `${base}${path}`, alt: describeGraphic(graphic) } : undefined) }
   })
 }

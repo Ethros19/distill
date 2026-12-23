@@ -16,7 +16,9 @@ import { getPerson, renamePerson, type TakeAuthor } from './people'
 import { settings, syntheses, type Synthesis } from './schema'
 import { getStreams } from './stream-config'
 import { chooseGraphics } from './choose-graphics'
-import { storyExtras } from './story-pictures'
+import type { Graphic } from './story-graphic'
+import { readPicture } from './product-picture'
+import { MAX_PICTURES, storyExtras, type StoryPicture } from './story-pictures'
 import { getStrategy } from './strategy-settings'
 import { getWordingRules } from './wording-settings'
 import { buildLetters, getEmailDesign, type Letter } from './weekly-email'
@@ -293,7 +295,7 @@ export interface StoryPictures {
   on: boolean
   stories: {
     title: string
-    picture: { kind: 'drawn' | 'product'; src: string; alt: string } | null
+    picture: StoryPicture | null
     /** It has a drawing, but something else is shown or there are enough pictures already */
     spare: boolean
   }[]
@@ -316,20 +318,37 @@ export async function getStoryPictures(draftHtml: string | null): Promise<StoryP
   }
 }
 
-/** Draw a story again, or take its drawing out. The draft stays as it is until someone updates it. */
-export async function changeDrawing(story: number, title: string, change: 'draw' | 'remove'): Promise<void> {
+/** Draw a story, use a picture someone added, or take its picture out. The draft stays as it is until someone updates it. */
+export async function changePicture(story: number, title: string, change: 'draw' | 'remove' | { photo: string }): Promise<void> {
   const run = await latestRun()
-  const item = run.overview!.newsletter!.items[story]
+  const { items } = run.overview!.newsletter!
+  const item = items[story]
   if (item?.title !== title) throw new NewsletterError('A newer newsletter has been written. Reload the page and try again.')
-  const path = `{newsletter,items,${story},graphic}`
+  const at = `{newsletter,items,${story}}`
+  // A story has one picture, so a new one takes the place of the last
+  const save = (picture: { graphic?: Graphic; photo?: string }) =>
+    db
+      .update(syntheses)
+      .set({ overview: sql`jsonb_set(${syntheses.overview}, ${at}::text[], (${syntheses.overview} #> ${at}::text[]) - 'graphic' - 'photo' || ${JSON.stringify(picture)}::jsonb)` })
+      .where(eq(syntheses.id, run.id))
+
   if (change === 'remove') {
-    await db.update(syntheses).set({ overview: sql`${syntheses.overview} #- ${path}::text[]` }).where(eq(syntheses.id, run.id))
+    await save({})
+    return
+  }
+  if (change !== 'draw') {
+    const { newsletter: set } = await getEmailDesign()
+    if (items.slice(0, set.stories).filter((other, i) => other.photo && i !== story).length >= MAX_PICTURES) {
+      throw new NewsletterError('Three stories already have a picture you added, which is the most an issue shows. Remove one first.')
+    }
+    if (!(await readPicture(change.photo))) throw new NewsletterError("The picture wasn't added. Try again.")
+    await save(change)
     return
   }
   const [provider, wording] = await Promise.all([getLLMProviderAsync(), getWordingRules()])
   const graphic = (await chooseGraphics([item], provider, { wording, most: 1, last: item.graphic })).get(0)
   if (!graphic) throw new NewsletterError("Distill couldn't find a drawing that makes this story clearer. Try another story.")
-  await db.update(syntheses).set({ overview: sql`jsonb_set(${syntheses.overview}, ${path}::text[], ${JSON.stringify(graphic)}::jsonb)` }).where(eq(syntheses.id, run.id))
+  await save({ graphic })
 }
 
 async function reviewers(): Promise<string[]> {

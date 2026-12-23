@@ -61,7 +61,7 @@ export function NewsletterReview({ review, pictures, people: team, you, yourEmai
       setDoing(at)
       setNote(null)
       try {
-        const res = await fetch('/api/settings/newsletter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        const res = await fetch('/api/settings/newsletter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(typeof body === 'function' ? await body() : body) })
         const data = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(data.error ?? 'Something went wrong. Try again.')
         setNote({ at: noteAt, text: done })

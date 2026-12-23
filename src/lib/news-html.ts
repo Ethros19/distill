@@ -140,11 +140,12 @@ export function renderPage(view: NewsView, issues: PublishedIssue[], now = Date.
 
 type Story = PublishedIssue['items'][number]
 
-/** A drawing goes under the title and a picture of the product under how it helps, as in the email */
+/** A picture of the product goes under how it helps and any other under the title, as in the email */
 function storyParts({ base, company }: NewsView, i: Story): string {
-  const image = (kind: 'drawn' | 'product') => (i.picture?.kind === kind ? `<p><img src="${esc(`${base}${i.picture.path}`)}" alt="${esc(i.picture.alt)}" loading="lazy"></p>` : '')
-  const help = i.help ? `<p><strong>${esc(helpLabel(company))}:</strong> ${esc(i.help)}${i.helpPage ? ` ${a(i.helpPage, 'See how it works')}` : ''}</p>${image('product')}` : ''
-  return `<h2>${esc(i.title)}</h2>${image('drawn')}<p>${esc(i.what)}</p>${i.why ? `<p><strong>Why it matters:</strong> ${esc(i.why)}</p>` : ''}${help}${sourceLine(i.sources)}`
+  const product = i.picture?.kind === 'product'
+  const image = i.picture ? `<p><img src="${esc(`${base}${i.picture.path}`)}" alt="${esc(i.picture.alt)}" loading="lazy"></p>` : ''
+  const help = i.help ? `<p><strong>${esc(helpLabel(company))}:</strong> ${esc(i.help)}${i.helpPage ? ` ${a(i.helpPage, 'See how it works')}` : ''}</p>${product ? image : ''}` : ''
+  return `<h2>${esc(i.title)}</h2>${product ? '' : image}<p>${esc(i.what)}</p>${i.why ? `<p><strong>Why it matters:</strong> ${esc(i.why)}</p>` : ''}${help}${sourceLine(i.sources)}`
 }
 
 const helpLabel = (company: string) => (company ? `How ${company} helps` : 'How we help')

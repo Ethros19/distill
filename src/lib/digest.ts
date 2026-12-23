@@ -207,7 +207,7 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links, ex
       .slice(0, set.stories)
       .map((item, i) => {
         const { page, picture } = extras[i] ?? {}
-        return k.panel(k.h2(item.title) + (picture?.kind === 'drawn' ? k.picture(picture) : '') + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + (set.help && item.help ? k.labelled('How we help', item.help, page ? ` ${k.a(page, 'See how it works')}` : '') : '') + (picture?.kind === 'product' && item.help ? k.picture(picture, page) : '') + sources(item.market))
+        return k.panel(k.h2(item.title) + (picture && picture.kind !== 'product' ? k.picture(picture) : '') + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + (set.help && item.help ? k.labelled('How we help', item.help, page ? ` ${k.a(page, 'See how it works')}` : '') : '') + (picture?.kind === 'product' && item.help ? k.picture(picture, page) : '') + sources(item.market))
       }),
     set.also && newsletter.also.length > 0
       ? k.panel(k.h2('Also this week') + newsletter.also.map((fact) => k.p(esc(fact.text)) + sources(fact.market)).join(k.line))

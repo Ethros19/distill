@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
-import { NewsletterError, addReaders, approveDraft, changeDrawing, chooseList, draftLatest, removeReader, renameReader, rewriteLatest, saveTake, testDraft } from '@/lib/newsletter'
+import { NewsletterError, addReaders, approveDraft, changePicture, chooseList, draftLatest, removeReader, renameReader, rewriteLatest, saveTake, testDraft } from '@/lib/newsletter'
 import { TAKE_MAX } from '@/lib/newsletter-page'
 import { isPhoto } from '@/lib/page-store'
 import { setHeadshot } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
+import { PICTURE_ID } from '@/lib/product-picture'
 import { STRATEGY_MAX } from '@/lib/strategy'
 import { redraftStrategy } from '@/lib/strategy-redraft'
 import { saveStrategy } from '@/lib/strategy-settings'
@@ -21,7 +22,7 @@ const Schema = z.discriminatedUnion('action', [
   // Answers with a better version, and saves nothing
   z.object({ action: z.literal('redraft'), strategy: z.string().trim().min(1).max(STRATEGY_MAX) }),
   z.object({ action: z.literal('rewrite') }),
-  z.object({ action: z.literal('drawing'), story: z.number().int().min(0).max(50), title: z.string().min(1).max(1000), change: z.enum(['draw', 'remove']) }),
+  z.object({ action: z.literal('picture'), story: z.number().int().min(0).max(50), title: z.string().min(1).max(1000), change: z.union([z.enum(['draw', 'remove']), z.object({ photo: z.string().regex(PICTURE_ID) })]) }),
   z.object({ action: z.literal('take'), take: z.string().trim().max(TAKE_MAX), by: z.object({ id: z.string().min(1).max(100), name: Name }).nullable().default(null) }),
   z.object({ action: z.literal('headshot'), id: z.string().min(1).max(100), photo: z.string().refine(isPhoto).nullable() }),
   // Null makes a new list
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
     if (body.action === 'draft') await draftLatest(request.nextUrl.origin)
     else if (body.action === 'strategy') await saveStrategy(body.strategy)
     else if (body.action === 'rewrite') await rewriteLatest(request.nextUrl.origin)
-    else if (body.action === 'drawing') await changeDrawing(body.story, body.title, body.change)
+    else if (body.action === 'picture') await changePicture(body.story, body.title, body.change)
     else if (body.action === 'take') await saveTake(body.take, request.nextUrl.origin, body.by)
     else if (body.action === 'headshot') {
       const id = await setHeadshot(body.id, body.photo)

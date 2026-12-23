@@ -69,9 +69,9 @@ export interface Source {
   label: string
 }
 
-/** A drawing of the story, or a picture of the product */
+/** A drawing of the story, a picture of the product, or one that someone added */
 export interface Picture {
-  kind: 'drawn' | 'product'
+  kind: 'drawn' | 'product' | 'photo'
   /** Its address under the page's own, from the first slash */
   path: string
   alt: string
