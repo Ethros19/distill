@@ -25,6 +25,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('chat store', () => {
+  it('keeps a question filled in from another page, along with the earlier conversation', async () => {
+    store.set(KEY, JSON.stringify({ messages: [{ role: 'user', content: 'Before' }], draft: 'old' }))
+    const chat = await freshStore()
+    chat.setDraft('From the newsletter page')
+    expect(chat.getSnapshot()).toMatchObject({ draft: 'From the newsletter page', messages: [{ content: 'Before' }] })
+  })
+
   it('keeps the conversation with no page mounted, and across a reload', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => stream({ type: 'text', value: 'Hel' }, { type: 'text', value: 'lo' }, { type: 'done' })))
     const chat = await freshStore()

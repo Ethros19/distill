@@ -9,7 +9,7 @@ import { parseRedraft, redraftStrategy } from '@/lib/strategy-redraft'
 
 it('starts with why, and leaves out what the notes never said', () => {
   const answer = 'Here it is:\n{"what":"We make ovens.","why":"Bread matters.","voice":["Be warm"," "],"avoid":[],"questions":["a","b","c","d"]}'
-  expect(parseRedraft(answer)).toEqual({ strategy: 'Why we exist\nBread matters.\n\nWhat we do\nWe make ovens.\n\nHow we sound\n- Be warm', questions: ['a', 'b', 'c'] })
+  expect(parseRedraft(answer)).toEqual({ strategy: '## Why we exist\n\nBread matters.\n\n## What we do\n\nWe make ovens.\n\n## How we sound\n\n- Be warm', questions: ['a', 'b', 'c'] })
 })
 
 it('refuses an empty or broken answer, so the text box is never wiped', () => {

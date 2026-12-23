@@ -15,7 +15,7 @@ export interface Redraft {
   questions: string[]
 }
 
-/** Plain text, for a text box. Parts the notes said nothing about are left out. */
+/** Markdown, for the editor. Parts the notes said nothing about are left out. */
 export function parseRedraft(answer: string): Redraft {
   const { questions, ...a } = AnswerSchema.parse(JSON.parse(answer.match(/\{[\s\S]*\}/)?.[0] ?? 'null'))
   const bullets = (lines: string[]) => lines.map((line) => `- ${line}`).join('\n')
@@ -29,7 +29,7 @@ export function parseRedraft(answer: string): Redraft {
     ['What we avoid', bullets(a.avoid)],
   ]
     .filter(([, body]) => body)
-    .map(([heading, body]) => `${heading}\n${body}`)
+    .map(([heading, body]) => `## ${heading}\n\n${body}`)
     .join('\n\n')
   if (!strategy) throw new Error('The redraft was empty')
   return { strategy: strategy.slice(0, STRATEGY_MAX), questions: questions.slice(0, 3) }

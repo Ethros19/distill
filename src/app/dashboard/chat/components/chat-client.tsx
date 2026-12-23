@@ -1,8 +1,7 @@
 'use client'
 
-import { useRef, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
-import { marked } from 'marked'
-import DOMPurify from 'isomorphic-dompurify'
+import { useRef, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { copyFormatted, lastDocument, renderMarkdown } from '../lib/answer'
 import { clearChat, getServerSnapshot, getSnapshot, sendMessage, setDraft, subscribe } from '../lib/chat-store'
 
 const TOOL_LABELS: Record<string, string> = {
@@ -15,11 +14,26 @@ const TOOL_LABELS: Record<string, string> = {
 }
 
 const PROSE_CLASS =
-  'prose max-w-none text-sm leading-relaxed text-dim prose-headings:text-ink prose-strong:text-ink prose-blockquote:border-l-accent prose-blockquote:text-dim prose-code:rounded prose-code:bg-panel-alt prose-code:px-1 prose-code:py-0.5 prose-code:text-xs prose-code:text-accent prose-a:text-accent prose-p:my-2 prose-li:my-0.5 prose-ul:my-2'
+  'prose max-w-none text-sm leading-relaxed text-dim prose-headings:text-ink prose-strong:text-ink prose-blockquote:border-l-accent prose-blockquote:text-dim [&_blockquote_p]:before:content-none [&_blockquote_p]:after:content-none prose-code:rounded prose-code:bg-panel-alt prose-code:px-1 prose-code:py-0.5 prose-code:text-xs prose-code:text-accent prose-a:text-accent prose-p:my-2 prose-li:my-0.5 prose-ul:my-2'
 
-function renderMarkdown(md: string): string {
-  const html = marked.parse(md, { async: false }) as string
-  return DOMPurify.sanitize(html, { ADD_ATTR: ['class'] })
+/** Copies the document in the answer when there is one, else the whole answer */
+function CopyAnswer({ answer }: { answer: string }) {
+  const doc = lastDocument(answer)
+  const [result, setResult] = useState('')
+  async function copy() {
+    try {
+      await copyFormatted(doc ?? answer)
+      setResult('Copied')
+    } catch {
+      setResult("Couldn't copy. Select the text instead.")
+    }
+    setTimeout(() => setResult(''), 2500)
+  }
+  return (
+    <button type="button" onClick={copy} aria-live="polite" className="rounded-lg border border-edge px-3 py-1.5 text-xs font-medium text-dim hover:border-accent/40 hover:text-accent">
+      {result || (doc ? 'Copy the new version' : 'Copy answer')}
+    </button>
+  )
 }
 
 function suggestionGroups(companyName?: string) {
@@ -220,6 +234,7 @@ export function ChatClient({ companyName }: { companyName?: string }) {
                               ),
                             }}
                           />
+                          {!m.streaming && <CopyAnswer answer={m.content} />}
                           {m.interrupted && (
                             <p className="text-xs text-muted">
                               Response interrupted &mdash; press Send to continue.

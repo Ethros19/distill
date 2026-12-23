@@ -83,6 +83,8 @@ export function getSnapshot(): ChatState {
 export const getServerSnapshot = (): ChatState => EMPTY
 
 export function setDraft(draft: string) {
+  // Another page can set it before chat has opened, and loading later would undo it
+  if (!loaded) load()
   set({ draft })
 }
 
