@@ -20,7 +20,7 @@
     "drizzle-orm": "^0.45.2",
     "isomorphic-dompurify": "^3.7.1",
     "marked": "^17.0.5",
-    "next": "16.2.11",
+    "next": "16.4.6",
     "openai": "^6.32.0",
     "postal-mime": "^2.7.5",
     "react": "19.2.4",
@@ -38,7 +38,7 @@
     "dotenv": "^17.3.1",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
-    "eslint-config-next": "16.2.11",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.1"
