@@ -72,7 +72,7 @@ describe('LinkedIn post', () => {
 
   it('offers a first comment with the link where the product fits, and keeps it out of the post', async () => {
     expect((await getLinkedInPosts('ethan')).comments).toEqual([null, null])
-    helpPages.mockResolvedValue(['https://acme.example/flour'])
+    helpPages.mockResolvedValue([{ name: 'Flour', url: 'https://acme.example/flour' }])
     await writeLinkedInPost('ethan', 'me')
     expect((await getLinkedInPosts('ethan')).comments).toEqual(['PRIVATE PITCH\n\nSee how it works: https://acme.example/flour', null])
     expect(JSON.stringify(generateText.mock.calls)).not.toMatch(/PITCH|acme.example/)

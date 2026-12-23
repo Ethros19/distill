@@ -76,6 +76,6 @@ it('gives a story the page for its feature, only while that page opens', async (
   store.set('product_links', JSON.stringify([{ name: 'Baking', url: 'https://help.example/b' }, { name: 'Orders', url: 'https://help.example/o' }]))
   site = { '/o': 500 }
   const story = (help?: string, helpFrom?: string[]) => ({ title: 't', what: 'w', why: 'y', help, helpFrom, market: [] })
-  expect(await helpPages({ items: [story('h', ['Baking: Timers']), story(), story('h', ['Orders: Quotes']), story('h')] })).toEqual(['https://help.example/b', undefined, undefined, undefined])
+  expect(await helpPages({ items: [story('h', ['Baking: Timers']), story(), story('h', ['Orders: Quotes']), story('h')] })).toEqual([{ name: 'Baking', url: 'https://help.example/b' }, undefined, undefined, undefined])
   expect(await helpPages({ items: [story('from before links')] })).toEqual([])
 })

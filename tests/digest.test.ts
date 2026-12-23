@@ -139,9 +139,20 @@ describe('renderNewsletter', () => {
     expect(html).toContain('We draft &lt;b&gt;quotes&lt;/b&gt;.')
     expect(renderNewsletter(helped, design({ newsletter: { help: false } }), brand)).not.toContain('How we help')
     expect(html).not.toContain('See how it works')
-    const linked = renderNewsletter({ ...helped, helpPages: ['https://acme.example/q?a=1&b=2', 'https://acme.example/unused'] }, design(), brand)
+    const linked = renderNewsletter({ ...helped, extras: [{ page: 'https://acme.example/q?a=1&b=2' }, { page: 'https://acme.example/unused' }] }, design(), brand)
     expect(linked.match(/See how it works/g)).toHaveLength(1)
     expect(linked).toContain('href="https://acme.example/q?a=1&amp;b=2"')
+  })
+
+  it('puts each picture inside its own story: a drawing under the heading, the product under how we help', () => {
+    const [first, second] = newsletter.newsletter.items
+    const content = { ...newsletter, newsletter: { ...newsletter.newsletter, items: [first, { ...second, help: 'We help.' }] } }
+    const html = renderNewsletter({ ...content, extras: [{ picture: { kind: 'drawn', src: 'https://d.example/a.png', alt: 'A "b"' } }, { page: 'https://acme.example/q', picture: { kind: 'product', src: 'https://d.example/p', alt: 'Quotes' } }] }, design(), brand)
+    const [, one, two] = html.split('class="panel"')
+    expect(one).toMatch(/<\/h2><img src="https:\/\/d.example\/a.png" alt="A &quot;b&quot;" width="544"/)
+    expect(two.indexOf('We help.')).toBeLessThan(two.indexOf('<a href="https://acme.example/q" style="text-decoration:none;"><img src="https://d.example/p"'))
+    expect(two).toContain('d.example/p')
+    expect(one).not.toContain('d.example/p')
   })
 
   it('leaves out what is turned off, and a button without a link', () => {

@@ -2,6 +2,7 @@ import type { LLMSignal } from '@/lib/llm/types'
 import { formatRevenue } from '@/lib/revenue'
 import { SOCIALS, type EmailDesign } from './email-design'
 import type { Newsletter, Overview } from './overview'
+import type { StoryExtras, StoryPicture } from './story-pictures'
 
 /**
  * The weekly emails as HTML. Styles are inline and the layout is a table,
@@ -34,8 +35,8 @@ export interface NewsletterContent {
   newsletter: Newsletter
   /** Input id to its public page, for the inputs that have one */
   links: Map<string, { url: string; label: string }>
-  /** For each story in order, the page that shows how the product helps */
-  helpPages?: (string | undefined)[]
+  /** For each story in order, its picture and the page that shows how the product helps */
+  extras?: StoryExtras[]
 }
 
 export interface Brand {
@@ -104,6 +105,11 @@ function kit({ look }: EmailDesign) {
     h2: (text: string) => `<h2 style="margin:0 0 10px;font-size:21px;line-height:1.3;color:${INK};">${esc(text)}</h2>`,
     small: (html: string) => p(html, `font-size:14px;color:${QUIET};`),
     labelled: (label: string, text: string, after = '') => p(`<strong style="color:${ink};">${label}:</strong> ${esc(text)}${after}`),
+    /** As wide as the panel's text. The width is for Outlook, which ignores the style. */
+    picture: ({ src, alt }: StoryPicture, url?: string) => {
+      const img = `<img src="${esc(src)}" alt="${esc(alt)}" width="544" style="display:block;width:100%;max-width:544px;height:auto;margin:14px 0 18px;border:0;border-radius:14px;font-size:14px;color:${QUIET};">`
+      return url ? `<a href="${esc(url)}" style="text-decoration:none;">${img}</a>` : img
+    },
     line: `<div style="margin:4px 0 16px;border-top:1px solid #d3cfc6;font-size:0;line-height:0;">&nbsp;</div>`,
     /** Straight on the sheet, lined up with the text inside the panels */
     open: (html: string) => `<div class="open" style="padding:12px 28px 14px;">${html}</div>`,
@@ -165,7 +171,7 @@ const h1 = (text: string) => `<h1 class="title" style="margin:0 0 14px;font-size
 const unsubscribe = `<a href="${UNSUBSCRIBE}" style="color:${QUIET};text-decoration:underline;">Unsubscribe</a> from this weekly email.`
 
 /** For anyone: takes nothing but the newsletter, links to published sources, and what the company typed in */
-export function renderNewsletter({ newsletter, periodStart, periodEnd, links, helpPages = [] }: NewsletterContent, design: EmailDesign, brand: Brand): string {
+export function renderNewsletter({ newsletter, periodStart, periodEnd, links, extras = [] }: NewsletterContent, design: EmailDesign, brand: Brand): string {
   const set = design.newsletter
   const k = kit(design)
   const sources = (ids: string[]) => {
@@ -188,7 +194,10 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links, he
     ),
     ...newsletter.items
       .slice(0, set.stories)
-      .map((item, i) => k.panel(k.h2(item.title) + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + (set.help && item.help ? k.labelled('How we help', item.help, helpPages[i] ? ` ${k.a(helpPages[i], 'See how it works')}` : '') : '') + sources(item.market))),
+      .map((item, i) => {
+        const { page, picture } = extras[i] ?? {}
+        return k.panel(k.h2(item.title) + (picture?.kind === 'drawn' ? k.picture(picture) : '') + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + (set.help && item.help ? k.labelled('How we help', item.help, page ? ` ${k.a(page, 'See how it works')}` : '') : '') + (picture?.kind === 'product' && item.help ? k.picture(picture, page) : '') + sources(item.market))
+      }),
     set.also && newsletter.also.length > 0
       ? k.panel(k.h2('Also this week') + newsletter.also.map((fact) => k.p(esc(fact.text)) + sources(fact.market)).join(k.line))
       : '',

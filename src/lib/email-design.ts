@@ -43,6 +43,8 @@ export const EmailDesignSchema = z.object({
       why: on,
       /** How the company's product helps, on the stories it answers */
       help: on,
+      /** Drawings of the stories, and pictures of the product */
+      pictures: on,
       sources: on,
       also: on,
       buttonLabel: text(40),

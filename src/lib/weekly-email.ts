@@ -7,9 +7,9 @@ import { readDesign, type EmailDesign } from './email-design'
 import { SAMPLE_NEWSLETTER, SAMPLE_SIGNALS } from './email-samples'
 import type { Newsletter } from './overview'
 import { workTitle } from './related-work'
-import { helpPages } from './product-pages'
 import { inputs, settings, signals, syntheses, type Synthesis } from './schema'
 import { NEWS_SOURCES } from './source-roles'
+import { storyExtras } from './story-pictures'
 
 const DESIGN_KEY = 'email_design'
 
@@ -75,9 +75,9 @@ export async function publicLinks(newsletter: Pick<Newsletter, 'items' | 'also'>
   )
 }
 
-async function linksFor(newsletter: Newsletter): Promise<Pick<NewsletterContent, 'links' | 'helpPages'>> {
-  const [links, pages] = await Promise.all([publicLinks(newsletter), helpPages(newsletter)])
-  return { links, helpPages: pages }
+async function linksFor(newsletter: Newsletter, design: EmailDesign, base: string): Promise<Pick<NewsletterContent, 'links' | 'extras'>> {
+  const [links, extras] = await Promise.all([publicLinks(newsletter), storyExtras(newsletter, design, base)])
+  return { links, extras }
 }
 
 async function signalsContent(run: Synthesis): Promise<SignalsContent> {
@@ -133,7 +133,7 @@ export async function buildLetters(run: Synthesis, origin: string): Promise<{ si
   return {
     signals: signalsLetter(content, design, brand),
     newsletter: newsletter
-      ? newsletterLetter({ newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, ...(await linksFor(newsletter)) }, design, brand)
+      ? newsletterLetter({ newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, ...(await linksFor(newsletter, design, appUrl() ?? origin)) }, design, brand)
       : null,
   }
 }
@@ -154,7 +154,7 @@ export async function buildLatest(edition: Edition, design: EmailDesign, base: s
   }
   const newsletter = run?.overview?.newsletter
   const content = newsletter
-    ? { newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, ...(await linksFor(newsletter)) }
-    : SAMPLE_NEWSLETTER
+    ? { newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, ...(await linksFor(newsletter, design, base)) }
+    : { ...SAMPLE_NEWSLETTER, extras: await storyExtras(SAMPLE_NEWSLETTER.newsletter, design, base) }
   return { ...newsletterLetter(content, design, brand), sample: !newsletter }
 }

@@ -82,7 +82,7 @@ export function ProductContextEditor({
 
   /** The server checks each page, and says which have moved or gone */
   async function putLinks(next: ProductLink[]): Promise<void> {
-    const { links: checked } = await send(`${URL_BASE}/links`, 'PUT', { links: next.map(({ name, url }) => ({ name, url })) })
+    const { links: checked } = await send(`${URL_BASE}/links`, 'PUT', { links: next.map(({ name, url, picture }) => ({ name, url, picture })) })
     setSavedLinks(checked)
     setLinks(checked)
   }
@@ -95,7 +95,7 @@ export function ProductContextEditor({
 
   const accept = ({ text, links: found = [] }: WebsiteProposal) =>
     run('save', async () => {
-      if (found.length > 0) await putLinks([...links.filter((l) => l.name && l.url.trim() && !found.some((f) => sameTopic(f.name, l.name))), ...found])
+      if (found.length > 0) await putLinks([...links.filter((l) => l.name && l.url.trim() && !found.some((f) => sameTopic(f.name, l.name))), ...found.map((f) => ({ ...f, picture: links.find((l) => sameTopic(l.name, f.name))?.picture }))])
       if (text) {
         await send(URL_BASE, 'PUT', { productContext: text })
         setSaved({ value: text, at: new Date().toISOString() })
@@ -224,9 +224,13 @@ export function ProductContextEditor({
       <section id="pages" aria-labelledby="pages-title" className="scroll-mt-28 border-t border-edge pt-6">
         <h3 id="pages-title" className="text-sm font-semibold text-ink">Product pages</h3>
         <p className="mb-4 mt-1 text-sm text-dim">
-          Where people can see each feature. When a newsletter story is about one, &ldquo;How we help&rdquo; ends with a link to its page. A page for a whole area covers every feature in it.
+          Where people can see each feature. When a newsletter story is about one, &ldquo;How we help&rdquo; ends with a link to its page. A page for a whole area covers every feature in it. Add a picture of the feature, and it shows there too.
         </p>
-        <PageLinks links={links} description={saved.value} dirty={linksDirty} busy={busy !== null} saving={busy === 'links'} onChange={setLinks} onSave={saveLinks} />
+        <PageLinks links={links} description={saved.value} dirty={linksDirty} busy={busy !== null} saving={busy === 'links'} onChange={setLinks} onSave={saveLinks} onError={(message) => {
+          setAboutPages(true)
+          setNote('')
+          setError(message)
+        }} />
         {aboutPages && <div className="mt-3">{messages}</div>}
       </section>
     </div>

@@ -36,9 +36,9 @@ export async function checkPage(address: string): Promise<'ok' | 'gone' | 'down'
 /** Checks each page and saves the list */
 export async function saveProductLinks(links: ProductLink[]): Promise<ProductLink[]> {
   const checked = await Promise.all(
-    links.map(async ({ name, url, gone }) => {
+    links.map(async ({ name, url, gone, picture }) => {
       const found = await checkPage(url)
-      return { name, url, ...(found === 'gone' || (found === 'down' && gone) ? { gone: true } : {}) }
+      return { name, url, ...(picture ? { picture } : {}), ...(found === 'gone' || (found === 'down' && gone) ? { gone: true } : {}) }
     }),
   )
   const value = JSON.stringify(checked)
@@ -68,13 +68,13 @@ async function works(url: string): Promise<boolean> {
 }
 
 /** For each story in order, the page that shows how the product helps. Only pages that open right now. */
-export async function helpPages({ items }: Pick<Newsletter, 'items'>): Promise<(string | undefined)[]> {
+export async function helpPages({ items }: Pick<Newsletter, 'items'>): Promise<(ProductLink | undefined)[]> {
   if (!items.some((item) => item.help && item.helpFrom)) return []
   const links = await getProductLinks()
   return Promise.all(
     items.map(async ({ help, helpFrom }) => {
       const link = help && helpFrom ? linkFor(helpFrom, links) : undefined
-      return link && (await works(link.url)) ? link.url : undefined
+      return link && (await works(link.url)) ? link : undefined
     }),
   )
 }

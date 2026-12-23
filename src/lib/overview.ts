@@ -11,6 +11,8 @@ import {
   buildOverviewPrompt,
 } from './llm/overview-prompt'
 import type { SynthesisInput } from './llm/types'
+import type { Graphic } from './story-graphic'
+import { chooseGraphics } from './choose-graphics'
 import { strategyRules } from './strategy'
 
 /** The front page: what happened outside, and what it means for this company */
@@ -46,6 +48,8 @@ export interface Newsletter {
     help?: string
     /** The released features that help rests on, to find the page that shows them */
     helpFrom?: string[]
+    /** A drawing that makes the story's point, on the few it suits */
+    graphic?: Graphic
     market: string[]
   }[]
   also: { text: string; market: string[] }[]
@@ -138,7 +142,15 @@ export async function writeNewsletter(overview: Overview, publicAbout: string | 
     prompt: buildNewsletterPrompt(stories.map((s) => s.text), publicAbout, features),
     quality: 'best',
   })
-  return parseNewsletter(answer, stories, features)
+  const newsletter = parseNewsletter(answer, stories, features)
+  try {
+    const graphics = await chooseGraphics(newsletter.items, provider, { wording })
+    return { ...newsletter, items: newsletter.items.map((item, i) => (graphics.has(i) ? { ...item, graphic: graphics.get(i) } : item)) }
+  } catch (err) {
+    // The words still stand without pictures, and a person can ask for one later
+    console.error('[overview] choosing drawings failed:', err instanceof Error ? err.message : err)
+    return newsletter
+  }
 }
 
 async function tryNewsletter(...args: Parameters<typeof writeNewsletter>): Promise<Newsletter | null> {

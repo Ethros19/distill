@@ -114,7 +114,7 @@ export async function getLinkedInPosts(userId: string): Promise<LinkedInPosts> {
     stories: run ? storiesOf(run.newsletter).map((s) => s.title) : [],
     suggested: current?.suggested ?? null,
     posts: current?.posts ?? {},
-    comments: run ? storiesOf(run.newsletter).map((_, i) => (pages[i] ? `${run.newsletter.items[i].help}\n\nSee how it works: ${pages[i]}` : null)) : [],
+    comments: run ? storiesOf(run.newsletter).map((_, i) => (pages[i] ? `${run.newsletter.items[i].help}\n\nSee how it works: ${pages[i].url}` : null)) : [],
     brandColor: design.look.color,
     companyName: companyName ?? null,
     companyPage: design.newsletter.socials.linkedin || null,

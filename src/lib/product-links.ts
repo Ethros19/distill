@@ -9,6 +9,8 @@ export interface ProductLink {
   url: string
   /** The last check found that the page has moved or gone */
   gone?: boolean
+  /** A picture of the feature, by the id it was saved under */
+  picture?: string
 }
 
 export function readLinks(saved: string | undefined): ProductLink[] {

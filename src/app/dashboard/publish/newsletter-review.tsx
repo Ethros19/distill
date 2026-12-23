@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import type { Review } from '@/lib/newsletter'
+import type { Review, StoryPictures } from '@/lib/newsletter'
+import { PicturesPanel } from './pictures-panel'
 
 const FIELD = 'rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
@@ -143,7 +144,7 @@ function ReaderRow({ reader, busy, run }: { reader: Reader; busy: boolean; run: 
   )
 }
 
-export function NewsletterReview({ review }: { review: Review }) {
+export function NewsletterReview({ review, pictures }: { review: Review; pictures: StoryPictures | null }) {
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
   const [working, setWorking] = useState(false)
@@ -277,6 +278,8 @@ export function NewsletterReview({ review }: { review: Review }) {
             </a>
           )}
         </section>
+
+        {pictures && <PicturesPanel pictures={pictures} busy={busy} run={run} onUpdate={() => setStep('refresh')} asking={step === 'refresh'} />}
 
         <section className="space-y-3 rounded-xl border border-edge bg-panel p-5">
           <h4 className="text-sm font-medium text-ink">Readers{review.readers.length > 0 ? ` (${review.readers.length})` : ''}</h4>

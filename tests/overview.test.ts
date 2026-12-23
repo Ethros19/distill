@@ -58,12 +58,12 @@ describe('writeOverview', () => {
     })
   })
 
-  it('gives the strategy to the newsletter only, and the wording to all of it', async () => {
+  it("gives the strategy to the newsletter's words only, and the wording to all of it", async () => {
     const generateText = vi.fn().mockResolvedValueOnce(answer).mockResolvedValueOnce('{"connections": []}').mockResolvedValueOnce(letter)
     const wording = wordingRules({ spelling: 'british', swaps: [{ use: 'delegates', not: 'attendees' }] })
     await writeOverview({ market, inside, strategy: 'We write for bakers.', wording }, { generateText } as unknown as LLMProvider)
     const all = generateText.mock.calls.map(([c]) => `${c.system}${c.prompt}`)
-    expect(all.map((text) => /bakers|STRATEGY/.test(text))).toEqual([false, false, true])
+    expect(all.map((text) => /bakers|STRATEGY/.test(text))).toEqual([false, false, true, false])
     for (const text of all) expect(text).toMatch(/British spelling[\s\S]*Write "delegates", not "attendees"/)
   })
 

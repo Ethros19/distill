@@ -12,6 +12,8 @@ import { getLLMProviderAsync } from './llm/provider-factory'
 import { writeNewsletter } from './overview'
 import { settings, syntheses, type Synthesis } from './schema'
 import { getStreams } from './stream-config'
+import { chooseGraphics } from './choose-graphics'
+import { storyExtras } from './story-pictures'
 import { getStrategy } from './strategy-settings'
 import { getWordingRules } from './wording-settings'
 import { buildLetters, getEmailDesign, type Letter } from './weekly-email'
@@ -230,6 +232,50 @@ export async function rewriteLatest(origin: string): Promise<void> {
     .where(eq(syntheses.id, run.id))
   // A company that only uses LinkedIn posts has no list, so no draft
   if (saved[SEGMENT]) await draftLatest(origin)
+}
+
+export interface StoryPictures {
+  /** Off in the email settings */
+  on: boolean
+  stories: {
+    title: string
+    picture: { kind: 'drawn' | 'product'; src: string; alt: string } | null
+    /** It has a drawing, but something else is shown or there are enough pictures already */
+    spare: boolean
+  }[]
+  /** The waiting draft was made before the pictures changed */
+  stale: boolean
+}
+
+const picturesIn = (html: string) => [...html.matchAll(/\/(?:email-graphic|product-picture)\/[\w.-]+/g)].map(([path]) => path).join(' ')
+
+/** The pictures in the newest newsletter. Null when there is none. */
+export async function getStoryPictures(draftHtml: string | null): Promise<StoryPictures | null> {
+  const [run, design] = await Promise.all([latestRun().catch(() => null), getEmailDesign()])
+  const newsletter = run?.overview?.newsletter
+  if (!newsletter) return null
+  const extras = await storyExtras(newsletter, design, '')
+  return {
+    on: design.newsletter.pictures,
+    stories: extras.map(({ picture }, i) => ({ title: newsletter.items[i].title, picture: picture ?? null, spare: Boolean(newsletter.items[i].graphic) && picture?.kind !== 'drawn' })),
+    stale: draftHtml !== null && picturesIn(draftHtml) !== extras.flatMap(({ picture }) => picture?.src ?? []).join(' '),
+  }
+}
+
+/** Draw a story again, or take its drawing out. The draft stays as it is until someone updates it. */
+export async function changeDrawing(story: number, title: string, change: 'draw' | 'remove'): Promise<void> {
+  const run = await latestRun()
+  const item = run.overview!.newsletter!.items[story]
+  if (item?.title !== title) throw new NewsletterError('A newer newsletter has been written. Reload the page and try again.')
+  const path = `{newsletter,items,${story},graphic}`
+  if (change === 'remove') {
+    await db.update(syntheses).set({ overview: sql`${syntheses.overview} #- ${path}::text[]` }).where(eq(syntheses.id, run.id))
+    return
+  }
+  const [provider, wording] = await Promise.all([getLLMProviderAsync(), getWordingRules()])
+  const graphic = (await chooseGraphics([item], provider, { wording, most: 1, last: item.graphic })).get(0)
+  if (!graphic) throw new NewsletterError("Distill couldn't find a drawing that makes this story clearer. Try another story.")
+  await db.update(syntheses).set({ overview: sql`jsonb_set(${syntheses.overview}, ${path}::text[], ${JSON.stringify(graphic)}::jsonb)` }).where(eq(syntheses.id, run.id))
 }
 
 async function reviewers(): Promise<string[]> {

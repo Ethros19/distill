@@ -221,6 +221,7 @@ export function EmailSettings({
               </Field>
               <Check label="Why it matters" checked={newsletter.why} onChange={(why) => setNewsletter({ why })} />
               <Check label="How we help, where your product answers a story" checked={newsletter.help} onChange={(help) => setNewsletter({ help })} />
+              <Check label="Pictures, drawn from the stories or of your product" checked={newsletter.pictures} onChange={(pictures) => setNewsletter({ pictures })} />
               <Check label="Links to sources" checked={newsletter.sources} onChange={(sources) => setNewsletter({ sources })} />
               <Check label="Also this week" checked={newsletter.also} onChange={(also) => setNewsletter({ also })} />
             </Card>

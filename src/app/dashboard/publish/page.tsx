@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { getCurrentAccess } from '@/lib/current-access'
 import { getLinkedInPosts } from '@/lib/linkedin-post'
-import { NewsletterError, getReview, type Review } from '@/lib/newsletter'
+import { NewsletterError, getReview, getStoryPictures, type Review } from '@/lib/newsletter'
 import { hasRole } from '@/lib/permissions'
 import { getStrategy } from '@/lib/strategy-settings'
 import { LinkedInPost } from './linkedin-post'
@@ -43,6 +43,8 @@ export default async function PublishPage() {
   const isAccountAdmin = hasRole(access.role, 'accountAdmin')
   const [result, linkedIn, strategy] = await Promise.all([load(), getLinkedInPosts(access.userId), getStrategy()])
   const draft = 'review' in result ? result.review.draft : null
+  // Once it has gone out, its pictures can't change
+  const pictures = !draft || draft.status === 'draft' ? await getStoryPictures(draft?.html ?? null) : null
 
   return (
     <div className="space-y-10">
@@ -64,7 +66,7 @@ export default async function PublishPage() {
         }
       >
         {'review' in result ? (
-          <NewsletterReview review={result.review} />
+          <NewsletterReview review={result.review} pictures={pictures} />
         ) : (
           <div role="alert" className="rounded-xl border border-edge bg-panel p-5 text-sm text-ink">
             {result.problem}

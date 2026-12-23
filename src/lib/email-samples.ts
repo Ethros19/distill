@@ -13,7 +13,7 @@ export const SAMPLE_NEWSLETTER: NewsletterContent = {
     intro: 'This is sample text. Your own newsletter appears here after the first weekly synthesis.',
     items: [
       { title: 'A story from your market', what: 'A short account of what happened, crediting who reported it.', why: 'What it means for people in your industry.', help: 'How your product does this job, on the stories it answers.', market: ['sample'] },
-      { title: 'A second story', what: 'Another short account, so you can see the spacing.', why: 'Another reason to care.', market: [] },
+      { title: 'A second story', what: 'Another short account, so you can see the spacing.', why: 'Another reason to care.', graphic: { kind: 'swap', not: { icon: 'file-text', label: 'Not another wall of text' }, but: { icon: 'lightbulb', label: 'A drawing that makes the point', rising: false } }, market: [] },
     ],
     also: [{ text: 'A one-sentence story that is worth knowing.', market: [] }],
   },

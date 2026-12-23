@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
-import { NewsletterError, addReaders, approveDraft, chooseList, draftLatest, removeReader, renameReader, rewriteLatest } from '@/lib/newsletter'
+import { NewsletterError, addReaders, approveDraft, changeDrawing, chooseList, draftLatest, removeReader, renameReader, rewriteLatest } from '@/lib/newsletter'
 import { hasRole } from '@/lib/permissions'
 import { STRATEGY_MAX } from '@/lib/strategy'
 import { redraftStrategy } from '@/lib/strategy-redraft'
@@ -18,6 +18,7 @@ const Schema = z.discriminatedUnion('action', [
   // Answers with a better version, and saves nothing
   z.object({ action: z.literal('redraft'), strategy: z.string().trim().min(1).max(STRATEGY_MAX) }),
   z.object({ action: z.literal('rewrite') }),
+  z.object({ action: z.literal('drawing'), story: z.number().int().min(0).max(50), title: z.string().min(1).max(1000), change: z.enum(['draw', 'remove']) }),
   // Null makes a new list
   z.object({ action: z.literal('list'), listId: z.string().min(1).max(100).nullable() }),
   z.object({
@@ -48,6 +49,7 @@ export async function POST(request: NextRequest) {
     if (body.action === 'draft') await draftLatest(request.nextUrl.origin)
     else if (body.action === 'strategy') await saveStrategy(body.strategy)
     else if (body.action === 'rewrite') await rewriteLatest(request.nextUrl.origin)
+    else if (body.action === 'drawing') await changeDrawing(body.story, body.title, body.change)
     else if (body.action === 'list') await chooseList(body.listId)
     else if (body.action === 'add') await addReaders(body.readers)
     else if (body.action === 'rename') await renameReader(body.reader)
