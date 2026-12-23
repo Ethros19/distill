@@ -26,7 +26,7 @@ function Ask({ question, children }: { question: ReactNode; children: ReactNode 
   )
 }
 
-export function NewsletterReview({ review, pictures, people: team, you, pageAuthor, readersOpen }: { review: Review; pictures: StoryPictures | null; people: Person[]; you: string; pageAuthor: string; readersOpen: boolean }) {
+export function NewsletterReview({ review, pictures, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; pictures: StoryPictures | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
   const savedTake = review.draft?.take ?? ''
   const savedBy = review.draft?.takeBy ?? null
   // A new one is from whoever is writing it, until they say otherwise
@@ -37,7 +37,8 @@ export function NewsletterReview({ review, pictures, people: team, you, pageAuth
   const [working, setWorking] = useState(false)
   const [doing, setDoing] = useState<string | null>(null)
   const [note, setNote] = useState<NoteState | null>(null)
-  const [step, setStep] = useState<'send' | 'schedule' | 'refresh' | null>(null)
+  const [step, setStep] = useState<'send' | 'schedule' | 'test' | 'refresh' | null>(null)
+  const [testTo, setTestTo] = useState(yourEmail)
   const [at, setAt] = useState('')
   const busy = working || refreshing
   const { draft } = review
@@ -106,10 +107,11 @@ export function NewsletterReview({ review, pictures, people: team, you, pageAuth
 
         <div className="space-y-3 lg:max-w-sm">
           {!draft && <button onClick={() => makeDraft('send')} disabled={busy} className={PRIMARY}>{busy && doing === 'send' ? 'Writing\u2026' : 'Create draft'}</button>}
-          {waiting && step !== 'send' && step !== 'schedule' && (
+          {waiting && step !== 'send' && step !== 'schedule' && step !== 'test' && (
             <div className="flex flex-wrap gap-2 lg:justify-end">
               <button onClick={() => setStep('send')} disabled={!canSend || busy} className={PRIMARY}>Send now</button>
               <button onClick={() => setStep('schedule')} disabled={!canSend || busy} className={SECONDARY}>Schedule</button>
+              <button onClick={() => setStep('test')} disabled={takeUnsaved || draft.html === null || busy} className={SECONDARY}>Send a test</button>
             </div>
           )}
           {waiting && takeUnsaved && <p className="text-sm text-ink lg:text-right">Save your personal take first.</p>}
@@ -132,6 +134,21 @@ export function NewsletterReview({ review, pictures, people: team, you, pageAuth
               {cancel}
             </Ask>
           )}
+          {waiting && step === 'test' && (
+            <Ask
+              question={
+                <label className="block">
+                  Send a test to
+                  <input value={testTo} onChange={(e) => setTestTo(e.target.value)} className={`${FIELD} mt-1 block w-full`} />
+                  <span className="mt-1 block text-xs text-dim">Only these addresses get it, up to 5. Separate them with commas.{pictures?.stale && " It goes without the pictures you just changed, until you update the draft."}</span>
+                </label>
+              }
+            >
+              <button onClick={() => act.run('test', { action: 'test', to: testTo.split(/[\s,;]+/).filter(Boolean) }, "Test sent. Check your inbox, and Gmail's Social or Promotions tab.")} disabled={busy || !testTo.trim()} className={PRIMARY}>{busy && doing === 'test' ? 'Sending\u2026' : 'Send test'}</button>
+              {cancel}
+            </Ask>
+          )}
+          <Note note={note} at="test" />
           {/* When it worked, the line under the headline says so */}
           {note?.bad && <Note note={note} at="send" />}
         </div>

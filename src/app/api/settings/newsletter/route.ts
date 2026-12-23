@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
-import { NewsletterError, addReaders, approveDraft, changeDrawing, chooseList, draftLatest, removeReader, renameReader, rewriteLatest, saveTake } from '@/lib/newsletter'
+import { NewsletterError, addReaders, approveDraft, changeDrawing, chooseList, draftLatest, removeReader, renameReader, rewriteLatest, saveTake, testDraft } from '@/lib/newsletter'
 import { TAKE_MAX } from '@/lib/newsletter-page'
 import { isPhoto } from '@/lib/page-store'
 import { setHeadshot } from '@/lib/people'
@@ -33,6 +33,7 @@ const Schema = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('rename'), reader: Reader }),
   z.object({ action: z.literal('remove'), email: z.email() }),
+  z.object({ action: z.literal('test'), to: z.array(z.string().trim().pipe(z.email('Check the email addresses.'))).min(1, 'Enter an email address.').max(5, 'Send a test to 5 people at most.') }),
   z.object({ action: z.literal('send'), version: z.string().length(64), at: z.iso.datetime().optional() }),
 ])
 
@@ -43,6 +44,7 @@ export async function POST(request: NextRequest) {
   const parsed = Schema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {
     const [issue] = parsed.error.issues
+    if (issue.path[0] === 'to') return NextResponse.json({ error: issue.message }, { status: 422 })
     return NextResponse.json({ error: issue.path[0] === 'readers' && issue.path.at(-1) !== 'firstName' && issue.path.at(-1) !== 'lastName' ? issue.message : 'Reload the page and try again.' }, { status: 422 })
   }
   const body = parsed.data
@@ -51,6 +53,7 @@ export async function POST(request: NextRequest) {
   }
   try {
     if (body.action === 'redraft') return NextResponse.json(await redraftStrategy(body.strategy))
+    if (body.action === 'test') return NextResponse.json({ sent: await testDraft(body.to, request.nextUrl.origin) })
     if (body.action === 'draft') await draftLatest(request.nextUrl.origin)
     else if (body.action === 'strategy') await saveStrategy(body.strategy)
     else if (body.action === 'rewrite') await rewriteLatest(request.nextUrl.origin)

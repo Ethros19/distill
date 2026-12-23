@@ -38,7 +38,7 @@ vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => 'Be direct'
 vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => 'British' }))
 vi.mock('@/lib/weekly-email', () => ({ buildLetters: async () => ({ newsletter: { ...letter, subject: 'Rewritten' } }), getEmailDesign: async () => ({ newsletter: { name: 'The Weekly' } }) }))
 
-import { addReaders, approveDraft, canRewriteLatest, chooseList, getReview, joinList, prepareNewsletter, removeReader, renameReader, rewriteLatest, saveTake, syncPage } from '@/lib/newsletter'
+import { addReaders, approveDraft, canRewriteLatest, chooseList, getReview, joinList, prepareNewsletter, removeReader, renameReader, rewriteLatest, saveTake, syncPage, testDraft } from '@/lib/newsletter'
 import type { Synthesis } from '@/lib/schema'
 
 let resend: ReturnType<typeof fakeResend>
@@ -61,6 +61,25 @@ beforeEach(() => {
     const { status, json } = resend.handle(init.method ?? 'GET', url, init.body ? JSON.parse(init.body as string) : undefined)
     return new Response(JSON.stringify(json), { status })
   })
+})
+
+describe('a test of the draft', () => {
+  const test = (...to: string[]) => testDraft(to, 'https://distill.example')
+
+  it('is the draft as it is in Resend, to those addresses only, with the blanks filled in', async () => {
+    await addReaders(READERS)
+    await prepare()
+    resend.state.emails.length = 0
+    resend.state.broadcasts[0].subject = 'Changed in Resend'
+    expect(await test('Me@acme.example', 'me@acme.example')).toBe(1)
+    expect(resend.state.emails).toEqual([expect.objectContaining({ to: 'me@acme.example', subject: '[Test] Changed in Resend', from: '"Acme" <news@acme.example>' })])
+    expect(resend.state.emails[0].html).toContain('Hello there!')
+    expect(resend.state.emails[0].html).toContain('href="https://distill.example/unsubscribe"')
+    expect(resend.state.sent).toEqual([])
+    expect((await getReview()).draft!.status).toBe('draft')
+  })
+
+  it('needs a draft', async () => expect(test('me@acme.example')).rejects.toThrow('Create a draft first'))
 })
 
 describe('after the weekly run', () => {

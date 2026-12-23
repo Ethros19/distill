@@ -50,6 +50,7 @@ export default async function NewsletterPage() {
       pictures={pictures}
       people={people}
       you={access.userId}
+      yourEmail={access.email}
       pageAuthor={page.author}
       readersOpen={parseOpen(jar.get(OPEN_COOKIE)?.value).includes('readers')}
     />

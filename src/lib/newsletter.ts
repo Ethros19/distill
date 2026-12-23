@@ -6,7 +6,7 @@ import { authUsers, members } from './auth-schema'
 import { getWorkspaceProfile, publicAbout } from './company-config'
 import { db } from './db'
 import { FIRST_NAME, NO_NAME, UNSUBSCRIBE } from './digest'
-import { named, sendNotice } from './email'
+import { named, sendNotice, sendTestEmail } from './email'
 import { getEmailConfig } from './integration-config'
 import { followBroadcast, publishIssue } from './issues'
 import { getLLMProviderAsync } from './llm/provider-factory'
@@ -182,6 +182,9 @@ async function currentDraft(): Promise<Draft | null> {
     return null
   }
 }
+
+const UNSUBSCRIBE_TAG = /\{\{\{\s*RESEND_UNSUBSCRIBE_URL\s*\}\}\}/g
+const FIRST_NAME_TAG = /\{\{\{\s*contact\.first_name\s*(?:\|([^{}]*))?\}\}\}/g
 
 /** Resend fills in {{{…}}}, so braces in the text itself must not look like that */
 const plain = (text: string) => text.replace(/\{\{/g, '{\u200b{')
@@ -438,8 +441,8 @@ export async function getReview(): Promise<Review> {
       // As someone without a name would see it
       html:
         broadcast.html
-          ?.replace(/\{\{\{\s*RESEND_UNSUBSCRIBE_URL\s*\}\}\}/g, '#')
-          .replace(/\{\{\{\s*contact\.first_name\s*(?:\|([^{}]*))?\}\}\}/g, (_, fallback) => fallback ?? '') ?? null,
+          ?.replace(UNSUBSCRIBE_TAG, '#')
+          .replace(FIRST_NAME_TAG, (_, fallback) => fallback ?? '') ?? null,
       status: broadcast.status,
       scheduledAt: broadcast.scheduled_at,
       sentAt: broadcast.sent_at,
@@ -462,6 +465,27 @@ export async function chooseList(segmentId: string | null): Promise<void> {
   const draft = await currentDraft()
   const broadcast = draft && (await find(() => resend.broadcasts.get(draft.broadcastId)))
   if (broadcast?.status === 'draft') await call(() => resend.broadcasts.update(broadcast.id, { segmentId: id }))
+}
+
+/** The draft that is waiting, as it is in Resend now, to these addresses only. Its readers get nothing. */
+export async function testDraft(to: string[], origin: string): Promise<number> {
+  const { resend } = await connect()
+  const draft = await currentDraft()
+  const broadcast = draft && (await find(() => resend.broadcasts.get(draft.broadcastId)))
+  if (!broadcast?.html) throw new NewsletterError(broadcast ? "Resend doesn't give this draft's content back, so test it from Resend." : 'There is no newsletter to test. Create a draft first.')
+  const { recipients, error } = await sendTestEmail(
+    [{
+      subject: broadcast.subject ?? '',
+      // A test isn't sent to a list, so Resend wouldn't fill these in
+      html: broadcast.html.replace(UNSUBSCRIBE_TAG, UNSUBSCRIBE).replace(FIRST_NAME_TAG, FIRST_NAME),
+      fromName: broadcast.from?.match(/^\s*"?([^"<]+?)"?\s*</)?.[1],
+      replyTo: broadcast.reply_to?.[0],
+    }],
+    [...new Set(to.map((email) => email.toLowerCase()))],
+    appUrl() ?? origin,
+  )
+  if (error) throw new NewsletterError(`Not every test was sent: ${error}`)
+  return recipients.length
 }
 
 /** A person has read this version and says to send it, now or at a set time */
