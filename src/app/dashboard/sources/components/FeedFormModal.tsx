@@ -3,7 +3,9 @@
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import type { FeedSource } from '@/lib/schema'
+import type { FeedTopics } from '@/lib/feed-topics'
 import { useWorkspace } from '../../components/workspace-context'
+import { TopicPicker } from './TopicPicker'
 
 export function FeedFormModal({
   mode,
@@ -23,6 +25,7 @@ export function FeedFormModal({
   const [url, setUrl] = useState('')
   const [name, setName] = useState('')
   const [category, setCategory] = useState('')
+  const [topics, setTopics] = useState<FeedTopics | null>(null)
   const [loading, setLoading] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
 
@@ -34,11 +37,13 @@ export function FeedFormModal({
       setUrl(feed.url)
       setName(feed.name)
       setCategory(feed.category ?? '')
+      setTopics(feed.topics)
       setErrors({})
     } else if (open && mode === 'add') {
       setUrl('')
       setName('')
       setCategory('')
+      setTopics(null)
       setErrors({})
     }
   }
@@ -81,6 +86,7 @@ export function FeedFormModal({
             url: url.trim(),
             name: name.trim(),
             category: category.trim() || undefined,
+            topics,
           }),
         })
 
@@ -99,6 +105,7 @@ export function FeedFormModal({
         if (name.trim() !== feed.name) changes.name = name.trim()
         const newCat = category.trim() || null
         if (newCat !== feed.category) changes.category = newCat
+        if (JSON.stringify(topics) !== JSON.stringify(feed.topics)) changes.topics = topics
 
         if (Object.keys(changes).length === 0) {
           onClose()
@@ -209,6 +216,7 @@ export function FeedFormModal({
             </datalist>
           </div>
 
+          {open && <TopicPicker key={feed?.id ?? 'new'} url={url.trim()} value={topics} onChange={setTopics} />}
         </div>
 
         {errors.form && (
@@ -218,7 +226,7 @@ export function FeedFormModal({
         <div className="mt-5 flex items-center gap-3">
           <button
             type="submit"
-            disabled={loading || !url.trim() || !name.trim()}
+            disabled={loading || !url.trim() || !name.trim() || topics?.names.length === 0}
             className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-canvas transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {loading

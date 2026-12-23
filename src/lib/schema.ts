@@ -16,6 +16,7 @@ import {
   index,
 } from 'drizzle-orm/pg-core'
 import type { AgentSpec } from './agent-brief-render'
+import type { FeedTopics } from './feed-topics'
 
 // ---------------------------------------------------------------------------
 // accounts — customer accounts behind feedback, used to weight signals by
@@ -218,6 +219,8 @@ export const feedSources = pgTable(
     name: varchar('name', { length: 100 }).notNull(),
     url: text('url').notNull(),
     category: varchar('category', { length: 50 }),
+    /** Which of the feed's own topics to take. Null takes every story. */
+    topics: jsonb('topics').$type<FeedTopics>(),
     enabled: boolean('enabled').notNull().default(true),
     lastPolledAt: timestamp('last_polled_at', { withTimezone: true }),
     lastError: text('last_error'),

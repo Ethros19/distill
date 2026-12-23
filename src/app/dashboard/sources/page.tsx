@@ -82,6 +82,7 @@ export default async function SourcesPage() {
         name: feedSources.name,
         url: feedSources.url,
         category: feedSources.category,
+        topics: feedSources.topics,
         enabled: feedSources.enabled,
         lastPolledAt: feedSources.lastPolledAt,
         lastError: feedSources.lastError,

@@ -7,6 +7,7 @@ import { formatTimeAgo, healthBadge } from '../../components/format-utils'
 import { useWorkspace } from '../../components/workspace-context'
 import { categoryToStream, labelFromStreams, streamBadgeStyle } from '@/lib/stream-utils'
 import { describeFeedError } from '@/lib/feed-errors'
+import { describeTopics } from '@/lib/feed-topics'
 
 type SourceRowFeed = FeedSource & { inputCount: number }
 
@@ -127,6 +128,7 @@ export function SourceRow({
             )}
           </div>
           <p className="mt-0.5 truncate text-xs text-muted">{feed.url}</p>
+          {feed.topics && <p className="mt-0.5 line-clamp-2 text-xs text-dim">{describeTopics(feed.topics)}</p>}
           <div className="mt-1.5 flex items-center gap-3 text-xs text-muted">
             <span>{feed.lastPolledAt ? formatTimeAgo(feed.lastPolledAt) : 'Never polled'}</span>
             <span>&middot;</span>

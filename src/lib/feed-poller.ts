@@ -6,18 +6,35 @@ import { structureLater } from '@/lib/structure-later'
 import { getStreams } from '@/lib/stream-config'
 import { categoryToStream } from '@/lib/stream-utils'
 import { FEED_TIMEOUT_MS, fetchFeed } from '@/lib/feed-fetch'
+import { topicsOf, wantsStory, type FeedTopics } from '@/lib/feed-topics'
 
 const MAX_ITEMS_PER_POLL = 50
 /** Most of a poll is waiting for the other site, so several go at once */
 const FEEDS_AT_ONCE = 5
 /** Longer than nearly every article, and short enough for the AI to read quickly */
 const MAX_STORY_CHARS = 20_000
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
 interface FeedItem {
   title?: string
+  isoDate?: string
   content?: string
   contentSnippet?: string
   'content:encodedSnippet'?: string
+  categories?: unknown[]
+}
+
+/**
+ * The stories to take from a feed, up to MAX_ITEMS_PER_POLL so an archive-style
+ * feed can't flood the system. With topics chosen, it looks past the newest few
+ * for this week's stories on them, but never digs up older ones: everything
+ * saved now counts as this week's news.
+ */
+export function storiesToTake<T extends FeedItem>(items: T[], topics: FeedTopics | null | undefined, now = Date.now()): T[] {
+  return items
+    .filter((item, i) => i < MAX_ITEMS_PER_POLL || (item.isoDate && now - Date.parse(item.isoDate) < WEEK_MS))
+    .filter((item) => wantsStory(topics, topicsOf(item)))
+    .slice(0, MAX_ITEMS_PER_POLL)
 }
 
 /** The headline, then the whole article when the feed carries it, or else its teaser */
@@ -45,8 +62,7 @@ export async function pollFeed(feedSource: FeedSource): Promise<number> {
     ),
   ])
 
-  // Cap items per poll to prevent archive-style feeds from flooding the system
-  const items = feed.items.slice(0, MAX_ITEMS_PER_POLL)
+  const items = storiesToTake(feed.items, feedSource.topics)
 
   // Pre-compute hashes for all items with links
   const candidates = items

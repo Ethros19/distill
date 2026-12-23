@@ -267,7 +267,7 @@ Cross-stream synthesis view with AI-generated narrative, market validation, cros
 Raw data reference layer with paginated list, filtering by status/stream/keyword, source health panel, stream coverage grid, and per-input controls (notes, feedback classification, account, delete).
 
 ### Sources
-Feed source management: add RSS/Atom feeds, enable/disable, view health status, manual poll, and get recommendations for new sources that fit your streams.
+Feed source management: add RSS/Atom feeds, choose which of a feed's own topics to take or leave out, enable/disable, view health status, manual poll, and get recommendations for new sources that fit your streams.
 
 ### Integrations
 View all connected and available integrations at `/dashboard/integrations`. Shows connection status for Linear (push, two-way sync, intake), Resend (email intake, digest), AI providers, and MCP server. Configure AI provider API keys directly from the UI (stored in database, overrides env vars). Inline setup instructions for each unconfigured integration. Planned integrations (Slack, GitHub) shown for visibility.

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { feedSources } from '@/lib/schema'
 import { removeFeed } from '@/lib/feed-poller'
+import { readFeedTopics } from '@/lib/feed-topics'
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const URL_REGEX = /^https?:\/\/.+/i
@@ -24,6 +25,7 @@ export async function PATCH(
       url?: string
       category?: string | null
       enabled?: boolean
+      topics?: unknown
     }
 
     // At least one field must be provided
@@ -31,7 +33,8 @@ export async function PATCH(
       name === undefined &&
       url === undefined &&
       category === undefined &&
-      enabled === undefined
+      enabled === undefined &&
+      body.topics === undefined
     ) {
       return NextResponse.json(
         { error: 'At least one field must be provided' },
@@ -58,6 +61,11 @@ export async function PATCH(
     }
     if (enabled !== undefined && typeof enabled !== 'boolean') {
       return NextResponse.json({ error: 'enabled must be a boolean' }, { status: 400 })
+    }
+
+    const topics = body.topics === undefined ? undefined : readFeedTopics(body.topics)
+    if (body.topics !== undefined && topics === undefined) {
+      return NextResponse.json({ error: 'Choose at least one topic, or take all stories' }, { status: 400 })
     }
 
     // Check feed exists
@@ -91,6 +99,7 @@ export async function PATCH(
     if (url !== undefined) updateObj.url = url.trim()
     if (category !== undefined) updateObj.category = category?.trim() || null
     if (enabled !== undefined) updateObj.enabled = enabled
+    if (topics !== undefined) updateObj.topics = topics
 
     const [updated] = await db
       .update(feedSources)

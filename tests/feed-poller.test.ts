@@ -23,7 +23,7 @@ vi.mock('@/lib/feed-fetch', () => ({
   },
 }))
 
-import { pollAllDueFeeds, storyText } from '@/lib/feed-poller'
+import { pollAllDueFeeds, storiesToTake, storyText } from '@/lib/feed-poller'
 
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}))
 
@@ -32,6 +32,28 @@ describe('pollAllDueFeeds', () => {
     feeds.push(...Array.from({ length: 12 }, (_, i) => ({ id: String(i), name: `f${i}`, url: i === 3 ? 'bad' : 'ok' })))
     expect(await pollAllDueFeeds()).toEqual({ feedsPolled: 11, newItems: 0, errors: ['f3: down'] })
     expect(state.peak).toBe(5)
+  })
+})
+
+describe('storiesToTake', () => {
+  const now = Date.parse('2026-12-23T12:00:00Z')
+  const story = (n: number, topic: string, daysAgo: number) => ({ title: `s${n}`, categories: [topic], isoDate: new Date(now - daysAgo * 86_400_000).toISOString() })
+  const only = { mode: 'only' as const, names: ['Tech'] }
+
+  it('takes the newest 50 when no topics are chosen', () => {
+    const items = Array.from({ length: 60 }, (_, i) => story(i, 'Politics', 0))
+    expect(storiesToTake(items, null, now)).toEqual(items.slice(0, 50))
+  })
+  it('looks past the newest 50 for this week’s stories on a topic, but not older ones', () => {
+    const items = [...Array.from({ length: 55 }, (_, i) => story(i, 'Politics', 1)), story(55, 'Tech', 6), story(56, 'Tech', 8)]
+    expect(storiesToTake(items, only, now).map((s) => s.title)).toEqual(['s55'])
+  })
+  it('never takes more than 50', () => {
+    expect(storiesToTake(Array.from({ length: 80 }, (_, i) => story(i, 'Tech', 1)), only, now)).toHaveLength(50)
+  })
+  it('doesn’t trust a missing or broken date past the newest 50', () => {
+    const items = [...Array.from({ length: 50 }, (_, i) => story(i, 'Politics', 1)), { title: 'x', categories: ['Tech'] }, { title: 'y', categories: ['Tech'], isoDate: 'soon' }]
+    expect(storiesToTake(items, only, now)).toEqual([])
   })
 })
 

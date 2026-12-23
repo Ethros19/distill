@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { eq, desc, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { feedSources, inputs } from '@/lib/schema'
+import { readFeedTopics } from '@/lib/feed-topics'
 
 export async function GET() {
   try {
@@ -13,6 +14,7 @@ export async function GET() {
         name: feedSources.name,
         url: feedSources.url,
         category: feedSources.category,
+        topics: feedSources.topics,
         enabled: feedSources.enabled,
         lastPolledAt: feedSources.lastPolledAt,
         lastError: feedSources.lastError,
@@ -39,6 +41,7 @@ export async function POST(request: NextRequest) {
       url?: string
       name?: string
       category?: string
+      topics?: unknown
     }
 
     // Validate required fields
@@ -59,6 +62,11 @@ export async function POST(request: NextRequest) {
     if (category !== undefined && typeof category !== 'string') {
       return NextResponse.json({ error: 'category must be a string' }, { status: 400 })
     }
+    const topics = readFeedTopics(body.topics ?? null)
+    if (topics === undefined) {
+      return NextResponse.json({ error: 'Choose at least one topic, or take all stories' }, { status: 400 })
+    }
+
     // Check URL uniqueness
     const [existing] = await db
       .select({ id: feedSources.id })
@@ -79,6 +87,7 @@ export async function POST(request: NextRequest) {
         url: url.trim(),
         name: name.trim(),
         category: category?.trim() || null,
+        topics,
         enabled: true,
       })
       .returning()
