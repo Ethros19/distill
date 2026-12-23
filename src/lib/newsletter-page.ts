@@ -40,6 +40,12 @@ export const takeTitle = (author: string) => (author ? `${author.split(/\s+/)[0]
 /** The line under that title, when it says more than the title does */
 export const fullName = (author: string) => (/\s/.test(author.trim()) ? author : '')
 
+/** Whether an email has this person's newest name and photo beside their take */
+export function showsAuthor(html: string, { name, photo }: { name: string; photo: string | null }): boolean {
+  const plain = html.replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+  return (html.match(/\/headshot\/([0-9a-f]{32})/)?.[1] ?? null) === photo && (!name || plain.includes(fullName(name) || takeTitle(name)))
+}
+
 export function readPage(saved: string | undefined): PageSettings {
   try {
     const parsed = PageSettingsSchema.safeParse(JSON.parse(saved ?? '{}'))

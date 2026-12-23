@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Review, StoryPictures } from '@/lib/newsletter'
+import { showsAuthor } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
 import { FIELD, PRIMARY, SECONDARY, people, type Act } from './act'
 import { Note, type NoteState } from './note'
@@ -43,8 +44,8 @@ export function NewsletterReview({ review, pictures, people: team, you, pageAuth
   const readers = review.readers.filter((r) => !r.unsubscribed).length
   const waiting = draft?.status === 'draft'
   const takeUnsaved = take.trim() !== savedTake.trim() || (savedTake !== '' && by !== (savedBy?.id ?? ''))
-  const photo = team.find((p) => p.id === savedBy?.id)?.photo ?? null
-  const takeStale = Boolean(savedTake && savedBy && draft?.html && team.some((p) => p.id === savedBy.id)) && (draft?.html?.match(/\/headshot\/([0-9a-f]{32})/)?.[1] ?? null) !== photo
+  const author = team.find((p) => p.id === savedBy?.id)
+  const takeStale = Boolean(savedTake && draft?.html && author && !showsAuthor(draft.html, author))
   const canSend = waiting && !takeUnsaved && draft.html !== null && draft.ownList && readers > 0
 
   const act: Act = {

@@ -66,7 +66,7 @@ export function TakePanel({ saved, take, setTake, by, setBy, name, setName, peop
       {(changed || stale) && (
         <div className="space-y-2">
           <button onClick={() => run('take', { action: 'take', take, by: by ? { id: by, name } : null }, take.trim() ? 'The take is in the draft.' : 'The take is out of the draft.')} disabled={busy || (nameless && !name.trim() && !!take.trim())} className={PRIMARY}>{busy && doing === 'take' ? 'Saving\u2026' : 'Save to the draft'}</button>
-          <p className="text-xs text-dim">{stale && !changed ? "The draft doesn't have the newest photo yet. " : ''}This also replaces any changes made in Resend.</p>
+          <p className="text-xs text-dim">{stale && !changed ? "The draft doesn't have their newest name or photo yet. " : ''}This also replaces any changes made in Resend.</p>
         </div>
       )}
       <Note note={act.note} at="take" />

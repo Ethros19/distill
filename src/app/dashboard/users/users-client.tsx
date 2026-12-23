@@ -169,8 +169,12 @@ function PersonRow({ person }: { person: Person }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  // The name being typed, or null when it isn't being changed
+  const [newName, setNewName] = useState<string | null>(null)
   const [error, setError] = useState('')
   const label = person.name || person.email
+  // Someone added without a name has their address as one
+  const named = person.name !== '' && !person.name.includes('@')
 
   async function run(action: () => Promise<unknown>): Promise<boolean> {
     setBusy(true)
@@ -193,23 +197,64 @@ function PersonRow({ person }: { person: Person }) {
       <div className="flex min-w-0 items-center gap-3">
         <Avatar photo={person.photo} name={label} className="h-12 w-12 text-base" />
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-ink">
-            {label}
-            {person.isYou && <span className="ml-2 text-xs font-normal text-muted">You</span>}
-          </p>
+          {newName === null ? (
+            <p className="truncate text-sm font-medium text-ink">
+              {label}
+              {person.isYou && <span className="ml-2 text-xs font-normal text-muted">You</span>}
+            </p>
+          ) : (
+            <form
+              className="mb-1 flex flex-wrap items-center gap-2"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                if (await run(() => send(`/api/people/${person.id}`, 'PATCH', { name: newName }))) setNewName(null)
+              }}
+            >
+              <input
+                autoFocus
+                required
+                aria-label={`Name for ${person.email}`}
+                placeholder="First and last name"
+                value={newName}
+                maxLength={100}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && setNewName(null)}
+                className="w-48 rounded-lg border border-edge bg-canvas px-2 py-1 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+              />
+              <button type="submit" disabled={busy || !newName.trim()} className="rounded-lg bg-accent px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50">
+                {busy ? 'Saving\u2026' : 'Save'}
+              </button>
+              <button type="button" disabled={busy} onClick={() => setNewName(null)} className="rounded-lg border border-edge px-2.5 py-1 text-xs text-dim hover:bg-panel-alt">
+                Cancel
+              </button>
+            </form>
+          )}
           <p className="truncate text-xs text-muted">
-            {person.name && person.name !== person.email ? `${person.email} \u00b7 ` : ''}
+            {named || newName !== null ? `${person.email} \u00b7 ` : ''}
             {person.lastSignIn ? `Signed in ${formatTimeAgo(person.lastSignIn)}` : person.verified ? 'Signed out' : "Hasn't signed in yet"}
           </p>
-          <HeadshotButtons
-            photo={person.photo}
-            person={label}
-            disabled={busy}
-            save={async (photo) => {
-              await send(`/api/people/${person.id}/photo`, 'PUT', { photo })
-              router.refresh()
-            }}
-          />
+          <div className="flex flex-wrap items-start gap-x-4">
+            {newName === null && (
+              <button
+                type="button"
+                aria-label={`${named ? 'Edit' : 'Add a'} name for ${label}`}
+                disabled={busy}
+                onClick={() => { setError(''); setNewName(named ? person.name : '') }}
+                className="py-1 text-xs text-accent hover:text-ink disabled:opacity-50"
+              >
+                {named ? 'Edit name' : 'Add a name'}
+              </button>
+            )}
+            <HeadshotButtons
+              photo={person.photo}
+              person={label}
+              disabled={busy}
+              save={async (photo) => {
+                await send(`/api/people/${person.id}/photo`, 'PUT', { photo })
+                router.refresh()
+              }}
+            />
+          </div>
           {error && <p role="alert" className="mt-1 text-xs text-sig-high">{error}</p>}
         </div>
       </div>

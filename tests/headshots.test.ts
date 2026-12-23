@@ -8,19 +8,21 @@ const { getAccess, savePicture, set, rows, linkedIn } = vi.hoisted(() => ({
   rows: [] as object[],
   linkedIn: { writeLinkedInPost: vi.fn(), editLinkedInPost: vi.fn(), drawLinkedInImage: vi.fn(), LinkedInPostError: class extends Error {} },
 }))
-vi.mock('@/lib/auth', () => ({ getAccess }))
+vi.mock('@/lib/auth', () => ({ getAccess, auth: {}, deletePerson: vi.fn(), getOrganizationId: vi.fn() }))
 vi.mock('@/lib/linkedin-post', () => linkedIn)
 vi.mock('@/lib/product-picture', () => ({ PICTURE_ID: /^[0-9a-f]{32}$/, savePicture }))
 vi.mock('@/lib/db', () => ({
   db: {
     select: () => ({ from: () => ({ where: () => ({ limit: async () => rows }), innerJoin: () => ({ where: () => ({ limit: async () => rows }) }) }) }),
-    update: () => ({ set: (value: { image: string | null }) => ({ where: async () => void set(value.image) }) }),
+    update: () => ({ set: (value: { image?: string | null; name?: string }) => ({ where: async () => void set(value.name ?? value.image) }) }),
   },
 }))
 
 import { PUT } from '@/app/api/me/photo/route'
+import { PATCH as change } from '@/app/api/people/[id]/route'
 import { PUT as putTheirs } from '@/app/api/people/[id]/photo/route'
 import { GET as image, POST as linkedInPost } from '@/app/api/settings/newsletter/linkedin/route'
+import { showsAuthor } from '@/lib/newsletter-page'
 import { authorNow, getPerson } from '@/lib/people'
 
 const ID = 'a'.repeat(32)
@@ -75,6 +77,39 @@ describe("someone else's headshot, from the Users page", () => {
     expect((await theirs('https://evil.example/x.png')).status).toBe(422)
     expect((await theirs(null)).status).toBe(404)
     expect(set).not.toHaveBeenCalled()
+  })
+})
+
+describe("someone's name, from the Users page", () => {
+  const rename = (name: string) =>
+    change(new NextRequest('https://d.example/x', { method: 'PATCH', body: JSON.stringify({ name }) }), { params: Promise.resolve({ id: 'm' }) })
+
+  it('is changed by Account Admins only', async () => {
+    row()
+    getAccess.mockResolvedValue({ userId: 'x', role: 'contentAdmin' })
+    expect((await rename('Bo Li')).status).toBe(403)
+    getAccess.mockResolvedValue({ userId: 'x', role: 'accountAdmin' })
+    expect(await (await rename('  Bo Li ')).json()).toEqual({ name: 'Bo Li' })
+    expect(set.mock.calls).toEqual([['Bo Li']])
+  })
+
+  it('refuses no name, an email address, and someone who was removed', async () => {
+    getAccess.mockResolvedValue({ userId: 'x', role: 'accountAdmin' })
+    for (const name of [' ', 'bo@acme.example', 'x'.repeat(101)]) expect((await rename(name)).status).toBe(422)
+    expect((await rename('Bo')).status).toBe(404)
+    expect(set).not.toHaveBeenCalled()
+  })
+})
+
+describe('a draft with an old name or photo', () => {
+  const html = (name: string, photo = '') => `<h2>${name.split(' ')[0]}&#39;s take</h2><p>${name}</p>${photo && `<img src="https://d.example/headshot/${photo}">`}`
+
+  it('is noticed', () => {
+    expect(showsAuthor(html('Bo O&#39;Li &amp; Co', ID), { name: "Bo O'Li & Co", photo: ID })).toBe(true)
+    expect(showsAuthor(html('Bo'), { name: 'Bo', photo: null })).toBe(true)
+    expect(showsAuthor(html('Bo'), { name: 'Bo Li', photo: null })).toBe(false)
+    expect(showsAuthor(html('Bo'), { name: 'Cy', photo: null })).toBe(false)
+    expect(showsAuthor(html('Bo'), { name: 'Bo', photo: ID })).toBe(false)
   })
 })
 
