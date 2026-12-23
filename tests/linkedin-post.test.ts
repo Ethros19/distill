@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { store, runs, generateText, publicLinks, helpPages, getEmailLogo } = vi.hoisted(() => ({
+const { store, runs, generateText, publicLinks, findTags, helpPages, getEmailLogo } = vi.hoisted(() => ({
   store: new Map<string, string>(),
   runs: [] as { id: string; overview: unknown }[],
   generateText: vi.fn(),
   publicLinks: vi.fn(),
+  findTags: vi.fn(),
   helpPages: vi.fn(),
   getEmailLogo: vi.fn(),
 }))
@@ -27,6 +28,7 @@ vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ com
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({ generateText }) }))
 vi.mock('@/lib/product-pages', () => ({ helpPages }))
 vi.mock('@/lib/weekly-email', () => ({ publicLinks, getEmailLogo, getEmailDesign: async () => ({ look: { color: '#4f46e5', logo: true }, newsletter: { socials: { linkedin: '' } } }) }))
+vi.mock('@/lib/who-to-tag', async (original) => ({ ...(await original<object>()), findTags }))
 
 import { drawLinkedInImage, editLinkedInPost, getLinkedInPosts, writeLinkedInPost } from '@/lib/linkedin-post'
 
@@ -45,6 +47,8 @@ const run = (id: string) => ({
 })
 
 const image = { figure: '5%', line: 'more for flour', credit: 'Bakery News', photo: 'Your oven' }
+const bakery = { name: 'Bakery News', kind: 'page', url: 'https://www.linkedin.com/company/bakery/', found: true }
+const oven = { name: 'Oven Digest', kind: 'page', url: 'https://www.linkedin.com/company/oven/', found: true }
 const edit = (text: string, color?: string) => ({ text, figure: '6%', line: 'l', color })
 const choose = (story: number, synthesisId = 'run-1') => ({ synthesisId, story })
 
@@ -54,13 +58,14 @@ beforeEach(() => {
   generateText.mockReset().mockResolvedValue(JSON.stringify({ stories: [2, 2, 9], paragraphs: ['First.', 'Second?'], image }))
   getEmailLogo.mockReset().mockResolvedValue(null)
   helpPages.mockReset().mockResolvedValue([])
+  findTags.mockReset().mockResolvedValue(new Map([['a', [bakery]], ['b', [oven]]]))
   publicLinks.mockReset().mockResolvedValue(new Map([['b', { url: 'https://news.example/oven', label: 'news.example' }]]))
 })
 
 describe('LinkedIn post', () => {
   it('is written from the public newsletter alone, and lists the sources of the stories it used', async () => {
     expect(await writeLinkedInPost('ethan', 'me')).toEqual({
-      post: { text: 'First.\n\nSecond?', story: 2, image, sources: [{ url: 'https://news.example/oven', label: 'news.example' }] },
+      post: { text: 'First.\n\nSecond?', story: 2, image, sources: [{ url: 'https://news.example/oven', label: 'news.example' }], tags: [oven] },
       suggested: 2,
     })
     const { system, prompt } = generateText.mock.calls[0][0]
@@ -68,6 +73,23 @@ describe('LinkedIn post', () => {
     expect(prompt).toContain('2. An oven recall.')
     expect(`${system}${prompt}`).not.toMatch(/PRIVATE|SECRET|call-1/)
     expect(publicLinks.mock.calls[0][0].also.map((s: { market: string[] }) => s.market)).toEqual([['b']])
+  })
+
+  it('tells the writer who reported each story, and keeps who to tag through edits', async () => {
+    await writeLinkedInPost('ethan', 'me', choose(1))
+    expect(generateText.mock.calls[0][0].prompt).toMatch(/1\. Flour is up[^]*Reported by: Bakery News[^]*2\. An oven recall\.\nReported by: Oven Digest/)
+    expect(findTags.mock.calls[0][0]).toEqual(['a', 'a', 'b'])
+    await editLinkedInPost('ethan', 'run-1', 'me', edit('Mine'))
+    expect((await getLinkedInPosts('ethan')).posts.me!.tags).toEqual([bakery, oven])
+  })
+
+  it('still opens a post saved before there were tags', async () => {
+    await writeLinkedInPost('ethan', 'me')
+    const [[key, value]] = store
+    const saved = JSON.parse(value)
+    delete saved.posts.me.tags
+    store.set(key, JSON.stringify(saved))
+    expect((await getLinkedInPosts('ethan')).posts.me).toMatchObject({ text: 'First.\n\nSecond?', tags: null })
   })
 
   it('offers a first comment with the link where the product fits, and keeps it out of the post', async () => {

@@ -13,6 +13,7 @@ import { strategyRules } from './strategy'
 import { getStrategy } from './strategy-settings'
 import { getWordingRules } from './wording-settings'
 import { getEmailDesign, getEmailLogo, publicLinks } from './weekly-email'
+import { creditLine, findTags, uniqueTags } from './who-to-tag'
 
 /**
  * A LinkedIn post written from the newsletter, for a person to copy. Distill
@@ -39,6 +40,8 @@ const PostSchema = z.object({
   image: ImageSchema.extend({ line: z.string(), color: z.string().regex(HEX).optional() }),
   /** Published pages behind the stories it uses */
   sources: z.array(z.object({ url: z.string(), label: z.string() })),
+  /** The publications and writers behind those stories. Null for a post written before Distill looked for them. */
+  tags: z.array(z.object({ name: z.string(), kind: z.enum(['page', 'person']), url: z.string(), found: z.boolean(), at: z.string().optional() })).nullable().default(null),
 })
 export type Post = z.infer<typeof PostSchema>
 
@@ -133,9 +136,17 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
   // Numbers only mean something within one newsletter
   if (choice && (choice.synthesisId !== run.id || !stories[choice.story - 1])) throw new LinkedInPostError('A newer newsletter has been written. Reload the page and choose a story again.')
 
-  const [{ companyName }, provider, strategy, wording] = await Promise.all([getWorkspaceProfile(), getLLMProviderAsync(), getStrategy(), getWordingRules()])
+  const [{ companyName }, provider, strategy, wording, found] = await Promise.all([
+    getWorkspaceProfile(),
+    getLLMProviderAsync(),
+    getStrategy(),
+    getWordingRules(),
+    // The story chosen comes first, in case there are more articles than are looked up
+    findTags([...(choice ? stories[choice.story - 1].market : []), ...stories.flatMap((s) => s.market)]),
+  ])
+  const tagsOf = ({ market }: { market: string[] }) => market.flatMap((id) => found.get(id) ?? [])
   const answer = parsePost(
-    await provider.generateText({ system: linkedInSystemPrompt(voice) + strategyRules(strategy) + wording, prompt: buildLinkedInPrompt(run.newsletter, companyName, choice?.story), quality: 'best' }),
+    await provider.generateText({ system: linkedInSystemPrompt(voice) + strategyRules(strategy) + wording, prompt: buildLinkedInPrompt(run.newsletter, { companyName, story: choice?.story, credits: stories.map((s) => creditLine(tagsOf(s))) }), quality: 'best' }),
   )
   const used = [...new Set([...(choice ? [choice.story] : []), ...answer.stories])].filter((n) => stories[n - 1])
   if (used.length === 0) throw new Error('The post named no story from the newsletter')
@@ -148,6 +159,7 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
     story: used[0],
     image: { ...answer.image, figure: answer.image.figure.slice(0, FIGURE_MAX), line: answer.image.line.slice(0, LINE_MAX), color },
     sources: [...new Map(links.map((l) => [l.url, l])).values()],
+    tags: uniqueTags(used.flatMap((n) => tagsOf(stories[n - 1]))),
   }
 
   const current = saved?.synthesisId === run.id ? saved : null

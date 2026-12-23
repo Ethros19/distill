@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { LinkedInPosts, Post } from '@/lib/linkedin-post'
 import { Note, type NoteState } from '../note'
+import { WhoToTag } from './who-to-tag'
 import { FIGURE_MAX, LINE_MAX, POST_MAX, VOICES, type Voice } from '@/lib/linkedin-voice'
 
 const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
@@ -129,7 +130,7 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
       return
     }
     window.open(open, '_blank', 'noopener')
-    setNote({ at: 'post', text: 'Copied. Start a post on LinkedIn, paste it in and add the image.' })
+    setNote({ at: 'post', text: `Copied. Start a post on LinkedIn, paste it in and add the image.${post.tags?.length ? ' Then add the tags listed under Who to tag.' : ''}` })
   }
 
   async function copyComment() {
@@ -217,6 +218,8 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
                 </p>
                 <Note note={note} at="text" />
               </div>
+
+              {post.tags && post.tags.length > 0 && <WhoToTag tags={post.tags} text={post.text} />}
 
               {post.sources.length > 0 && (
                 <div className="text-sm">
