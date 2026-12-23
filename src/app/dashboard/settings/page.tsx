@@ -50,7 +50,7 @@ export default async function SettingsPage() {
           Words and spelling
         </h3>
         <p className="mt-1 text-xs text-muted">
-          Used in everything Distill writes for you: the overview, radar, chat, newsletter and LinkedIn posts.
+          Used in everything Distill writes for you: the Distillation, radar, chat, newsletter and LinkedIn posts.
           It changes how words are written, not what Distill finds or concludes.
         </p>
         <div className="mt-4">

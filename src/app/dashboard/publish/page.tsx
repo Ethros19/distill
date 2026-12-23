@@ -93,7 +93,7 @@ export default async function PublishPage() {
         helpId="strategy-help"
         help={
           <>
-            Used for the newsletter and LinkedIn posts only. The overview, radar and chat don&apos;t use it, so it can&apos;t colour what they tell you. Preferred words and spelling are in{' '}
+            Used for the newsletter and LinkedIn posts only. The Distillation, radar and chat don&apos;t use it, so it can&apos;t colour what they tell you. Preferred words and spelling are in{' '}
             <Link href="/dashboard/settings#wording" className="text-accent hover:text-ink">Settings</Link>.
           </>
         }

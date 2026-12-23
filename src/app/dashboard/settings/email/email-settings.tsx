@@ -259,8 +259,8 @@ export function EmailSettings({
           </>
         ) : (
           <>
-            <Card title="Market overview">
-              <Check label="Include the overview" checked={signals.overview} onChange={(overview) => setSignals({ overview })} />
+            <Card title="Distillation">
+              <Check label="Include the Distillation" checked={signals.overview} onChange={(overview) => setSignals({ overview })} />
               {signals.overview && (
                 <div className="space-y-3 pl-6">
                   <Check label="Next steps" checked={signals.nextSteps} onChange={(nextSteps) => setSignals({ nextSteps })} />

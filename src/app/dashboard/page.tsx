@@ -69,7 +69,7 @@ export default async function DashboardPage() {
       {/* Page title */}
       <div className="animate-fade-up flex items-end justify-between" style={{ animationDelay: setupComplete ? '0ms' : '80ms' }}>
         <div>
-          <h2 className="font-display text-3xl text-ink">Intelligence Overview</h2>
+          <h2 className="font-display text-3xl text-ink">Distillation</h2>
           <p className="mt-1 text-sm text-dim">
             What happened in your market, and what it means for you &middot; {lastSynthesisLabel}
           </p>

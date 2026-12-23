@@ -36,7 +36,7 @@ export default async function DashboardLayout({
   const companyName = branding.company_name || process.env.COMPANY_NAME || ''
   const companyLogoUrl = branding.company_logo_url || ''
   const pages: NavItem[] = [
-    { href: '/dashboard', label: 'Overview', exact: true },
+    { href: '/dashboard', label: 'Distillation', exact: true },
     { href: '/dashboard/signals', label: 'Signals' },
     { href: '/dashboard/radar', label: 'Radar' },
     { href: '/dashboard/streams', label: 'Streams' },
