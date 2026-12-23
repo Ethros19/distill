@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import { cookies } from 'next/headers'
 import { db } from '@/lib/db'
 import { feedSources, inputs } from '@/lib/schema'
 import { eq, desc, sql, max, count } from 'drizzle-orm'
@@ -16,6 +16,8 @@ import {
 import { getLastReport } from '@/lib/source-doctor/run'
 import { ConnectionCard } from '../components/connection-card'
 import { SourcesClient } from './components/SourcesClient'
+import { CollapsibleSection } from './components/CollapsibleSection'
+import { OPEN_COOKIE, parseOpen } from './lib/open-sections'
 import { SourceDoctor } from './components/SourceDoctor'
 import { countLinearWaiting } from '@/lib/linear-import'
 import { openProblem } from '@/lib/source-doctor/types'
@@ -45,31 +47,20 @@ function statsFor(stats: IntakeStats, sources: string[]): { n: number; last: Dat
   return { n, last }
 }
 
-function Section({ id, title, blurb, children }: { id: string; title: string; blurb?: string; children: ReactNode }) {
-  return (
-    <section id={id} className="scroll-mt-24 space-y-3" aria-labelledby={`${id}-heading`}>
-      <div>
-        <h3 id={`${id}-heading`} className="text-xs font-medium uppercase tracking-wider text-dim">
-          {title}
-        </h3>
-        {blurb && <p className="mt-0.5 text-xs text-muted">{blurb}</p>}
-      </div>
-      {children}
-    </section>
-  )
-}
+const inputsLine = ({ n, last }: { n: number; last: Date | null }) =>
+  `${n.toLocaleString()} input${n === 1 ? '' : 's'}${last ? ` · last ${timeAgo(last)}` : ''}`
 
 function connectionMeta(connection: SourceConnection, stats: IntakeStats): string | undefined {
   if (connection.status === 'planned') return undefined
   const { n, last } = statsFor(stats, connection.inputSources)
   if (n === 0) return connection.status === 'connected' ? 'No inputs yet' : undefined
-  return `${n.toLocaleString()} input${n === 1 ? '' : 's'}${last ? ` · last ${timeAgo(last)}` : ''}`
+  return inputsLine({ n, last })
 }
 
 const TYPE_ORDER: ConnectionType[] = ['calls', 'email', 'work']
 
 export default async function SourcesPage() {
-  const [feeds, intakeRows, connections, report, streams, linearWaiting] = await Promise.all([
+  const [feeds, intakeRows, connections, report, streams, linearWaiting, jar] = await Promise.all([
     db
       .select({
         id: feedSources.id,
@@ -94,6 +85,7 @@ export default async function SourcesPage() {
     getLastReport(),
     getStreams(),
     countLinearWaiting(),
+    cookies(),
   ])
 
   const stats: IntakeStats = new Map(
@@ -112,6 +104,9 @@ export default async function SourcesPage() {
   const connected = connections.filter((c) => c.status === 'connected').length
   const planned = connections.filter((c) => c.status === 'planned')
   const manual = statsFor(stats, ['paste', 'url'])
+  const open = parseOpen(jar.get(OPEN_COOKIE)?.value)
+  const feedErrors = feeds.filter((f) => f.lastError).length
+  const feedsOff = feeds.filter((f) => !f.enabled && !f.lastError).length
 
   return (
     <div className="space-y-8">
@@ -133,13 +128,26 @@ export default async function SourcesPage() {
         </p>
       </div>
 
-      <SourceDoctor initialReport={report} />
+      <SourceDoctor initialReport={report} feedsOn={feeds.filter((f) => f.enabled).map((f) => f.id)} />
+
+      <div className="space-y-3">
 
       {TYPE_ORDER.map((type) => {
         const group = connections.filter((c) => c.type === type && c.status !== 'planned')
         if (group.length === 0) return null
+        const on = group.filter((c) => c.status === 'connected')
+        const total = statsFor(stats, [...new Set(on.flatMap((c) => c.inputSources))])
         return (
-          <Section key={type} id={`type-${type}`} title={CONNECTION_TYPE_LABELS[type].label} blurb={CONNECTION_TYPE_LABELS[type].blurb}>
+          <CollapsibleSection
+            key={type}
+            id={`type-${type}`}
+            title={CONNECTION_TYPE_LABELS[type].label}
+            blurb={CONNECTION_TYPE_LABELS[type].blurb}
+            summary={on.length === 0 ? 'Not set up' : `${on.map((c) => c.name).join(', ')} · ${inputsLine(total)}`}
+            attention={on.some((c) => openProblem(report, c.type)) ? 'Needs attention' : undefined}
+            anchors={group.map((c) => c.id)}
+            defaultOpen={open.includes(`type-${type}`)}
+          >
             <div className="space-y-2">
               {group.map((c) => (
                 <ConnectionCard key={c.id} anchor={c.id} {...c} problem={openProblem(report, c.type)} meta={connectionMeta(c, stats)}>
@@ -153,33 +161,54 @@ export default async function SourcesPage() {
                 </ConnectionCard>
               ))}
             </div>
-          </Section>
+          </CollapsibleSection>
         )
       })}
 
-      <Section id="feeds" title="Feeds" blurb="RSS and Atom feeds for industry and market context, polled daily.">
+      <CollapsibleSection
+        id="feeds"
+        title="Feeds"
+        blurb="RSS and Atom feeds for industry and market context, polled daily."
+        summary={`${feeds.length} feed${feeds.length === 1 ? '' : 's'}${feedsOff ? ` · ${feedsOff} off` : ''}`}
+        attention={feedErrors ? `${feedErrors} not working` : undefined}
+        anchors={feeds.map((f) => `feed-${f.id}`)}
+        defaultOpen={open.includes('feeds')}
+      >
         <SuggestedSources />
         <SourcesClient feeds={feeds} activeStreamCount={activeStreams.size} />
-      </Section>
+      </CollapsibleSection>
 
-      <Section id="manual" title="Manual" blurb="Added by hand from the dashboard.">
+      <CollapsibleSection
+        id="manual"
+        title="Manual"
+        blurb="Added by hand from the dashboard."
+        summary={manual.n > 0 ? inputsLine(manual) : 'Nothing yet'}
+        defaultOpen={open.includes('manual')}
+      >
         <div className="rounded-xl border border-edge bg-panel p-4 text-xs text-muted">
           {manual.n > 0
             ? `${manual.n.toLocaleString()} pasted or linked input${manual.n === 1 ? '' : 's'}${manual.last ? `, last ${timeAgo(manual.last)}` : ''}.`
             : 'Nothing added by hand yet.'}{' '}
           Use <span className="text-dim">+ Add Feedback</span> or <span className="text-dim">+ Add Source</span> on the dashboard.
         </div>
-      </Section>
+      </CollapsibleSection>
 
       {planned.length > 0 && (
-        <Section id="planned" title="Coming later">
+        <CollapsibleSection
+          id="planned"
+          title="Coming later"
+          summary={planned.map((c) => c.name).join(', ')}
+          anchors={planned.map((c) => c.id)}
+          defaultOpen={open.includes('planned')}
+        >
           <div className="space-y-2">
             {planned.map((c) => (
               <ConnectionCard key={c.id} anchor={c.id} {...c} />
             ))}
           </div>
-        </Section>
+        </CollapsibleSection>
       )}
+      </div>
     </div>
   )
 }

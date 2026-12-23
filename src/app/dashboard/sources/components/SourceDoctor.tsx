@@ -17,6 +17,7 @@ function timeAgo(iso: string): string {
 const DOT: Record<Finding['severity'], string> = {
   error: 'bg-sig-high',
   warning: 'bg-accent',
+  info: 'bg-muted',
   ok: 'bg-sig-low',
 }
 
@@ -76,7 +77,7 @@ function FindingRow({ finding, onFixed }: { finding: Finding; onFixed: (id: stri
         )}
         {resolved && (
           <p className={`text-xs ${resolved.ok ? 'text-sig-low' : 'text-sig-high'}`}>
-            {resolved.by === 'auto' ? (resolved.ok ? 'Fixed automatically: ' : 'Automatic fix failed: ') : 'Fixed: '}
+            {resolved.by === 'auto' ? (resolved.ok ? 'Fixed automatically: ' : 'Automatic fix failed: ') : finding.id.endsWith(':works-off') ? '' : 'Fixed: '}
             {resolved.message}
           </p>
         )}
@@ -123,7 +124,7 @@ function FindingRow({ finding, onFixed }: { finding: Finding; onFixed: (id: stri
   )
 }
 
-export function SourceDoctor({ initialReport }: { initialReport: DoctorReport | null }) {
+export function SourceDoctor({ initialReport, feedsOn }: { initialReport: DoctorReport | null; feedsOn: string[] }) {
   const [report, setReport] = useState(initialReport)
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -156,10 +157,13 @@ export function SourceDoctor({ initialReport }: { initialReport: DoctorReport | 
     router.refresh()
   }
 
-  const open = report?.findings.filter((f) => f.severity !== 'ok') ?? []
+  // Turned on from the list since the last check
+  const settled = (f: Finding) => f.severity === 'info' && feedsOn.includes(f.fix?.params?.feedId ?? '')
+  const open = report?.findings.filter((f) => f.severity !== 'ok' && !settled(f)) ?? []
   const fixed = report?.findings.filter((f) => f.severity === 'ok') ?? []
   const errors = open.filter((f) => f.severity === 'error').length
-  const warnings = open.length - errors
+  const suggestions = open.filter((f) => f.severity === 'info').length
+  const warnings = open.length - errors - suggestions
 
   return (
     <section className="rounded-xl border border-edge bg-panel p-5" aria-labelledby="doctor-heading">
@@ -190,7 +194,7 @@ export function SourceDoctor({ initialReport }: { initialReport: DoctorReport | 
       {report && (
         <>
           <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
-            {open.length === 0 ? (
+            {errors + warnings === 0 ? (
               <span className="flex items-center gap-1.5 text-sig-low">
                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-sig-low" />
                 All connected sources look healthy
@@ -210,6 +214,12 @@ export function SourceDoctor({ initialReport }: { initialReport: DoctorReport | 
                   </span>
                 )}
               </>
+            )}
+            {suggestions > 0 && (
+              <span className="flex items-center gap-1.5 text-dim">
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-muted" />
+                {suggestions} suggestion{suggestions === 1 ? '' : 's'}
+              </span>
             )}
             {fixed.length > 0 && (
               <span className="flex items-center gap-1.5 text-muted">

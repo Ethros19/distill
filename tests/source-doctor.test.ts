@@ -4,7 +4,7 @@ vi.mock('@/lib/db', () => ({ db: {} }))
 vi.mock('@/lib/granola', () => ({}))
 vi.mock('@/lib/secrets', () => ({ SECRET_SETTING_KEYS: [], decryptSecret: vi.fn(), isEncrypted: vi.fn(), isSecretsConfigured: () => false }))
 
-import { redact, SAFE_FIXES } from '@/lib/source-doctor/types'
+import { openProblem, redact, SAFE_FIXES } from '@/lib/source-doctor/types'
 import { feedFinding, findNearbyFeed, probeFeed } from '@/lib/source-doctor/checks'
 import { describeFeedError } from '@/lib/feed-errors'
 import { FEED_HEADERS } from '@/lib/feed-fetch'
@@ -169,5 +169,17 @@ describe('feedFinding', () => {
     const f = feedFinding(feed(1), { kind: 'failed', error: 'HTTP 503' })
     expect(f).toMatchObject({ severity: 'warning', fix: { action: 'repoll_feed' } })
     expect(f.moreFixes).toBeUndefined()
+  })
+})
+
+describe('a source that is off', () => {
+  const off = { id: 'f1', name: 'Acme', url: 'https://x.test/feed', enabled: false, lastError: null, lastPolledAt: daysAgo(1), createdAt: daysAgo(200) } as FeedSource
+
+  it('is a suggestion, not a problem, when it works', () => {
+    const f = feedFinding(off, { kind: 'ok' })
+    expect(f).toMatchObject({ severity: 'info', fix: { action: 'enable_feed' } })
+    expect(f.moreFixes?.map((x) => x.action)).toEqual(['keep_feed_off'])
+    expect(openProblem({ ranAt: '', trigger: 'manual', findings: [f] }, 'feeds')).toBeNull()
+    expect([...SAFE_FIXES]).not.toContain('enable_feed')
   })
 })

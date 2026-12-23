@@ -60,7 +60,7 @@ export function SourcesClient({ feeds, activeStreamCount }: { feeds: FeedWithCou
             {healthCounts.disabled > 0 && (
               <span className="flex items-center gap-1 text-muted">
                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-muted" />
-                {healthCounts.disabled} disabled
+                {healthCounts.disabled} off
               </span>
             )}
           </div>
@@ -70,7 +70,7 @@ export function SourcesClient({ feeds, activeStreamCount }: { feeds: FeedWithCou
 
       {/* Feed list */}
       {feeds.length > 0 ? (
-        <div className="rounded-xl border border-edge bg-panel p-5">
+        <div className="rounded-xl border border-edge bg-panel px-5 py-2">
           <ul className="divide-y divide-edge-dim">
             {feeds.map((feed, i) => (
               <div

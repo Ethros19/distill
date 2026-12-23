@@ -106,7 +106,7 @@ export function SourceRow({
   }
 
   return (
-    <li id={`feed-${feed.id}`} className="scroll-mt-24 py-3 first:pt-0 last:pb-0">
+    <li id={`feed-${feed.id}`} className="scroll-mt-24 py-3">
       <div className="flex items-start justify-between gap-3">
         {/* Left: info */}
         <div className="min-w-0 flex-1">
@@ -163,16 +163,22 @@ export function SourceRow({
         <div className="flex shrink-0 items-center gap-2">
           {/* Toggle */}
           <button
+            type="button"
+            role="switch"
+            aria-checked={feed.enabled}
+            aria-label={`Check ${feed.name} every day`}
+            title={feed.enabled ? 'On: checked every day. Click to turn off.' : 'Off. Click to turn on.'}
             onClick={handleToggle}
             disabled={toggling}
-            className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors disabled:opacity-50 ${
-              feed.enabled
-                ? 'bg-sig-low/10 text-sig-low hover:bg-sig-low/20'
-                : 'bg-panel-alt text-muted hover:bg-edge'
+            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+              feed.enabled ? 'bg-accent' : 'bg-edge'
             }`}
-            title={feed.enabled ? 'Disable feed' : 'Enable feed'}
           >
-            {feed.enabled ? 'Enabled' : 'Disabled'}
+            <span
+              className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                feed.enabled ? 'translate-x-4' : 'translate-x-0.5'
+              }`}
+            />
           </button>
 
           {/* Poll Now */}

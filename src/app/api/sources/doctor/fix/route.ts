@@ -9,6 +9,8 @@ const ACTIONS: ReadonlySet<FixAction> = new Set<FixAction>([
   'retry_unprocessed',
   'repoll_feed',
   'update_feed_url',
+  'enable_feed',
+  'keep_feed_off',
   'disable_feed',
   'remove_feed',
   'granola_sync',

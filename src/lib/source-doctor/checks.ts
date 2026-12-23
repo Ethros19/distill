@@ -15,6 +15,7 @@ import {
 import { SECRET_SETTING_KEYS, decryptSecret, isEncrypted, isSecretsConfigured } from '@/lib/secrets'
 import { FEED_HEADERS, fetchFeed, isFeed } from '@/lib/feed-fetch'
 import { describeFeedError } from '@/lib/feed-errors'
+import { getLeftOff, saveLeftOff } from './left-off'
 import { disableFeedFix, redact, removeFeedFix, type Finding } from './types'
 
 const HOUR = 60 * 60 * 1000
@@ -214,6 +215,18 @@ export function feedFinding(feed: FeedSource, probe: Probe): Finding {
   const base = { sourceType: 'feeds' as const, sourceName: `RSS: ${feed.name}`, href: feedHref(feed) }
   const pollAgain = { action: 'repoll_feed' as const, label: 'Poll again', params: { feedId: feed.id } }
 
+  if (probe.kind === 'ok' && !feed.enabled) {
+    return {
+      ...base,
+      id: `feed:${feed.id}:works-off`,
+      severity: 'info',
+      title: 'This source is off, but it works now',
+      detail: "It isn't checked while it's off. Turn it on to bring in new articles every day.",
+      fix: { action: 'enable_feed', label: 'Turn on', params: { feedId: feed.id } },
+      moreFixes: [{ action: 'keep_feed_off', label: 'Leave off', params: { feedId: feed.id } }],
+    }
+  }
+
   if (probe.kind === 'ok') {
     return {
       ...base,
@@ -284,18 +297,41 @@ export async function checkFeeds(): Promise<Finding[]> {
 
   const addresses = all.map((f) => f.url)
   const broken = feeds.filter((f) => f.lastError).slice(0, MAX_FEED_PROBES)
-  const deadAndOff = all.filter((f) => !f.enabled && f.lastError && describeFeedError(f.lastError, f).dead)
+  const off = all.filter((f) => !f.enabled)
+  const isDead = (f: FeedSource) => f.lastError !== null && describeFeedError(f.lastError, f).dead
 
+  // Turning a feed on undoes "leave off", so it can be suggested again another time
+  const leftOff = await getLeftOff()
+  const stillOff = leftOff.filter((id) => off.some((f) => f.id === id))
+  if (stillOff.length < leftOff.length) await saveLeftOff(stillOff)
+
+  // Turned off and dead: look for a new address. Otherwise only see if it works.
+  const offToProbe = [...off.filter(isDead), ...off.filter((f) => !isDead(f) && !stillOff.includes(f.id))]
   const [findings, offFindings] = await Promise.all([
     Promise.all(broken.map((f) => diagnoseFeed(f, addresses))),
-    Promise.all(deadAndOff.slice(0, MAX_FEED_PROBES - broken.length).map((f) => diagnoseFeed(f, addresses))),
+    Promise.all(
+      offToProbe.slice(0, MAX_FEED_PROBES - broken.length).map(async (f) => {
+        if (isDead(f)) return { feed: f, finding: await diagnoseFeed(f, addresses) }
+        const works = await fetchFeed(f.url).then(() => true, () => false)
+        return { feed: f, finding: works ? feedFinding(f, { kind: 'ok' }) : null }
+      }),
+    ),
   ])
-  const replacements = offFindings.filter((f) => f.fix?.action === 'update_feed_url')
-  findings.push(...replacements)
+
+  const working = new Set<string>()
+  for (const { feed, finding } of offFindings) {
+    if (finding?.fix?.action === 'enable_feed') {
+      working.add(feed.id)
+      if (!stillOff.includes(feed.id)) findings.push(finding)
+    } else if (finding?.fix?.action === 'update_feed_url') {
+      working.add(feed.id)
+      findings.push(finding)
+    }
+  }
 
   // Turned off and broken: nothing left to do but fix the address or clear it out
-  for (const feed of deadAndOff) {
-    if (replacements.some((f) => f.fix?.params?.feedId === feed.id)) continue
+  for (const feed of off.filter(isDead)) {
+    if (working.has(feed.id)) continue
     const info = describeFeedError(feed.lastError!, feed)
     findings.push({
       id: `feed:${feed.id}:off-dead`,

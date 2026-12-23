@@ -59,7 +59,7 @@ async function explainUnknown(findings: Finding[]): Promise<void> {
   )
 }
 
-const severityRank = { error: 0, warning: 1, ok: 2 } as const
+const severityRank = { error: 0, warning: 1, info: 2, ok: 3 } as const
 
 /**
  * Run every check. With autoFix (the daily run), apply fixes that only retry

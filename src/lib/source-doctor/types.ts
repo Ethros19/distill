@@ -2,12 +2,15 @@
 
 export type SourceType = 'calls' | 'email' | 'work' | 'feeds' | 'pipeline'
 
-export type Severity = 'ok' | 'warning' | 'error'
+/** info: a suggestion; nothing is wrong */
+export type Severity = 'ok' | 'info' | 'warning' | 'error'
 
 export type FixAction =
   | 'retry_unprocessed'
   | 'repoll_feed'
   | 'update_feed_url'
+  | 'enable_feed'
+  | 'keep_feed_off'
   | 'disable_feed'
   | 'remove_feed'
   | 'granola_sync'
@@ -59,7 +62,7 @@ export interface DoctorReport {
 
 /** The worst open problem with a kind of source, if any. Decides whether its card can say "Connected". */
 export function openProblem(report: DoctorReport | null, type: string): Finding | null {
-  const open = report?.findings.filter((f) => f.sourceType === type && f.severity !== 'ok') ?? []
+  const open = report?.findings.filter((f) => f.sourceType === type && f.severity !== 'ok' && f.severity !== 'info') ?? []
   return open.find((f) => f.severity === 'error') ?? open[0] ?? null
 }
 

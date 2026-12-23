@@ -12,6 +12,7 @@ import {
   syncGranolaNotes,
 } from '@/lib/granola'
 import { SECRET_SETTING_KEYS, deleteSecretSetting, type SecretSettingKey } from '@/lib/secrets'
+import { getLeftOff, saveLeftOff } from './left-off'
 import { disableFeedFix, redact, removeFeedFix, type FixAction, type FixResult } from './types'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -84,6 +85,24 @@ async function updateFeedUrl(feedId: string, url: string): Promise<FixResult> {
   return { ...polled, message: `Address updated. ${polled.message}` }
 }
 
+/** Turned on only if it works, so it can't go straight back to being a problem */
+async function enableFeed(feedId: string): Promise<FixResult> {
+  const feed = await loadFeed(feedId)
+  const result = await pollAndRecord(feed)
+  if (!result.ok) {
+    const { summary, advice } = describeFeedError(result.error, feed)
+    return { ok: false, message: `Left off, because it stopped working. ${summary} ${advice}` }
+  }
+  await db.update(feedSources).set({ enabled: true }).where(eq(feedSources.id, feedId))
+  return { ok: true, message: `Turned on. ${result.newItems} new item${result.newItems === 1 ? '' : 's'}` }
+}
+
+async function keepFeedOff(feedId: string): Promise<FixResult> {
+  await loadFeed(feedId)
+  await saveLeftOff([...(await getLeftOff()), feedId])
+  return { ok: true, message: "Left off. You won't be asked about it again." }
+}
+
 async function disableFeed(feedId: string): Promise<FixResult> {
   await loadFeed(feedId)
   await db.update(feedSources).set({ enabled: false }).where(eq(feedSources.id, feedId))
@@ -148,6 +167,10 @@ export async function applyFix(action: FixAction, params?: Record<string, string
       return repollFeed(need(params, 'feedId', UUID))
     case 'update_feed_url':
       return updateFeedUrl(need(params, 'feedId', UUID), need(params, 'url'))
+    case 'enable_feed':
+      return enableFeed(need(params, 'feedId', UUID))
+    case 'keep_feed_off':
+      return keepFeedOff(need(params, 'feedId', UUID))
     case 'disable_feed':
       return disableFeed(need(params, 'feedId', UUID))
     case 'remove_feed':
