@@ -8,8 +8,10 @@ import { db } from './db'
 import { FIRST_NAME, NO_NAME, UNSUBSCRIBE } from './digest'
 import { named, sendNotice } from './email'
 import { getEmailConfig } from './integration-config'
+import { followBroadcast, publishIssue } from './issues'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import { writeNewsletter } from './overview'
+import { getPage, getSavedIssue, saveIssue } from './page-store'
 import { settings, syntheses, type Synthesis } from './schema'
 import { getStreams } from './stream-config'
 import { chooseGraphics } from './choose-graphics'
@@ -136,6 +138,19 @@ async function addContact(resend: Resend, segmentId: string, { email, firstName,
   await call(() => resend.contacts.create({ email, ...name, segments: [{ id: segmentId }] }))
 }
 
+/** Someone who confirmed that they want the newsletter. 'left' when they once unsubscribed from everything the company sends: only they can undo that. */
+export async function joinList(email: string): Promise<'joined' | 'left'> {
+  const { resend } = await connect()
+  const contact = await find(() => resend.contacts.get({ email }))
+  if (contact?.unsubscribed) return 'left'
+  const segmentId = await ensureSegment(resend)
+  const topicId = await ensureTopic(resend)
+  await addContact(resend, segmentId, { email })
+  // They may have left this newsletter before, and have now asked for it again
+  await call(() => resend.contacts.topics.update({ email, topics: [{ id: topicId, subscription: 'opt_in' }] }))
+  return 'joined'
+}
+
 /** Puts people on the list, making the list first if there isn't one */
 export async function addReaders(readers: NewReader[]): Promise<void> {
   const { resend } = await connect()
@@ -215,16 +230,32 @@ export async function draftLatest(origin: string): Promise<void> {
   if (letter) await saveDraft(run, letter)
 }
 
+async function wentOut(run: Synthesis): Promise<boolean> {
+  const draft = await currentDraft()
+  if (draft?.synthesisId !== run.id) return false
+  const { resend } = await connect()
+  const broadcast = await find(() => resend.broadcasts.get(draft.broadcastId))
+  return broadcast !== null && broadcast.status !== 'draft'
+}
+
+/** The author's own few sentences on this week, added to the draft that is waiting. Empty takes them out. Sends nothing. */
+export async function saveTake(take: string, origin: string): Promise<void> {
+  const draft = await currentDraft()
+  // The week that is being reviewed, even when a newer one has been written since
+  const [run] = draft ? await db.select().from(syntheses).where(eq(syntheses.id, draft.synthesisId)).limit(1) : []
+  if (!run) throw new NewsletterError("There isn't a draft to add your take to. Create one first.")
+  if (await wentOut(run)) throw new NewsletterError("This week's newsletter has already been sent or scheduled, so it can't be changed.")
+  await saveIssue(run.id, { ...(await getSavedIssue(run.id)), take: take || undefined })
+  const letter = (await buildLetters(run, origin)).newsletter
+  if (letter) await saveDraft(run, letter)
+}
+
 /** Write this week's newsletter again from the same news, following the communication strategy as it is now. Sends nothing. */
 export async function rewriteLatest(origin: string): Promise<void> {
-  const [run, draft, saved] = [await latestRun(), await currentDraft(), await read(SEGMENT)]
-  if (draft?.synthesisId === run.id) {
-    const { resend } = await connect()
-    const broadcast = await find(() => resend.broadcasts.get(draft.broadcastId))
-    if (broadcast && broadcast.status !== 'draft') throw new NewsletterError("This week's newsletter has already been sent or scheduled. The next one will follow the new strategy.")
-  }
-  const [{ companyName, productContext }, streams, strategy, wording, provider] = await Promise.all([getWorkspaceProfile(), getStreams(), getStrategy(), getWordingRules(), getLLMProviderAsync()])
-  const newsletter = { ...(await writeNewsletter(run.overview!, publicAbout(companyName, streams), { strategy, wording, productContext }, provider)), rewrittenAt: new Date().toISOString() }
+  const [run, saved] = [await latestRun(), await read(SEGMENT)]
+  if (await wentOut(run)) throw new NewsletterError("This week's newsletter has already been sent or scheduled. The next one will follow the new strategy.")
+  const [{ companyName, productContext }, streams, strategy, wording, { covers }, provider] = await Promise.all([getWorkspaceProfile(), getStreams(), getStrategy(), getWordingRules(), getPage(), getLLMProviderAsync()])
+  const newsletter = { ...(await writeNewsletter(run.overview!, publicAbout(companyName, streams), { strategy, wording, productContext, covers }, provider)), rewrittenAt: new Date().toISOString() }
   // Only this part, so nothing else that changed meanwhile is undone
   await db
     .update(syntheses)
@@ -333,6 +364,8 @@ export interface Review {
     version: string
     /** False when it was pointed at another list in Resend */
     ownList: boolean
+    /** The author's own few sentences, as saved */
+    take: string
   } | null
 }
 
@@ -341,7 +374,25 @@ type Broadcast = NonNullable<Awaited<ReturnType<Resend['broadcasts']['get']>>['d
 const versionOf = (b: Broadcast) =>
   createHash('sha256').update(JSON.stringify([b.id, b.subject, b.from, b.reply_to, b.html, b.segment_id, b.topic_id])).digest('hex')
 
-/** Everything the review page shows. Changes nothing. */
+/** The page only follows what happened to the email: a problem here must never stop or undo a send */
+async function updatePage(change: () => Promise<unknown>): Promise<void> {
+  try {
+    await change()
+  } catch (error) {
+    console.error('[news] page not updated:', error)
+  }
+}
+
+/** Puts an issue that was sent, scheduled or cancelled in Resend itself on the page, or takes it off (called daily) */
+export async function syncPage(): Promise<void> {
+  const draft = await currentDraft()
+  if (!draft) return
+  const { resend } = await connect()
+  const broadcast = await find(() => resend.broadcasts.get(draft.broadcastId))
+  if (broadcast) await followBroadcast(draft.synthesisId, broadcast)
+}
+
+/** Everything the review page shows. Changes nothing in Resend. */
 export async function getReview(): Promise<Review> {
   const { resend } = await connect()
   const [saved, draft, segments] = await Promise.all([read(SEGMENT), currentDraft(), call(() => resend.segments.list({ limit: 100 }))])
@@ -350,6 +401,8 @@ export async function getReview(): Promise<Review> {
     listId ? listContacts(resend, listId) : [],
     draft ? find(() => resend.broadcasts.get(draft.broadcastId)) : null,
   ])
+  if (draft && broadcast) await updatePage(() => followBroadcast(draft.synthesisId, broadcast))
+  const { take = '' } = draft ? await getSavedIssue(draft.synthesisId) : {}
   return {
     lists: segments.data.map(({ id, name }) => ({ id, name })),
     listId,
@@ -370,6 +423,7 @@ export async function getReview(): Promise<Review> {
       sentAt: broadcast.sent_at,
       version: versionOf(broadcast),
       ownList: broadcast.segment_id === listId,
+      take,
     },
   }
 }
@@ -400,4 +454,8 @@ export async function approveDraft(version: string, at?: string): Promise<void> 
   const readers = (await listContacts(resend, segmentId)).filter((c) => !c.unsubscribed)
   if (readers.length === 0) throw new NewsletterError('Nobody is on the list yet. Add someone first.')
   await call(() => resend.broadcasts.send(broadcast.id, at ? { scheduledAt: at } : undefined))
+  await updatePage(async () => {
+    const { off } = await getSavedIssue(draft.synthesisId)
+    if (!off) await publishIssue(draft.synthesisId, at ? new Date(at).toISOString() : undefined, Boolean(at))
+  })
 }

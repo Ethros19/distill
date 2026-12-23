@@ -110,8 +110,8 @@ export async function sendTestEmail(letters: Letter[], to: string[], base: strin
   return deliver(to.flatMap((address) => tests.map((letter) => ({ to: address, letter }))), base)
 }
 
-/** A short note to people who run this, with one link */
-export async function sendNotice(to: string[], notice: { subject: string; lines: string[]; link: string; label: string }): Promise<SendResult> {
+/** A short note with one link, such as to the people who run this */
+export async function sendNotice(to: string[], notice: { subject: string; lines: string[]; link: string; label: string; fromName?: string; replyTo?: string }): Promise<SendResult> {
   const html = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#222222;">${notice.lines.map((line) => `<p>${esc(line)}</p>`).join('')}<p><a href="${esc(notice.link)}">${esc(notice.label)}</a></p></div>`
-  return deliver(to.map((address) => ({ to: address, letter: { subject: notice.subject, html } })), notice.link)
+  return deliver(to.map((address) => ({ to: address, letter: { subject: notice.subject, html, fromName: notice.fromName, replyTo: notice.replyTo } })), notice.link)
 }

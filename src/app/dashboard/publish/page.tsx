@@ -5,13 +5,18 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { getCurrentAccess } from '@/lib/current-access'
+import { appUrl } from '@/lib/app-url'
+import { listIssues } from '@/lib/issues'
 import { getLinkedInPosts } from '@/lib/linkedin-post'
 import { NewsletterError, getReview, getStoryPictures, type Review } from '@/lib/newsletter'
+import { getPage, photoVersion } from '@/lib/page-store'
 import { hasRole } from '@/lib/permissions'
 import { getStrategy } from '@/lib/strategy-settings'
+import { getEmailDesign } from '@/lib/weekly-email'
 import { LinkedInPost } from './linkedin-post'
 import { NewsletterReview } from './newsletter-review'
 import { StrategyPanel } from './strategy-panel'
+import { WebPage } from './web-page'
 
 export const metadata: Metadata = { title: 'Publish | Distill' }
 
@@ -45,6 +50,8 @@ export default async function PublishPage() {
   const draft = 'review' in result ? result.review.draft : null
   // Once it has gone out, its pictures can't change
   const pictures = !draft || draft.status === 'draft' ? await getStoryPictures(draft?.html ?? null) : null
+  // After load(), which can put an issue that went out from Resend on the page
+  const [page, design, issues, photo] = await Promise.all([getPage(), getEmailDesign(), listIssues(), photoVersion()])
 
   return (
     <div className="space-y-10">
@@ -75,6 +82,15 @@ export default async function PublishPage() {
             )}
           </div>
         )}
+      </Section>
+
+      <Section
+        id="page"
+        titleId="page-title"
+        title="Web page"
+        help="A public page where people can read past issues and sign up. An issue goes on it when you send it, and never before."
+      >
+        <WebPage settings={{ page, name: design.newsletter.name, color: design.look.color }} issues={issues} hasPhoto={photo !== null} here={appUrl()} />
       </Section>
 
       <Section

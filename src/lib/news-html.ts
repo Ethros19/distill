@@ -1,0 +1,206 @@
+import { SURFACES, esc, textOn } from './digest'
+import type { EmailDesign } from './email-design'
+import { pageDefaults, takeTitle, type PageSettings, type PublishedIssue, type Source } from './newsletter-page'
+
+/**
+ * The newsletter's public pages. Each is one file with its styles inside and
+ * no script, so a company can show it under its own address by passing
+ * requests on, and every link stays under that address.
+ */
+
+export interface NewsView {
+  page: PageSettings
+  /** The address readers see, without a slash at the end */
+  base: string
+  name: string
+  company: string
+  look: EmailDesign['look']
+  /** Addresses under base */
+  logo: string | null
+  photo: string | null
+}
+
+const date = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+/** What someone typed: blank lines make paragraphs */
+const typed = (text: string) => text.split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join('')
+const a = (url: string, label: string) => `<a href="${esc(url)}">${esc(label)}</a>`
+const sourceLine = (sources: Source[]) => (sources.length > 0 ? `<p class="src">Source: ${sources.map((s) => a(s.url, s.label)).join(', ')}</p>` : '')
+/** Safe inside a script tag */
+const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
+
+const CSS = `*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--text);overflow-x:clip;overflow-wrap:break-word;-webkit-text-size-adjust:100%}
+h1,h2,h3,p,ul{margin:0}ul{padding:0;list-style:none}
+h1,h2,h3{font-family:var(--head);font-weight:var(--weight);letter-spacing:var(--track);line-height:1.1;text-wrap:balance}
+h1{font-size:clamp(36px,5.2vw,62px);line-height:1}h2{font-size:clamp(27px,3.2vw,38px)}h3{font-size:21px;line-height:1.25}
+a{color:inherit;text-underline-offset:3px}:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.w{max-width:1160px;margin:auto;padding-inline:clamp(18px,4vw,40px)}
+.site{border-bottom:1px solid var(--line)}.site .w{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:68px}
+.site a{display:inline-flex;align-items:center;gap:12px;min-height:44px;text-decoration:none;font-weight:600}.site img{display:block;height:36px;width:auto;max-width:160px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border:0;border-radius:6px;background:var(--mark);color:var(--markink);font:600 17px var(--text);text-align:center;text-decoration:none;cursor:pointer}
+.hero{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:center;padding-block:clamp(36px,6vw,76px)}
+.hero.one{grid-template-columns:minmax(0,46rem)}
+.lead{font-size:20px;line-height:1.5;color:var(--soft);margin-top:20px;max-width:40ch}
+form{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px;max-width:460px}
+input[type=email]{flex:1 1 200px;min-height:48px;padding:0 14px;border:1px solid var(--ink);border-radius:6px;background:var(--card);color:inherit;font:17px var(--text)}
+.trap{position:absolute;left:-9999px}
+.small{font-size:14px;color:var(--soft);margin-top:12px}
+.read h2{font-size:26px;line-height:1.15}.read p{font-size:16px;color:var(--soft);margin:8px 0 12px}
+.read ul{list-style:disc;padding-left:22px;line-height:1.35;color:var(--soft)}.read li{padding:6px 0}
+.read strong{color:var(--ink);font-weight:600}.read mark{background:var(--mark);color:var(--markink);font-weight:600;padding:2px 5px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.go{display:inline-flex;align-items:center;min-height:44px;margin-top:10px;font-weight:600;font-size:18px}
+.latest{background:var(--card);border-block:1px solid var(--line);padding-block:clamp(36px,5vw,64px)}
+.latest .w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(24px,5vw,72px)}
+.latest .btn{margin-top:24px}.latest li{padding:14px 0;border-top:1px solid var(--line);font-weight:500}.latest li:last-child{border-bottom:1px solid var(--line)}
+.date{font-size:15px;color:var(--soft);margin-bottom:10px}.under{margin-top:16px;color:var(--soft)}
+.how{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(24px,5vw,64px);padding-block:clamp(40px,6vw,76px);align-items:start}
+.how.one{grid-template-columns:minmax(0,1fr)}.how img{width:200px;height:200px;object-fit:cover;border-radius:6px;display:block}
+.how p{margin-top:16px;max-width:64ch;color:var(--soft)}.how strong{color:var(--ink)}
+.past{padding-bottom:64px}.past h2{margin-bottom:22px}.past a{display:grid;grid-template-columns:170px minmax(0,1fr);gap:20px;padding:20px 0;border-top:1px solid var(--line);text-decoration:none}
+.past a:hover h3{text-decoration:underline}.past span{color:var(--soft);font-size:15px}
+.foot{border-top:1px solid var(--line);font-size:15px;color:var(--soft)}.foot .w{display:flex;flex-wrap:wrap;gap:8px 28px;padding-block:28px}
+article,.message{max-width:740px;margin:auto;padding:clamp(32px,5vw,60px) 18px}article h1{font-size:clamp(32px,4.8vw,52px);line-height:1.05}article .lead{max-width:none}
+.by{display:flex;gap:12px;align-items:center;margin-top:24px;font-size:15px;line-height:1.4}.by img{width:44px;height:44px;border-radius:50%;object-fit:cover}
+.take{background:var(--mark);color:var(--markink);padding:24px 26px;border-radius:6px;margin-top:32px}.take p{margin-top:10px}
+.story{padding:28px 0;border-top:1px solid var(--line)}.story:first-of-type{margin-top:32px}.story p{margin-top:10px}.story h2{font-size:25px;line-height:1.18}.story img{display:block;max-width:100%;height:auto;border-radius:6px;margin-block:16px}.src{font-size:15px;color:var(--soft)}
+.end{border-top:1px solid var(--line);padding-top:28px}.more{margin-top:48px}.more h2{font-size:25px}.more li{padding:12px 0}
+@media(max-width:800px){.hero,.latest .w,.how{grid-template-columns:minmax(0,1fr)}.how img{width:120px;height:120px}.past a{grid-template-columns:minmax(0,1fr);gap:4px}}`
+
+function shell(view: NewsView, { title, description, path = '', head = '', index = true }: { title: string; description: string; path?: string; head?: string; index?: boolean }, body: string): string {
+  const { look, base, company, page, logo } = view
+  const { page: bg, sheet } = SURFACES[look.background]
+  const serif = look.font === 'serif'
+  const text = serif ? "Georgia,'Times New Roman',serif" : "system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+  const url = `${base}${path}`
+  const brand = `${logo ? `<img src="${esc(`${base}/${logo}`)}" alt="">` : ''}<span>${esc(company || view.name)}</span>`
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}">
+${index ? `<link rel="canonical" href="${esc(url)}">` : '<meta name="robots" content="noindex">'}
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(url)}">
+${head}<style>:root{color-scheme:light;--bg:${bg};--card:${sheet === bg ? '#f3f3f3' : sheet};--ink:#141414;--soft:#4a4a45;--line:rgba(0,0,0,.16);--mark:${look.color};--markink:${textOn(look.color)};--text:${text};--head:${text};--weight:${serif ? 700 : 800};--track:${serif ? '-.01em' : '-.03em'}}
+${CSS}</style>
+</head>
+<body>
+<header class="site"><div class="w"><a href="${esc(page.homepage || base)}">${brand}</a></div></header>
+<main>
+${body}
+</main>
+<footer class="foot"><div class="w">${company ? `<span>${esc(company)}</span>` : ''}${path ? a(base, view.name) : ''}<span>Every email has an unsubscribe link</span>${page.privacyUrl ? a(page.privacyUrl, 'Privacy') : ''}</div></footer>
+</body>
+</html>`
+}
+
+function signUp({ base, page }: NewsView): string {
+  const defaults = pageDefaults(page)
+  return `<form method="post" action="${esc(`${base}/join`)}"><input type="email" name="email" required maxlength="254" autocomplete="email" aria-label="Your email" placeholder="you@company.com"><span class="trap" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off" aria-label="Leave this empty"></span><button class="btn">${esc(page.button || defaults.button)}</button></form>
+<p class="small">${esc(page.note || defaults.note)}${page.privacyUrl ? ` ${a(page.privacyUrl, 'Privacy')}` : ''}</p>`
+}
+
+const WEEK = 8 * 24 * 60 * 60 * 1000
+
+function readList({ base, company }: NewsView, { read, slug, at }: PublishedIssue, now: number): string {
+  if (read.headlines.length === 0) return ''
+  const thisWeek = now - Date.parse(at) < WEEK
+  const helped = read.headlines.filter((h) => h.mark === 'help').length
+  const we = company || 'we'
+  const helps = helped === 0 ? '' : `<br>The highlighted ${helped === 1 ? 'one is' : 'ones are'} where ${esc(we)} can help.`
+  const line = ({ title, mark }: PublishedIssue['read']['headlines'][number]) => (mark === 'help' ? `<mark>${esc(title)}</mark>` : mark ? `<strong>${esc(title)}</strong>` : esc(title))
+  return `<div class="read"><h2>${thisWeek ? 'This week' : 'For the latest issue'}, we read ${read.count.toLocaleString('en')} article${read.count === 1 ? '' : 's'}</h2>
+<p><strong>Bold</strong> ones made it into the issue.${helps}</p>
+<ul>${read.headlines.map((h) => `<li>${line(h)}</li>`).join('')}</ul>
+<a class="go" href="${esc(`${base}/${slug}`)}">Read ${thisWeek ? "this week's" : 'the latest'} issue</a></div>`
+}
+
+/** The front page: what it is, the newest issue, who makes it, and past issues */
+export function renderPage(view: NewsView, issues: PublishedIssue[], now = Date.now()): string {
+  const { page, base, name, photo } = view
+  const defaults = pageDefaults(page)
+  const intro = page.intro || defaults.intro
+  const [latest, ...past] = issues
+  const list = latest ? readList(view, latest, now) : ''
+  const who = page.author ? `<p><strong>${esc([page.author, page.role].filter(Boolean).join(', '))}.</strong>${page.bio ? ` ${esc(page.bio)}` : ''}</p>` : page.bio ? typed(page.bio) : ''
+  const body = [
+    `<section class="w hero${list ? '' : ' one'}"><div><h1>${esc(name)}</h1><p class="lead">${esc(intro)}</p>${signUp(view)}</div>${list}</section>`,
+    latest
+      ? `<section class="latest"><div class="w"><div><p class="date">Latest issue, ${date(latest.at)}</p><h2>${esc(latest.headline)}</h2><p class="under">${esc(latest.intro)}</p><a class="btn" href="${esc(`${base}/${latest.slug}`)}">Read this issue</a></div><ul>${latest.items.map((i) => `<li>${esc(i.title)}</li>`).join('')}</ul></div></section>`
+      : '',
+    `<section class="w how${photo ? '' : ' one'}">${photo ? `<img src="${esc(`${base}/${photo}`)}" alt="${esc(page.author)}" width="200" height="200">` : ''}<div><h2>Who picks the stories</h2>${who}${typed(page.how || defaults.how)}</div></section>`,
+    past.length > 0
+      ? `<section class="w past"><h2>Past issues</h2>${past.map((i) => `<a href="${esc(`${base}/${i.slug}`)}"><span>${date(i.at)}</span><h3>${esc(i.headline)}</h3></a>`).join('')}</section>`
+      : '',
+  ].join('\n')
+  return shell(view, { title: name, description: intro }, body)
+}
+
+type Story = PublishedIssue['items'][number]
+
+/** A drawing goes under the title and a picture of the product under how it helps, as in the email */
+function storyParts({ base, company }: NewsView, i: Story): string {
+  const image = (kind: 'drawn' | 'product') => (i.picture?.kind === kind ? `<p><img src="${esc(`${base}${i.picture.path}`)}" alt="${esc(i.picture.alt)}" loading="lazy"></p>` : '')
+  const help = i.help ? `<p><strong>${esc(helpLabel(company))}:</strong> ${esc(i.help)}${i.helpPage ? ` ${a(i.helpPage, 'See how it works')}` : ''}</p>${image('product')}` : ''
+  return `<h2>${esc(i.title)}</h2>${image('drawn')}<p>${esc(i.what)}</p>${i.why ? `<p><strong>Why it matters:</strong> ${esc(i.why)}</p>` : ''}${help}${sourceLine(i.sources)}`
+}
+
+const helpLabel = (company: string) => (company ? `How ${company} helps` : 'How we help')
+
+/** One issue in full */
+export function renderIssue(view: NewsView, issue: PublishedIssue, others: PublishedIssue[] = []): string {
+  const { page, base, name, company, photo } = view
+  const path = `/${issue.slug}`
+  const by = page.author
+    ? `<div class="by">${photo ? `<img src="${esc(`${base}/${photo}`)}" alt="" width="44" height="44">` : ''}<span><strong>${esc(page.author)}</strong>${page.role ? `<br>${esc(page.role)}` : ''}</span></div>`
+    : ''
+  const stories = issue.items.map((i) => `<section class="story">${storyParts(view, i)}</section>`)
+  const article = {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: issue.headline,
+    description: issue.intro,
+    datePublished: issue.at,
+    mainEntityOfPage: `${base}${path}`,
+    ...(page.author ? { author: { '@type': 'Person', name: page.author } } : {}),
+    ...(company ? { publisher: { '@type': 'Organization', name: company } } : {}),
+  }
+  const body = `<article><p class="date">${a(base, name)}, ${date(issue.at)}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}
+${issue.take ? `<aside class="take"><h3>${esc(takeTitle(page.author))}</h3>${typed(issue.take)}</aside>` : ''}
+${stories.join('\n')}
+${issue.also.length > 0 ? `<section class="story"><h2>Also this week</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
+<div class="end"><h2>Get the next one by email</h2>${signUp(view)}</div>
+${others.length > 0 ? `<nav class="more" aria-label="More issues"><h2>More issues</h2><ul>${others.map((o) => `<li>${a(`${base}/${o.slug}`, o.headline)}</li>`).join('')}</ul></nav>` : ''}</article>`
+  return shell(
+    view,
+    { title: `${issue.headline} | ${name}`, description: issue.intro, path, head: `<meta property="og:type" content="article"><script type="application/ld+json">${json(article)}</script>\n` },
+    body,
+  )
+}
+
+/** A short answer to something the reader did */
+export function renderMessage(view: NewsView, title: string, text: string, form = ''): string {
+  return shell(view, { title: `${title} | ${view.name}`, description: text, path: '/join', index: false }, `<div class="message"><h1>${esc(title)}</h1><p class="lead">${esc(text)}</p>${form}</div>`)
+}
+
+export const confirmForm = ({ base }: NewsView, token: string) =>
+  `<form method="post" action="${esc(`${base}/confirm`)}"><input type="hidden" name="t" value="${esc(token)}"><button class="btn">Yes, sign me up</button></form>`
+
+/** Plain headings, text and links, to paste into a blog on any site. Its title goes in the blog's own title box. */
+export function renderForPasting(view: NewsView, issue: PublishedIssue): string {
+  const { page, base, name } = view
+  const h2 = (text: string) => `<h2>${esc(text)}</h2>`
+  return [
+    `<p>${esc(issue.intro)}</p>`,
+    issue.take ? h2(takeTitle(page.author)) + typed(issue.take) : '',
+    ...issue.items.map((i) => storyParts(view, i).replace(' class="src"', '').replace(' loading="lazy"', '')),
+    issue.also.length > 0 ? h2('Also this week') + issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources).replace(' class="src"', '')}`).join('') : '',
+    page.on ? `<p>${a(base, `Get ${name} by email`)}</p>` : '',
+  ].join('\n')
+}
+
+export function renderSitemap({ base }: NewsView, issues: PublishedIssue[]): string {
+  const url = (loc: string, at?: string) => `<url><loc>${esc(loc)}</loc>${at ? `<lastmod>${at.slice(0, 10)}</lastmod>` : ''}</url>`
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${url(base, issues[0]?.at)}${issues.map((i) => url(`${base}/${i.slug}`, i.at)).join('')}</urlset>`
+}

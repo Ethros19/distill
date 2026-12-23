@@ -37,6 +37,10 @@ export interface NewsletterContent {
   links: Map<string, { url: string; label: string }>
   /** For each story in order, its picture and the page that shows how the product helps */
   extras?: StoryExtras[]
+  /** The author's own few sentences */
+  take?: { title: string; text: string }
+  /** Where past issues are, when they are public */
+  archive?: string
 }
 
 export interface Brand {
@@ -59,7 +63,7 @@ const FONTS = {
 }
 
 /** The page behind the email, the sheet on it, and the panels on the sheet */
-const SURFACES = {
+export const SURFACES = {
   warm: { page: '#ede9e1', sheet: '#f8f6f1', panel: '#ede9e1' },
   cool: { page: '#e6e9ee', sheet: '#f7f8fa', panel: '#e9ecf1' },
   white: { page: '#ffffff', sheet: '#ffffff', panel: '#f3f3f3' },
@@ -171,7 +175,7 @@ const h1 = (text: string) => `<h1 class="title" style="margin:0 0 14px;font-size
 const unsubscribe = `<a href="${UNSUBSCRIBE}" style="color:${QUIET};text-decoration:underline;">Unsubscribe</a> from this weekly email.`
 
 /** For anyone: takes nothing but the newsletter, links to published sources, and what the company typed in */
-export function renderNewsletter({ newsletter, periodStart, periodEnd, links, extras = [] }: NewsletterContent, design: EmailDesign, brand: Brand): string {
+export function renderNewsletter({ newsletter, periodStart, periodEnd, links, extras = [], take, archive }: NewsletterContent, design: EmailDesign, brand: Brand): string {
   const set = design.newsletter
   const k = kit(design)
   const sources = (ids: string[]) => {
@@ -192,6 +196,7 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links, ex
         (set.welcome.trim() ? k.typed(set.welcome, `font-size:18px;color:${INK};`) + k.line : '') +
         k.p(`Hello ${FIRST_NAME}! ${esc(withoutGreeting(newsletter.intro))}`),
     ),
+    take ? k.panel(k.h2(take.title) + k.typed(take.text)) : '',
     ...newsletter.items
       .slice(0, set.stories)
       .map((item, i) => {
@@ -213,6 +218,7 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links, ex
     socials.length > 0 ? `<div style="margin:0 0 10px;">${socials.join('')}</div>` : '',
     set.address ? k.small(esc(set.address).replace(/\n/g, '<br>')) : '',
     set.footer ? k.small(esc(set.footer).replace(/\n/g, '<br>')) : '',
+    archive ? k.small(k.a(archive, 'Read past issues')) : '',
     k.small(unsubscribe),
   ].join('\n')
   return page(design, brand, set.name || brand.companyName || 'Weekly newsletter', formatDateRange(periodStart, periodEnd), body, footer)

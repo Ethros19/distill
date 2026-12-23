@@ -1,19 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeResend } from './helpers/fake-resend'
 
-const { store, letter, saved, writeNewsletter } = vi.hoisted(() => ({
+const { store, letter, saved, writeNewsletter, issue, publishIssue, followBroadcast } = vi.hoisted(() => ({
+  issue: { saved: {} as { take?: string; off?: boolean } },
+  publishIssue: vi.fn(),
+  followBroadcast: vi.fn(),
   saved: [] as unknown[],
   writeNewsletter: vi.fn(),
   store: new Map<string, string>(),
   letter: { subject: 'Weekly: H', html: '<p>Hello %%FIRST_NAME%%! {{{contact.email}}}</p><a href="%%UNSUBSCRIBE%%">Unsubscribe</a>', fromName: 'Acme', replyTo: 'hi@acme.example' },
 }))
 
-vi.mock('drizzle-orm', async (original) => ({ ...(await original<object>()), inArray: (_column: unknown, values: string[]) => values }))
+vi.mock('drizzle-orm', async (original) => ({ ...(await original<object>()), inArray: (_column: unknown, values: string[]) => values, eq: (_column: unknown, id: string) => ({ id }) }))
 vi.mock('@/lib/db', () => ({
   db: {
     select: () => ({
       from: () => ({
-        where: (keys: unknown) => Array.isArray(keys) ? Promise.resolve(keys.flatMap((key) => (store.has(key) ? [{ key, value: store.get(key) }] : []))) : { orderBy: () => ({ limit: async () => [{ id: 'run-1', overview: {} }] }) },
+        where: (keys: unknown) => Array.isArray(keys) ? Promise.resolve(keys.flatMap((key) => (store.has(key) ? [{ key, value: store.get(key) }] : []))) : { orderBy: () => ({ limit: async () => [{ id: 'run-1', overview: {} }] }), limit: async () => [keys] },
         innerJoin: () => ({ where: async () => [{ email: 'admin@acme.example' }] }),
       }),
     }),
@@ -23,6 +26,8 @@ vi.mock('@/lib/db', () => ({
 }))
 vi.mock('@/lib/integration-config', () => ({ getEmailConfig: async () => ({ apiKey: 're_test', from: 'Distill <news@acme.example>' }) }))
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }), publicAbout: () => 'Acme' }))
+vi.mock('@/lib/issues', () => ({ publishIssue, followBroadcast }))
+vi.mock('@/lib/page-store', () => ({ getPage: async () => ({ covers: 'gardens' }), getSavedIssue: async () => issue.saved, saveIssue: async (_id: string, next: object) => void (issue.saved = next) }))
 vi.mock('@/lib/overview', () => ({ writeNewsletter }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({}) }))
 vi.mock('@/lib/stream-config', () => ({ getStreams: async () => [] }))
@@ -30,7 +35,7 @@ vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => 'Be direct'
 vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => 'British' }))
 vi.mock('@/lib/weekly-email', () => ({ buildLetters: async () => ({ newsletter: { ...letter, subject: 'Rewritten' } }), getEmailDesign: async () => ({ newsletter: { name: 'The Weekly' } }) }))
 
-import { addReaders, approveDraft, chooseList, getReview, prepareNewsletter, removeReader, renameReader, rewriteLatest } from '@/lib/newsletter'
+import { addReaders, approveDraft, chooseList, getReview, joinList, prepareNewsletter, removeReader, renameReader, rewriteLatest, saveTake, syncPage } from '@/lib/newsletter'
 import type { Synthesis } from '@/lib/schema'
 
 let resend: ReturnType<typeof fakeResend>
@@ -44,6 +49,9 @@ beforeEach(() => {
   resend = fakeResend()
   store.clear()
   saved.length = 0
+  issue.saved = {}
+  publishIssue.mockReset().mockResolvedValue(true)
+  followBroadcast.mockReset().mockResolvedValue(undefined)
   writeNewsletter.mockReset().mockResolvedValue({ headline: 'New' })
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -155,6 +163,88 @@ describe('approving', () => {
   })
 })
 
+describe('the public page', () => {
+  beforeEach(() => addReaders(READERS))
+
+  it('gets the issue when it is sent, and at the set time when it is scheduled', async () => {
+    await prepare()
+    expect(publishIssue).not.toHaveBeenCalled()
+    await approveDraft(await version(), '2030-01-01T09:00:00Z')
+    expect(publishIssue.mock.calls).toEqual([['run-1', '2030-01-01T09:00:00.000Z', true]])
+    await prepare('run-2')
+    await approveDraft(await version())
+    expect(publishIssue.mock.calls[1]).toEqual(['run-2', undefined, false])
+  })
+
+  it('does not get one that was refused or taken off by hand', async () => {
+    await prepare()
+    await expect(approveDraft('0'.repeat(64))).rejects.toThrow('changed')
+    issue.saved = { off: true }
+    await approveDraft(await version())
+    expect(publishIssue).not.toHaveBeenCalled()
+  })
+
+  it('never makes a send that worked look like it failed', async () => {
+    await prepare()
+    publishIssue.mockRejectedValue(new Error('database down'))
+    await approveDraft(await version())
+    expect(resend.state.sent).toHaveLength(1)
+  })
+
+  it('hears about what happened in Resend itself', async () => {
+    await syncPage()
+    expect(followBroadcast).not.toHaveBeenCalled()
+    await prepare()
+    Object.assign(resend.state.broadcasts[0], { status: 'sent' })
+    await syncPage()
+    expect(followBroadcast).toHaveBeenCalledWith('run-1', expect.objectContaining({ status: 'sent' }))
+  })
+})
+
+describe('your take', () => {
+  it('goes into the draft, and can come out again', async () => {
+    await addReaders(READERS)
+    await prepare()
+    await saveTake('I disagree.', 'https://distill.example')
+    expect(issue.saved.take).toBe('I disagree.')
+    expect((await getReview()).draft!.take).toBe('I disagree.')
+    expect(resend.state.broadcasts.map((b) => [b.subject, b.status])).toEqual([['Rewritten', 'draft']])
+    await saveTake('', 'https://distill.example')
+    expect(issue.saved.take).toBeUndefined()
+    expect(resend.state.sent).toEqual([])
+  })
+
+  it('belongs to the week being reviewed, not to a newer one', async () => {
+    await addReaders(READERS)
+    await expect(saveTake('Early', 'https://distill.example')).rejects.toThrow("isn't a draft")
+    await prepare('run-0')
+    await saveTake('Mine', 'https://distill.example')
+    expect(JSON.parse(store.get('newsletter_draft')!).synthesisId).toBe('run-0')
+  })
+
+  it('cannot change once the newsletter is out', async () => {
+    await addReaders(READERS)
+    await prepare()
+    await approveDraft(await version())
+    await expect(saveTake('Late', 'https://distill.example')).rejects.toThrow('already been sent')
+    expect(issue.saved.take).toBeUndefined()
+  })
+})
+
+describe('signing up on the page', () => {
+  it('adds someone new, and brings back someone who had left this newsletter', async () => {
+    expect(await joinList('new@x.example')).toBe('joined')
+    expect(resend.state.contacts[0]).toMatchObject({ email: 'new@x.example', segments: [resend.state.segments[0].id] })
+    expect(resend.state.subscriptions).toEqual([{ email: 'new@x.example', topics: [{ id: resend.state.topics[0].id, subscription: 'opt_in' }] }])
+  })
+
+  it('leaves someone alone who unsubscribed from everything', async () => {
+    resend.state.contacts.push({ id: 'c', email: 'left@x.example', unsubscribed: true, segments: [] })
+    expect(await joinList('left@x.example')).toBe('left')
+    expect([resend.state.contacts[0].unsubscribed, resend.state.contacts[0].segments, resend.state.subscriptions]).toEqual([true, [], []])
+  })
+})
+
 describe('rewriting with a new strategy', () => {
   const rewrite = () => rewriteLatest('https://distill.example')
 
@@ -162,7 +252,7 @@ describe('rewriting with a new strategy', () => {
     await addReaders(READERS)
     await prepare()
     await rewrite()
-    expect(writeNewsletter.mock.calls[0][2]).toEqual({ strategy: 'Be direct', wording: 'British' })
+    expect(writeNewsletter.mock.calls[0][2]).toEqual({ strategy: 'Be direct', wording: 'British', covers: 'gardens' })
     expect(saved).toHaveLength(1)
     expect(resend.state.broadcasts.map((b) => [b.subject, b.status])).toEqual([['Rewritten', 'draft']])
     expect(resend.state.sent).toEqual([])

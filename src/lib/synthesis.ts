@@ -10,6 +10,7 @@ import { getWorkspaceProfile, publicAbout } from '@/lib/company-config'
 import { matchRelatedWork } from '@/lib/related-work'
 import { getStreams } from '@/lib/stream-config'
 import { getStrategy } from '@/lib/strategy-settings'
+import { getPage } from '@/lib/page-store'
 import { getWordingRules } from '@/lib/wording-settings'
 import { refreshSignalImpact } from '@/lib/account-impact'
 
@@ -249,7 +250,7 @@ async function linkRelatedWork(ids: string[], found: LLMSignal[], provider: LLMP
 
 async function tryOverview({ inside, market, productContext, about, publicAbout }: SynthesisInputs, provider: LLMProvider): Promise<Overview | null> {
   try {
-    const [strategy, wording] = await Promise.all([getStrategy(), getWordingRules()])
+    const [strategy, wording, { covers }] = await Promise.all([getStrategy(), getWordingRules(), getPage()])
     const recent = await db
       .select({ overview: syntheses.overview })
       .from(syntheses)
@@ -257,7 +258,7 @@ async function tryOverview({ inside, market, productContext, about, publicAbout 
       .orderBy(desc(syntheses.createdAt))
       .limit(3)
     const alreadyTold = recent.flatMap((row) => row.overview?.items.map((item) => item.title) ?? [])
-    return await writeOverview({ inside, market, about, publicAbout, productContext, alreadyTold, strategy, wording }, provider)
+    return await writeOverview({ inside, market, about, publicAbout, productContext, alreadyTold, strategy, wording, covers }, provider)
   } catch (err) {
     console.error('[synthesis] overview failed:', err instanceof Error ? err.message : err)
     return null

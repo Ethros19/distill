@@ -62,6 +62,14 @@ Write short, plain, friendly sentences. No jargon, no hype, no markdown.
 Respond with ONLY a JSON object in this exact format, where "item" is the story's number:
 {"headline": "...", "intro": "...", "items": [{"item": 1, "title": "...", "what": "...", "why": "..."}], "also": [{"item": 2, "text": "..."}]}`
 
+/** Added when a company has said what its newsletter is about */
+export const newsletterFocusRules = (covers: string) =>
+  covers.trim() &&
+  `
+
+WHAT THIS NEWSLETTER IS ABOUT: ${covers.trim()}
+Readers signed up for that. Choose the stories about it first, and lead with one. Use another story only when it clearly affects those readers, or when fewer than 3 stories fit. Never stretch a story to make it fit, and don't announce what the newsletter is about.`
+
 /** Added when there are released features to draw on. The help line is kept apart from the news, and LinkedIn posts never see it. */
 export const NEWSLETTER_HELP_RULES = `
 

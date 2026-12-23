@@ -5,7 +5,9 @@ import { formatDateRange, renderNewsletter, renderSignals, type Brand, type News
 import type { Edition } from './editions'
 import { readDesign, type EmailDesign } from './email-design'
 import { SAMPLE_NEWSLETTER, SAMPLE_SIGNALS } from './email-samples'
+import { takeTitle } from './newsletter-page'
 import type { Newsletter } from './overview'
+import { getPage, getSavedIssue } from './page-store'
 import { workTitle } from './related-work'
 import { inputs, settings, signals, syntheses, type Synthesis } from './schema'
 import { NEWS_SOURCES } from './source-roles'
@@ -80,6 +82,15 @@ async function linksFor(newsletter: Newsletter, design: EmailDesign, base: strin
   return { links, extras }
 }
 
+/** What the author added, and the way to past issues */
+async function fromTheAuthor(synthesisId: string, base: string): Promise<Pick<NewsletterContent, 'take' | 'archive'>> {
+  const [page, { take }] = await Promise.all([getPage(), getSavedIssue(synthesisId)])
+  return {
+    ...(take ? { take: { title: takeTitle(page.author), text: take } } : {}),
+    ...(page.on ? { archive: page.address || `${base}/news` } : {}),
+  }
+}
+
 async function signalsContent(run: Synthesis): Promise<SignalsContent> {
   const rows = await db.select().from(signals).where(eq(signals.synthesisId, run.id))
   // Work already in hand, by title
@@ -133,7 +144,7 @@ export async function buildLetters(run: Synthesis, origin: string): Promise<{ si
   return {
     signals: signalsLetter(content, design, brand),
     newsletter: newsletter
-      ? newsletterLetter({ newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, ...(await linksFor(newsletter, design, appUrl() ?? origin)) }, design, brand)
+      ? newsletterLetter({ newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, ...(await linksFor(newsletter, design, appUrl() ?? origin)), ...(await fromTheAuthor(run.id, appUrl() ?? origin)) }, design, brand)
       : null,
   }
 }
@@ -154,7 +165,7 @@ export async function buildLatest(edition: Edition, design: EmailDesign, base: s
   }
   const newsletter = run?.overview?.newsletter
   const content = newsletter
-    ? { newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, ...(await linksFor(newsletter, design, base)) }
+    ? { newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, ...(await linksFor(newsletter, design, base)), ...(await fromTheAuthor(run.id, base)) }
     : { ...SAMPLE_NEWSLETTER, extras: await storyExtras(SAMPLE_NEWSLETTER.newsletter, design, base) }
   return { ...newsletterLetter(content, design, brand), sample: !newsletter }
 }

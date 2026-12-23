@@ -3,14 +3,14 @@ import { z } from 'zod'
 /** How the weekly emails look and what goes in them. Safe to import from client components. */
 
 /** "acme.com" is what people type, so https:// is added for them */
-const link = z
+export const link = z
   .string()
   .trim()
   .max(500)
   .transform((v) => (v && !/^https?:\/\//i.test(v) ? `https://${v}` : v))
   .pipe(z.union([z.literal(''), z.url({ protocol: /^https?$/, hostname: /\./, error: 'Enter a full web address' })]))
   .default('')
-const text = (max: number) => z.string().trim().max(max).default('')
+export const text = (max: number) => z.string().trim().max(max).default('')
 const on = z.boolean().default(true)
 
 export const SOCIALS = [

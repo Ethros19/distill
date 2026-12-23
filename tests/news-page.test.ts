@@ -1,0 +1,152 @@
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/lib/db', () => ({ db: {} }))
+import { EmailDesignSchema } from '@/lib/email-design'
+import { pickHeadlines, slugFor } from '@/lib/issues'
+import { renderForPasting, renderIssue, renderPage, renderSitemap, type NewsView } from '@/lib/news-html'
+import { PageSettingsSchema, readPage, takeTitle, type PublishedIssue } from '@/lib/newsletter-page'
+
+const view = (page: object = {}): NewsView => ({
+  page: PageSettingsSchema.parse({ author: 'Ana Lima', role: 'founder of Acme', ...page }),
+  base: 'https://acme.example/news',
+  name: 'Gardens, Weekly',
+  company: 'Acme',
+  look: EmailDesignSchema.parse({}).look,
+  logo: null,
+  photo: null,
+})
+const issue = (patch: Partial<PublishedIssue> = {}): PublishedIssue => ({
+  slug: '2026-12-23-roses',
+  at: '2026-12-23T09:00:00.000Z',
+  headline: 'Roses',
+  intro: 'All about roses.',
+  items: [{ title: 'Roses are up', what: 'They rose.', why: 'Prices.', help: 'We count them.', helpPage: 'https://acme.example/count', sources: [{ url: 'https://news.example/a', label: 'news.example' }] }],
+  also: [],
+  read: { count: 212, headlines: [{ title: 'Tulips are down' }, { title: 'Roses are up', mark: 'in' }] },
+  ...patch,
+})
+const NOW = Date.parse('2026-12-24T09:00:00Z')
+const helps = (...marks: ('in' | 'help' | undefined)[]) => renderPage(view(), [issue({ read: { count: 9, headlines: marks.map((mark, i) => ({ title: `Headline ${i}`, mark })) } })], NOW)
+
+describe('the front page', () => {
+  it('says how much was read this week, and links to the issue', () => {
+    const html = renderPage(view(), [issue()], NOW)
+    expect(html).toContain('This week, we read 212 articles')
+    expect(html).toContain('href="https://acme.example/news/2026-12-23-roses">Read this week&#39;s issue'.replace('&#39;', "'"))
+    expect(html).toContain('<strong>Roses are up</strong>')
+  })
+
+  it('stops saying "this week" when the newest issue is old', () => {
+    const html = renderPage(view(), [issue()], NOW + 20 * 86_400_000)
+    expect(html).not.toContain('This week')
+    expect(html).toContain('For the latest issue, we read 212 articles')
+  })
+
+  it('counts the stories the company can help with', () => {
+    expect(helps('in', undefined)).not.toContain('can help')
+    expect(helps('in', 'help')).toContain('The highlighted one is where Acme can help.')
+    expect(helps('help', 'help')).toContain('The highlighted ones are where Acme can help.')
+  })
+
+  it('works before there is an issue', () => {
+    const html = renderPage(view(), [], NOW)
+    expect(html).toContain('Gardens, Weekly')
+    expect(html).not.toMatch(/undefined|we read|Past issues/)
+  })
+
+  it('has no script, and keeps every form and link under its own address', () => {
+    const html = renderPage(view(), [issue(), issue({ slug: 'older' })], NOW)
+    expect(html).not.toContain('<script')
+    const own = [...html.matchAll(/(?:href|action|src)="([^"]+)"/g)].map((m) => m[1])
+    expect(own.length).toBeGreaterThan(5)
+    expect(own.every((url) => url.startsWith('https://acme.example/news'))).toBe(true)
+  })
+})
+
+describe('one issue', () => {
+  it('shows the story, its source, the take and the help line', () => {
+    const html = renderIssue(view(), issue({ take: 'First.\n\nSecond.' }))
+    for (const part of ["Ana&#39;s take", '<p>First.</p><p>Second.</p>', 'Why it matters:', 'How Acme helps:', 'href="https://news.example/a"', 'rel="canonical" href="https://acme.example/news/2026-12-23-roses"']) expect(html).toContain(part)
+  })
+
+  it('cannot be broken out of by what is in the news or typed in', () => {
+    const bad = '</script><script>alert(1)</script><img src=x onerror=alert(1)>"'
+    const html = renderIssue(view({ author: bad.slice(0, 70), bio: bad, how: bad }), issue({ headline: bad, intro: bad, take: bad, items: [{ title: bad, what: bad, sources: [{ url: 'https://n.example/"onclick="x', label: bad }] }] }))
+    expect(html).not.toMatch(/<script>|<img src=x|"onclick=/)
+    expect(html.match(/<\/script>/g)).toHaveLength(1)
+  })
+
+  it('shows a drawing under the title, and the product under how it helps', () => {
+    const [item] = issue().items
+    const html = (kind: 'drawn' | 'product') => renderIssue(view(), issue({ items: [{ ...item, picture: { kind, path: '/pic/1', alt: 'Two "roses"' } }] }))
+    const image = '<img src="https://acme.example/news/pic/1" alt="Two &quot;roses&quot;" loading="lazy">'
+    expect(html('drawn')).toContain(`Roses are up</h2><p>${image}</p><p>They rose.`)
+    expect(html('product')).toContain(`See how it works</a></p><p>${image}</p>`)
+  })
+
+  it('pastes as plain headings and links', () => {
+    const html = renderForPasting(view({ on: true }), issue({ take: 'Mine.' }))
+    expect(html).toContain('<h2>Roses are up</h2>')
+    expect(html).toContain('<a href="https://acme.example/news">Get Gardens, Weekly by email</a>')
+    expect(html).not.toMatch(/class=|style=/)
+    expect(renderForPasting(view(), issue())).not.toContain('by email')
+  })
+})
+
+it('lists every issue for search engines', () => {
+  const xml = renderSitemap(view(), [issue()])
+  expect(xml).toContain('<loc>https://acme.example/news/2026-12-23-roses</loc><lastmod>2026-12-23</lastmod>')
+})
+
+describe('settings', () => {
+  it('are off, and safe, whatever is saved', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect([readPage(undefined).on, readPage('nonsense').on, readPage('{"on":"yes"}').on]).toEqual([false, false, false])
+  })
+  it('tidy an address', () => {
+    expect(PageSettingsSchema.parse({ address: 'acme.example/news/' }).address).toBe('https://acme.example/news')
+    expect(PageSettingsSchema.safeParse({ address: 'javascript:alert(1)' }).success).toBe(false)
+  })
+  it('name the take after its author', () => expect([takeTitle('Ana Lima'), takeTitle('')]).toEqual(["Ana's take", 'Our take']))
+})
+
+describe('the list of what was read', () => {
+  const article = (id: string, title = `Article number ${id}`, stream: string | null = 'plants', site = id) => ({ id, title, stream, feedUrl: `https://${site}.example/x` })
+
+  it('mixes the stories used with others, one line for each story', () => {
+    const list = pickHeadlines(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => article(id)), [{ title: 'Article number a', market: ['a', 'b'], help: 'We do.' }, { title: 'Article number c', market: ['c'] }])
+    expect(list.filter((h) => h.mark)).toEqual([{ title: 'Article number a', mark: 'help' }, { title: 'Article number c', mark: 'in' }])
+    expect(list.map((h) => h.title)).not.toContain('Article number b')
+    expect(list[0].mark).toBeUndefined()
+  })
+
+  it('stays short, repeats nothing, and prefers the same topics and other publications', () => {
+    const many = [article('x', 'Something about politics', 'other'), ...Array.from({ length: 30 }, (_, i) => article(`p${i}`, `Plant story ${i % 20}`, 'plants', i < 20 ? 'one' : `site${i}`)), article('a')]
+    const list = pickHeadlines(many, [{ title: 'Article number a', market: ['a'] }])
+    expect(list).toHaveLength(9)
+    expect(new Set(list.map((h) => h.title)).size).toBe(9)
+    expect(list.map((h) => h.title)).toContain('Plant story 0')
+  })
+
+  it('names a story itself when the article it came from is titled after another one', () => {
+    const roundup = article('a', 'Google gives music its own Nano Banana')
+    expect(pickHeadlines([roundup], [{ title: 'AI can help with quotes.', what: 'A way to turn client emails into quotes.', market: ['a'], help: 'We do.' }])).toEqual([{ title: 'AI can help with quotes', mark: 'help' }])
+    // One sentence with no title of its own, under a headline about something else
+    expect(pickHeadlines([roundup], [{ text: 'Enquiries are up at the town hall.', market: ['a'] }])).toEqual([])
+  })
+
+  it('fills the list from the topic the issue is mostly about', () => {
+    const list = pickHeadlines([...'abc'].map((id) => article(id)).concat(article('z', 'An AI launch', 'ai'), Array.from({ length: 9 }, (_, i) => article(`ai${i}`, `Chatbot number ${i}`, 'ai')), Array.from({ length: 9 }, (_, i) => article(`p${i}`, `Plant story ${i}`, 'plants', 'one'))), [...'abcz'].map((id) => ({ title: `Article number ${id}`, market: [id] })))
+    expect(list.filter((h) => !h.mark).every((h) => h.title.startsWith('Plant'))).toBe(true)
+  })
+
+  it('leaves out a story whose source is not a published article', () => {
+    expect(pickHeadlines([article('a')], [{ market: ['private-email'] }]).some((h) => h.mark)).toBe(false)
+  })
+})
+
+it('makes a readable address', () => {
+  expect(slugFor('2026-12-23T09:00:00Z', "Rising costs, AI quotes & what's café")).toBe('2026-12-23-rising-costs-ai-quotes-whats-cafe')
+  expect(slugFor('2026-12-23T09:00:00Z', 'word '.repeat(40)).length).toBeLessThanOrEqual(71)
+  expect(slugFor('2026-12-23T09:00:00Z', '日本')).toBe('2026-12-23')
+})

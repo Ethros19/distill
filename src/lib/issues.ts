@@ -1,0 +1,249 @@
+import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
+import { appUrl } from './app-url'
+import { db } from './db'
+import type { EmailDesign } from './email-design'
+import type { NewsView } from './news-html'
+import type { Headline, PageSettings, Picture, PublishedIssue } from './newsletter-page'
+import { allSavedIssues, getPage, getSavedIssue, photoVersion, saveIssue } from './page-store'
+import { storyExtras, type StoryExtras } from './story-pictures'
+import { inputs, syntheses, type Synthesis } from './schema'
+import { NEWS_SOURCES } from './source-roles'
+import { getEmailBrand, getEmailDesign, publicLinks } from './weekly-email'
+
+/**
+ * Issues on the public page. Everything here comes from the newsletter, which
+ * is written to be published, and from the titles of published articles. The
+ * rest of a synthesis, with its calls and customers, is never read.
+ */
+
+const SHOWN = 9
+const TITLE_MAX = 90
+
+interface Article {
+  id: string
+  title: string
+  stream: string | null
+  feedUrl: string | null
+}
+
+const host = (url: string | null) => (url && URL.canParse(url) ? new URL(url).hostname : '')
+const tidy = (title: string) => {
+  const line = title.replace(/\s+/g, ' ').trim()
+  return line.length <= TITLE_MAX ? line : `${line.slice(0, TITLE_MAX).replace(/\s+\S*$/, '')}…`
+}
+
+/** The words that say what a line is about, cut short so "costs" and "costing" match */
+const topicsOf = (text: string) => new Set((text.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter((w) => !COMMON.has(w)).map((w) => w.slice(0, 5)))
+const COMMON = new Set(['about', 'after', 'also', 'before', 'best', 'every', 'from', 'have', 'into', 'just', 'more', 'most', 'news', 'over', 'says', 'than', 'that', 'their', 'they', 'this', 'week', 'what', 'when', 'will', 'with', 'your'])
+
+/**
+ * A newsletter covers many stories under the title of one, so its title can be
+ * about something else. A story then goes by its own title.
+ */
+function titleFor({ title, what, text, market }: Story, byId: Map<string, Article>): string {
+  const about = topicsOf(`${title ?? ''} ${what ?? ''} ${text ?? ''}`)
+  const shared = (candidate: string) => [...topicsOf(candidate)].filter((w) => about.has(w)).length
+  const best = market.flatMap((id) => byId.get(id)?.title ?? []).sort((a, b) => shared(b) - shared(a))[0]
+  if (best === undefined) return ''
+  return tidy(shared(best) >= 2 ? best : (title ?? '').replace(/\.$/, ''))
+}
+
+interface Story {
+  title?: string
+  what?: string
+  /** A story told in one sentence has no title */
+  text?: string
+  market: string[]
+  help?: string
+}
+
+/** A short list to show what was read: the stories that were used, among some that weren't */
+export function pickHeadlines(articles: Article[], stories: Story[]): Headline[] {
+  const byId = new Map(articles.map((a) => [a.id, a]))
+  const seen = new Set<string>()
+  const fresh = (title: string) => title.length > 11 && !/^https?:/.test(title) && !seen.has(title.toLowerCase()) && !!seen.add(title.toLowerCase())
+  const cited = new Set(stories.flatMap((s) => s.market))
+  const used: Headline[] = []
+  for (const story of stories) {
+    // One line for each story, however many articles it came from
+    const title = titleFor(story, byId)
+    if (used.length < SHOWN - 3 && fresh(title)) used.push({ title, mark: story.help ? 'help' : 'in' })
+  }
+
+  // Others from the topics this issue drew on most, and from as many publications as possible
+  const weight = new Map<string | null, number>()
+  for (const { market } of stories) for (const stream of new Set(market.map((id) => byId.get(id)?.stream ?? null))) weight.set(stream, (weight.get(stream) ?? 0) + 1)
+  const main = Math.max(0, ...weight.values())
+  const rank = ({ stream }: Article) => (!stream || !weight.has(stream) ? 2 : weight.get(stream)! * 2 >= main ? 0 : 1)
+  const pool = articles.filter((a) => !cited.has(a.id))
+  const others: Headline[] = []
+  const hosts = new Set<string>()
+  for (const [level, repeat] of [[0, false], [0, true], [1, false], [1, true], [2, false], [2, true]] as const) {
+    for (const a of pool) {
+      if (used.length + others.length >= SHOWN) break
+      if (rank(a) !== level || (!repeat && hosts.has(host(a.feedUrl)))) continue
+      const title = tidy(a.title)
+      if (!fresh(title)) continue
+      hosts.add(host(a.feedUrl))
+      others.push({ title })
+    }
+  }
+
+  const mixed: Headline[] = []
+  while (used.length > 0 || others.length > 0) {
+    if (others.length > 0) mixed.push(others.shift()!)
+    if (used.length > 0) mixed.push(used.shift()!)
+  }
+  return mixed
+}
+
+export function slugFor(at: string, headline: string): string {
+  const words = headline
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f'’]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  const short = words.length <= 60 ? words : words.slice(0, 61).replace(/-[^-]*$/, '')
+  return [at.slice(0, 10), short].filter(Boolean).join('-')
+}
+
+type Run = Pick<Synthesis, 'id' | 'periodStart' | 'periodEnd' | 'createdAt'> & { newsletter: NonNullable<NonNullable<Synthesis['overview']>['newsletter']> }
+
+/** Only the part of a synthesis that is meant to be published */
+const RUN = {
+  id: syntheses.id,
+  periodStart: syntheses.periodStart,
+  periodEnd: syntheses.periodEnd,
+  createdAt: syntheses.createdAt,
+  newsletter: sql<Run['newsletter']>`${syntheses.overview} -> 'newsletter'`,
+}
+const hasNewsletter = sql`jsonb_typeof(${syntheses.overview} -> 'newsletter') = 'object'`
+
+async function getRun(id: string): Promise<Run | null> {
+  const [run] = await db.select(RUN).from(syntheses).where(and(eq(syntheses.id, id), hasNewsletter)).limit(1)
+  return run ?? null
+}
+
+const pictureOf = ({ picture }: StoryExtras = {}): { picture?: Picture } => (picture ? { picture: { kind: picture.kind, path: picture.src, alt: picture.alt } } : {})
+
+/** The issue as readers of the email get it, with the same parts switched on */
+async function freeze(run: Run, design: EmailDesign, at: string, saved: { take?: string; page?: PublishedIssue }): Promise<PublishedIssue> {
+  const { newsletter } = run
+  const { newsletter: set } = design
+  const shown = newsletter.items.slice(0, set.stories).map((item) => ({ ...item, help: set.help ? item.help : undefined }))
+  const also = set.also ? newsletter.also : []
+  const [links, extras, articles] = await Promise.all([
+    publicLinks({ items: shown, also }),
+    storyExtras({ items: shown }, design, ''),
+    db
+      .select({ id: inputs.id, title: sql<string>`split_part(${inputs.rawContent}, chr(10), 1)`, stream: inputs.stream, feedUrl: inputs.feedUrl })
+      .from(inputs)
+      .where(and(inArray(inputs.source, NEWS_SOURCES), eq(inputs.status, 'processed'), gte(inputs.createdAt, run.periodStart), lt(inputs.createdAt, run.periodEnd)))
+      .orderBy(desc(inputs.createdAt)),
+  ])
+  const sources = (ids: string[]) => (set.sources ? ids.flatMap((id) => links.get(id) ?? []) : [])
+  return {
+    slug: saved.page?.slug ?? slugFor(at, newsletter.headline),
+    at,
+    headline: newsletter.headline,
+    intro: newsletter.intro,
+    ...(saved.take ? { take: saved.take } : {}),
+    items: shown.map(({ title, what, why, help, market }, i) => ({
+      title,
+      what,
+      ...(set.why ? { why } : {}),
+      ...(help ? { help, ...(extras[i]?.page ? { helpPage: extras[i].page } : {}) } : {}),
+      ...pictureOf(extras[i]),
+      sources: sources(market),
+    })),
+    also: also.map(({ text, market }) => ({ text, sources: sources(market) })),
+    read: { count: articles.length, headlines: pickHeadlines(articles, [...shown, ...also]) },
+  }
+}
+
+/** Puts an issue on the page, from this moment on. False when there is no such newsletter. */
+export async function publishIssue(id: string, at = new Date().toISOString(), scheduled = false): Promise<boolean> {
+  const [run, saved, design] = await Promise.all([getRun(id), getSavedIssue(id), getEmailDesign()])
+  if (!run) return false
+  const page = await freeze(run, design, at, saved)
+  await saveIssue(id, { ...(saved.take ? { take: saved.take } : {}), page: { ...page, ...(scheduled ? { scheduled } : {}) } })
+  return true
+}
+
+/** Takes an issue off the page. By hand, it stays off. */
+export async function unpublishIssue(id: string, byHand: boolean): Promise<void> {
+  const { take } = await getSavedIssue(id)
+  await saveIssue(id, { ...(take ? { take } : {}), ...(byHand ? { off: true } : {}) })
+}
+
+/** Keeps the page in step with a newsletter that was sent, scheduled or cancelled, in Distill or in Resend */
+export async function followBroadcast(id: string, broadcast: { status: string; scheduled_at: string | null; sent_at: string | null }): Promise<void> {
+  const { page, off } = await getSavedIssue(id)
+  const time = (value: string | null) => (value && !Number.isNaN(Date.parse(value)) ? new Date(value).toISOString() : null)
+  if (broadcast.status === 'draft' || broadcast.status === 'canceled') {
+    if (page?.scheduled) await unpublishIssue(id, false)
+  } else if (off) {
+    return
+  } else if (broadcast.status === 'scheduled') {
+    const at = time(broadcast.scheduled_at)
+    if (at && (!page || (page.scheduled && page.at !== at))) await publishIssue(id, at, true)
+  } else if (['queued', 'sending', 'sent'].includes(broadcast.status)) {
+    const at = time(broadcast.sent_at) ?? new Date().toISOString()
+    if (!page) await publishIssue(id, at)
+    else if (page.scheduled && Date.parse(page.at) > Date.now()) await saveIssue(id, { ...(await getSavedIssue(id)), page: { ...page, at, scheduled: undefined } })
+  }
+}
+
+/** What the public can see now, newest first */
+export async function publicIssues(now = Date.now()): Promise<PublishedIssue[]> {
+  return [...(await allSavedIssues()).values()].flatMap(({ page }) => (page && Date.parse(page.at) <= now ? [page] : [])).sort((a, b) => b.at.localeCompare(a.at))
+}
+
+export interface IssueRow {
+  id: string
+  headline: string
+  /** When it went on the page, or when it was written */
+  date: string
+  state: 'live' | 'scheduled' | 'off'
+  slug?: string
+}
+
+/** Recent newsletters, and every one on the page */
+export async function listIssues(now = Date.now()): Promise<IssueRow[]> {
+  const [runs, saved] = await Promise.all([
+    db.select({ id: syntheses.id, createdAt: syntheses.createdAt, headline: sql<string>`${syntheses.overview} -> 'newsletter' ->> 'headline'` }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(12),
+    allSavedIssues(),
+  ])
+  const rows = new Map<string, IssueRow>(runs.map((r) => [r.id, { id: r.id, headline: r.headline, date: r.createdAt.toISOString(), state: 'off' }]))
+  for (const [id, { page }] of saved) {
+    if (page) rows.set(id, { id, headline: page.headline, date: page.at, slug: page.slug, state: Date.parse(page.at) <= now ? 'live' : 'scheduled' })
+  }
+  return [...rows.values()].sort((a, b) => b.date.localeCompare(a.date))
+}
+
+/** An issue as it is, or as it would be, on the page. The newest one when no id is given. */
+export async function draftIssue(id?: string): Promise<PublishedIssue | null> {
+  const [newest] = id ? [{ id }] : await db.select({ id: syntheses.id }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(1)
+  if (!newest) return null
+  const [run, saved, design] = await Promise.all([getRun(newest.id), getSavedIssue(newest.id), getEmailDesign()])
+  return saved.page ?? (run ? freeze(run, design, new Date().toISOString(), saved) : null)
+}
+
+/** Where readers find the page */
+export const pageAddress = (page: PageSettings, origin: string) => page.address || `${appUrl() ?? origin}/news`
+
+/** Everything around the issues. Changes that aren't saved yet can be tried. */
+export async function newsView(origin: string, trying?: { page: PageSettings; name: string; color: string }): Promise<NewsView> {
+  const [saved, design, brand, photo] = await Promise.all([trying?.page ?? getPage(), getEmailDesign(), getEmailBrand(origin), photoVersion()])
+  const company = saved.company || (brand.companyName ?? '')
+  return {
+    page: saved,
+    base: pageAddress(saved, origin),
+    name: (trying?.name ?? design.newsletter.name) || (company ? `${company} newsletter` : 'Weekly newsletter'),
+    company,
+    look: { ...design.look, ...(trying ? { color: trying.color } : {}) },
+    logo: design.look.logo && brand.logoUrl ? `logo?v=${new URL(brand.logoUrl).searchParams.get('v')}` : null,
+    photo: photo ? `photo?v=${photo}` : null,
+  }
+}

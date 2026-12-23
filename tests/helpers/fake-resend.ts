@@ -23,6 +23,8 @@ export function fakeResend() {
     restricted: false,
     segmentLimit: Infinity,
     calls: [] as string[],
+    /** What people were signed up to or taken off */
+    subscriptions: [] as unknown[],
   }
   const fail = (status: number, name: string, message: string) => ({ status, json: { statusCode: status, name, message } })
   const ok = (json: unknown) => ({ status: 200, json })
@@ -63,6 +65,12 @@ export function fakeResend() {
         contact.segments = method === 'DELETE' ? contact.segments.filter((s) => s !== subKey) : [...new Set([...contact.segments, subKey])]
         return ok({ id: contact.id })
       }
+      if (kind === 'contacts' && sub === 'topics') {
+        if (!contact) return missing
+        state.subscriptions.push({ email: contact.email, topics: Array.isArray(body) ? body : body.topics })
+        return ok({ id: contact.id })
+      }
+      if (kind === 'contacts' && method === 'GET' && key) return contact ? ok(contact) : missing
       if (method === 'PATCH') {
         if (!contact) return missing
         for (const [field, value] of Object.entries(body)) if (value !== undefined) Object.assign(contact, { [field]: value })

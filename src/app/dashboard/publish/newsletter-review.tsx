@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Review, StoryPictures } from '@/lib/newsletter'
+import { TAKE_MAX } from '@/lib/newsletter-page'
 import { PicturesPanel } from './pictures-panel'
 
 const FIELD = 'rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
@@ -144,7 +145,27 @@ function ReaderRow({ reader, busy, run }: { reader: Reader; busy: boolean; run: 
   )
 }
 
+/** The author's own words, added to the draft */
+function Take({ saved, take, setTake, busy, run }: { saved: string; take: string; setTake: (v: string) => void; busy: boolean; run: Run }) {
+  const changed = take.trim() !== saved.trim()
+  return (
+    <section className="space-y-3 rounded-xl border border-edge bg-panel p-5">
+      <label htmlFor="take" className="block text-sm font-medium text-ink">Your take</label>
+      <p id="take-help" className="text-sm text-dim">Two or three sentences in your own words: what you make of this week. It goes under the opening. Leave it empty to go without.</p>
+      <textarea id="take" aria-describedby="take-help" rows={5} maxLength={TAKE_MAX} value={take} onChange={(e) => setTake(e.target.value)} disabled={busy} className={`${FIELD} block w-full`} />
+      {changed && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button onClick={() => run({ action: 'take', take }, take.trim() ? 'Your take is in the draft.' : 'Your take is out of the draft.')} disabled={busy} className={PRIMARY}>{busy ? 'Saving\u2026' : 'Save to the draft'}</button>
+          <p className="text-xs text-muted">This also replaces any changes made in Resend.</p>
+        </div>
+      )}
+    </section>
+  )
+}
+
 export function NewsletterReview({ review, pictures }: { review: Review; pictures: StoryPictures | null }) {
+  const savedTake = review.draft?.take ?? ''
+  const [take, setTake] = useState(savedTake)
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
   const [working, setWorking] = useState(false)
@@ -158,7 +179,8 @@ export function NewsletterReview({ review, pictures }: { review: Review; picture
   const readers = review.readers.filter((r) => !r.unsubscribed).length
   const unsubscribed = review.readers.length - readers
   const waiting = draft?.status === 'draft'
-  const canSend = waiting && draft.html !== null && draft.ownList && readers > 0
+  const takeUnsaved = take.trim() !== savedTake.trim()
+  const canSend = waiting && !takeUnsaved && draft.html !== null && draft.ownList && readers > 0
 
   async function run(body: object, done: string): Promise<boolean> {
     setWorking(true)
@@ -208,6 +230,8 @@ export function NewsletterReview({ review, pictures }: { review: Review; picture
               {!draft.ownList && <p className="text-sm text-sig-high">In Resend, this draft is set to go to a different list. Choose the list below again to fix that.</p>}
               {draft.html === null && <p className="text-sm text-dim">Its content can&apos;t be shown here. Open it in Resend to read and send it.</p>}
 
+              {takeUnsaved && <p className="text-sm text-ink">Save your take below before you send.</p>}
+
               {step === null && (
                 <div className="flex flex-wrap gap-2">
                   <button onClick={() => setStep('send')} disabled={!canSend || busy} className={PRIMARY}>Send now</button>
@@ -218,7 +242,7 @@ export function NewsletterReview({ review, pictures }: { review: Review; picture
                 <div className="space-y-3 rounded-lg bg-panel-alt p-4">
                   <p className="text-sm text-ink">Send this newsletter to {people(readers)} now? You can&apos;t undo it.</p>
                   <div className="flex flex-wrap gap-2">
-                    <button onClick={() => run({ action: 'send', version: draft.version }, 'Sent.')} disabled={busy} className={PRIMARY}>
+                    <button onClick={() => run({ action: 'send', version: draft.version }, 'Sent.')} disabled={busy || !canSend} className={PRIMARY}>
                       {busy ? 'Sending\u2026' : `Send to ${people(readers)}`}
                     </button>
                     <button onClick={() => setStep(null)} disabled={busy} className={SECONDARY}>Cancel</button>
@@ -234,7 +258,7 @@ export function NewsletterReview({ review, pictures }: { review: Review; picture
                   <div className="flex flex-wrap gap-2">
                     <button
                       onClick={() => run({ action: 'send', version: draft.version, at: new Date(at).toISOString() }, 'Scheduled.')}
-                      disabled={busy || !at}
+                      disabled={busy || !at || !canSend}
                       className={PRIMARY}
                     >
                       {busy ? 'Scheduling\u2026' : `Schedule for ${people(readers)}`}
@@ -279,6 +303,7 @@ export function NewsletterReview({ review, pictures }: { review: Review; picture
           )}
         </section>
 
+        {waiting && <Take saved={savedTake} take={take} setTake={setTake} busy={busy} run={run} />}
         {pictures && <PicturesPanel pictures={pictures} busy={busy} run={run} onUpdate={() => setStep('refresh')} asking={step === 'refresh'} />}
 
         <section className="space-y-3 rounded-xl border border-edge bg-panel p-5">

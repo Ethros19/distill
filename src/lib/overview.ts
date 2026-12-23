@@ -5,6 +5,7 @@ import {
   CONNECT_SYSTEM_PROMPT,
   NEWSLETTER_HELP_RULES,
   NEWSLETTER_SYSTEM_PROMPT,
+  newsletterFocusRules,
   OVERVIEW_SYSTEM_PROMPT,
   buildConnectPrompt,
   buildNewsletterPrompt,
@@ -134,11 +135,11 @@ const newsletterStories = (overview: Overview) => [
 ]
 
 /** wording comes from wordingRules */
-export async function writeNewsletter(overview: Overview, publicAbout: string | undefined, { strategy, wording, productContext }: { strategy: string; wording: string; productContext?: string }, provider: LLMProvider): Promise<Newsletter> {
+export async function writeNewsletter(overview: Overview, publicAbout: string | undefined, { strategy, wording, productContext, covers = '' }: { strategy: string; wording: string; productContext?: string; covers?: string }, provider: LLMProvider): Promise<Newsletter> {
   const stories = newsletterStories(overview)
   const features = liveFeatures(productContext)
   const answer = await provider.generateText({
-    system: NEWSLETTER_SYSTEM_PROMPT + (features.length > 0 ? NEWSLETTER_HELP_RULES : '') + strategyRules(strategy) + wording,
+    system: NEWSLETTER_SYSTEM_PROMPT + newsletterFocusRules(covers) + (features.length > 0 ? NEWSLETTER_HELP_RULES : '') + strategyRules(strategy) + wording,
     prompt: buildNewsletterPrompt(stories.map((s) => s.text), publicAbout, features),
     quality: 'best',
   })
@@ -164,10 +165,10 @@ async function tryNewsletter(...args: Parameters<typeof writeNewsletter>): Promi
 
 /** Null when there is no market input to report on */
 export async function writeOverview(
-  input: { market: SynthesisInput[]; inside: SynthesisInput[]; about?: string; publicAbout?: string; productContext?: string; alreadyTold?: string[]; strategy?: string; wording?: string },
+  input: { market: SynthesisInput[]; inside: SynthesisInput[]; about?: string; publicAbout?: string; productContext?: string; alreadyTold?: string[]; strategy?: string; wording?: string; covers?: string },
   provider: LLMProvider,
 ): Promise<Overview | null> {
-  const { inside, publicAbout, strategy = '', wording = '', ...news } = input
+  const { inside, publicAbout, strategy = '', wording = '', covers, ...news } = input
   if (news.market.length === 0) return null
   const overview = parseOverview(
     await provider.generateText({ system: OVERVIEW_SYSTEM_PROMPT + wording, prompt: buildOverviewPrompt(news), quality: 'deep' }),
@@ -176,7 +177,7 @@ export async function writeOverview(
   if (overview.items.length === 0) return overview
   const [items, newsletter] = await Promise.all([
     connect(overview.items, inside, wording, provider),
-    tryNewsletter(overview, publicAbout, { strategy, wording, productContext: news.productContext }, provider),
+    tryNewsletter(overview, publicAbout, { strategy, wording, productContext: news.productContext, covers }, provider),
   ])
   return { ...overview, items, newsletter }
 }
