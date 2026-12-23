@@ -10,6 +10,28 @@ import { FEED_TIMEOUT_MS, fetchFeed } from '@/lib/feed-fetch'
 const MAX_ITEMS_PER_POLL = 50
 /** Most of a poll is waiting for the other site, so several go at once */
 const FEEDS_AT_ONCE = 5
+/** Longer than nearly every article, and short enough for the AI to read quickly */
+const MAX_STORY_CHARS = 20_000
+
+interface FeedItem {
+  title?: string
+  content?: string
+  contentSnippet?: string
+  'content:encodedSnippet'?: string
+}
+
+/** The headline, then the whole article when the feed carries it, or else its teaser */
+export function storyText(item: FeedItem): string {
+  const teaser = item.contentSnippet || item.content || ''
+  const article = item['content:encodedSnippet'] ?? ''
+  const text = (article.length > teaser.length ? article : teaser)
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, MAX_STORY_CHARS)
+  return item.title ? `${item.title}\n\n${text}` : text
+}
 
 /**
  * Poll a single feed source: fetch, parse, dedup, insert, and trigger structuring.
@@ -64,9 +86,7 @@ export async function pollFeed(feedSource: FeedSource): Promise<number> {
   // Batch insert new items
   const toInsert = newCandidates
     .map((c) => {
-      const rawContent = c.item.title
-        ? `${c.item.title}\n\n${c.item.contentSnippet || c.item.content || ''}`
-        : c.item.contentSnippet || c.item.content || ''
+      const rawContent = storyText(c.item)
       if (!rawContent.trim()) return null
       return {
         source: 'rss' as const,

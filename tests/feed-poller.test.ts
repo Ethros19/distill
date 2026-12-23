@@ -23,7 +23,7 @@ vi.mock('@/lib/feed-fetch', () => ({
   },
 }))
 
-import { pollAllDueFeeds } from '@/lib/feed-poller'
+import { pollAllDueFeeds, storyText } from '@/lib/feed-poller'
 
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}))
 
@@ -32,5 +32,18 @@ describe('pollAllDueFeeds', () => {
     feeds.push(...Array.from({ length: 12 }, (_, i) => ({ id: String(i), name: `f${i}`, url: i === 3 ? 'bad' : 'ok' })))
     expect(await pollAllDueFeeds()).toEqual({ feedsPolled: 11, newItems: 0, errors: ['f3: down'] })
     expect(state.peak).toBe(5)
+  })
+})
+
+describe('storyText', () => {
+  it('saves the whole article when the feed carries it', () => {
+    expect(storyText({ title: 'Big news', contentSnippet: 'A teaser.', 'content:encodedSnippet': 'The whole  article.\n \n\n\nWith detail.' })).toBe('Big news\n\nThe whole article.\n\nWith detail.')
+  })
+  it('keeps the teaser when that is all there is, or it says more', () => {
+    expect(storyText({ title: 'T', contentSnippet: 'A teaser.' })).toBe('T\n\nA teaser.')
+    expect(storyText({ title: 'T', contentSnippet: 'A longer teaser.', 'content:encodedSnippet': 'Read more' })).toBe('T\n\nA longer teaser.')
+  })
+  it('stops at a sensible length', () => {
+    expect(storyText({ 'content:encodedSnippet': 'word '.repeat(10_000) })).toHaveLength(20_000)
   })
 })
