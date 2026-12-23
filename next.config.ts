@@ -2,8 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   async redirects() {
-    // Its name until December 2026
-    return [{ source: '/dashboard/people', destination: '/dashboard/users', permanent: true }];
+    // Their addresses until December 2026
+    return [
+      { source: '/dashboard/people', destination: '/dashboard/users', permanent: true },
+      { source: '/dashboard/settings/newsletter', destination: '/dashboard/publish', permanent: true },
+    ];
   },
   headers: async () => [
     {

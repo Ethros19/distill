@@ -4,6 +4,7 @@ import { settings } from '@/lib/schema'
 import { inArray } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
+import { hasRole } from '@/lib/permissions'
 import { listSubscribers } from '@/lib/subscribers'
 import { AccountMenu } from './components/account-menu'
 import { HelpButton } from './components/help-modal'
@@ -72,6 +73,7 @@ export default async function DashboardLayout({
             <NavLink href="/dashboard/chat">
               Chat
             </NavLink>
+            {hasRole(access.role, 'contentAdmin') && <NavLink href="/dashboard/publish">Publish</NavLink>}
           </nav>
           <div className="flex shrink-0 items-center gap-1">
             {/* Phones have their own text size setting */}

@@ -69,7 +69,7 @@ async function getIntegrations(): Promise<Integration[]> {
       anchor: 'email',
       description:
         email.from
-          ? 'Receives feedback by email, and sends sign-in codes and the weekly email. Choose who gets Signals on the Users page, and who gets the newsletter on the Newsletter page.'
+          ? 'Receives feedback by email, and sends sign-in codes and the weekly email. Choose who gets Signals on the Users page, and who gets the newsletter on the Publish page.'
           : "Receives feedback by email. Sign-in codes and the weekly email can't be sent yet: they need a sender address.",
       problem: openProblem(report, 'email'),
       status: email.apiKey && email.webhookSecret ? 'connected' : 'not_configured',

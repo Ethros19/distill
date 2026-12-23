@@ -244,7 +244,7 @@ async function reviewers(): Promise<string[]> {
 /** After the weekly run: make the draft and tell the people who can approve it. Never sends the newsletter, never throws. */
 export async function prepareNewsletter(run: Synthesis, letter: Letter, origin: string): Promise<{ status: 'off' | 'ready' | 'failed'; error?: string }> {
   const base = appUrl() ?? origin
-  const link = `${base}/dashboard/settings/newsletter`
+  const link = `${base}/dashboard/publish`
   try {
     // A company that has never used the newsletter isn't asked to review one
     if (!(await read(SEGMENT))[SEGMENT]) return { status: 'off' }

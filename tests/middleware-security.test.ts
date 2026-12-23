@@ -188,6 +188,7 @@ describe('Middleware roles', () => {
     expect((await call('/api/intake/paste', 'POST')).status).toBe(200)
     expect((await call('/api/signals/1', 'PATCH')).status).toBe(403)
     expect((await call('/dashboard/sources')).headers.get('location')).toBe(`${BASE_URL}/dashboard`)
+    expect((await call('/dashboard/publish')).headers.get('location')).toBe(`${BASE_URL}/dashboard`)
   })
 
   it('keeps people and keys for Account Admins', async () => {

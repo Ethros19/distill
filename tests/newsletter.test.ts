@@ -60,7 +60,7 @@ describe('after the weekly run', () => {
     expect(resend.state.sent).toEqual([])
     expect(resend.state.calls.some((c) => c.endsWith('/send'))).toBe(false)
     expect(resend.state.emails.map((e) => [e.to, e.subject])).toEqual([['admin@acme.example', 'Ready to review: Weekly: H']])
-    expect(resend.state.emails[0].html).toContain('https://distill.example/dashboard/settings/newsletter')
+    expect(resend.state.emails[0].html).toContain('https://distill.example/dashboard/publish')
 
     const [draft] = resend.state.broadcasts
     expect(draft).toMatchObject({ status: 'draft', subject: 'Weekly: H', from: '"Acme" <news@acme.example>', reply_to: ['hi@acme.example'], topic_id: resend.state.topics[0].id })

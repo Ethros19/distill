@@ -192,7 +192,7 @@ export function NewsletterReview({ review }: { review: Review }) {
         <section className="space-y-4 rounded-xl border border-edge bg-panel p-5">
           {!draft && (
             <>
-              <h3 className="text-sm font-medium text-ink">No draft yet</h3>
+              <h4 className="text-sm font-medium text-ink">No draft yet</h4>
               <p className="text-sm text-dim">The next weekly synthesis makes one. You can also make one now from the latest news.</p>
               <button onClick={makeDraft} disabled={busy} className={PRIMARY}>{busy ? 'Working\u2026' : 'Create draft'}</button>
             </>
@@ -200,7 +200,7 @@ export function NewsletterReview({ review }: { review: Review }) {
 
           {waiting && (
             <>
-              <h3 className="text-sm font-medium text-ink">Waiting for your review</h3>
+              <h4 className="text-sm font-medium text-ink">Waiting for your review</h4>
               <p className="text-sm text-dim">
                 It would go to {people(readers)}{unsubscribed > 0 ? `. ${people(unsubscribed)} on the list unsubscribed and won't get it` : ''}.
               </p>
@@ -261,9 +261,9 @@ export function NewsletterReview({ review }: { review: Review }) {
 
           {draft && !waiting && (
             <>
-              <h3 className="text-sm font-medium text-ink">
+              <h4 className="text-sm font-medium text-ink">
                 {draft.status === 'scheduled' ? 'Scheduled' : draft.status === 'canceled' ? 'Cancelled' : draft.status === 'queued' ? 'Sending' : 'Sent'}
-              </h3>
+              </h4>
               <p className="text-sm text-dim" suppressHydrationWarning>
                 {draft.status === 'scheduled' && draft.scheduledAt ? `Goes out ${when(draft.scheduledAt)}. To stop it, open it in Resend. ` : ''}
                 {draft.sentAt ? `Went out ${when(draft.sentAt)}. ` : ''}
@@ -279,7 +279,7 @@ export function NewsletterReview({ review }: { review: Review }) {
         </section>
 
         <section className="space-y-3 rounded-xl border border-edge bg-panel p-5">
-          <h3 className="text-sm font-medium text-ink">Readers{review.readers.length > 0 ? ` (${review.readers.length})` : ''}</h3>
+          <h4 className="text-sm font-medium text-ink">Readers{review.readers.length > 0 ? ` (${review.readers.length})` : ''}</h4>
           <AddReaders busy={busy} run={run} />
           {review.readers.length > 10 && (
             <input aria-label="Search readers" placeholder="Search readers" value={filter} onChange={(e) => setFilter(e.target.value)} className={`${FIELD} w-full`} />

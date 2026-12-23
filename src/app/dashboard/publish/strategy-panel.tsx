@@ -4,8 +4,8 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { STRATEGY_MAX, strategyChatPrompt } from '@/lib/strategy'
-import { RichTextEditor } from '../../components/rich-text-editor'
-import { setDraft } from '../../chat/lib/chat-store'
+import { RichTextEditor } from '../components/rich-text-editor'
+import { setDraft } from '../chat/lib/chat-store'
 
 const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
 const SECONDARY = 'rounded-lg border border-edge px-4 py-2 text-sm font-medium text-dim hover:border-accent/40 hover:text-accent disabled:opacity-50'
@@ -98,14 +98,7 @@ export function StrategyPanel({ strategy: saved, canRewrite }: { strategy: strin
   }
 
   return (
-    <section id="tone" className="scroll-mt-6 space-y-4 rounded-xl border border-edge bg-panel p-5">
-      <div>
-        <h3 id="strategy-label" className="text-sm font-medium text-ink">Tone and communication strategy</h3>
-        <p id="strategy-help" className="mt-1 text-sm text-dim">
-          Used for the newsletter and LinkedIn posts only. The overview, radar and chat don&apos;t use it, so it can&apos;t colour what they tell you. Preferred words and spelling are in{' '}
-          <Link href="/dashboard/settings#wording" className="text-accent hover:text-ink">Settings</Link>.
-        </p>
-      </div>
+    <div className="space-y-4 rounded-xl border border-edge bg-panel p-5">
       {error && <p role="alert" className="rounded-lg border border-sig-high/30 bg-sig-high/10 px-4 py-3 text-sm text-sig-high">{error}</p>}
       {notice && <p role="status" className="rounded-lg bg-panel-alt px-4 py-3 text-sm text-ink">{notice}</p>}
       <RichTextEditor
@@ -155,6 +148,6 @@ export function StrategyPanel({ strategy: saved, canRewrite }: { strategy: strin
         Rough notes are fine. Redraft turns them into a short guide that starts with why you do what you do, and nothing is saved until you save it. Want to talk it through against this week&apos;s news?{' '}
         <button type="button" onClick={openChat} disabled={!strategy.trim() || tooLong || working !== null} className="font-medium text-accent hover:text-ink disabled:opacity-50">Open it in chat</button>. Your question is filled in ready to send, and the answer ends with a full version to paste back here.
       </p>
-    </section>
+    </div>
   )
 }

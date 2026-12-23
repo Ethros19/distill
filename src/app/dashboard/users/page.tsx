@@ -43,7 +43,7 @@ export default async function UsersPage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
         <h2 className="font-display text-xl text-ink">Users</h2>
-        <p className="mt-1 text-sm text-dim">Your team in Distill, and who gets the weekly Signals email. Signals is private and includes your calls. Newsletter readers are on the <Link href="/dashboard/settings/newsletter" className="text-accent hover:text-ink">Newsletter page</Link>. Users sign in with a code sent to their email, so there are no passwords to manage.</p>
+        <p className="mt-1 text-sm text-dim">Your team in Distill, and who gets the weekly Signals email. Signals is private and includes your calls. Newsletter readers are on the <Link href="/dashboard/publish" className="text-accent hover:text-ink">Publish page</Link>. Users sign in with a code sent to their email, so there are no passwords to manage.</p>
       </div>
       <UsersClient
         people={rows.map(({ userId, role, ...p }) => ({

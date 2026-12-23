@@ -40,17 +40,6 @@ const SETUP: Item[] = [
     ),
   },
   {
-    href: '/dashboard/settings/newsletter',
-    label: 'Newsletter',
-    role: 'contentAdmin',
-    viewBox: '0 0 16 16',
-    icon: (
-      <>
-        <path d="M14.25 1.75L7 9M14.25 1.75l-4.5 12.5L7 9 1.75 6.25l12.5-4.5z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
-      </>
-    ),
-  },
-  {
     href: '/dashboard/integrations',
     label: 'Integrations',
     role: 'accountAdmin',

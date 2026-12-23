@@ -131,12 +131,9 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
   }
 
   return (
-    <section aria-labelledby="linkedin-post" className="space-y-4 rounded-xl border border-edge bg-panel p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 id="linkedin-post" className="text-sm font-medium text-ink">LinkedIn post</h3>
-          <p className="mt-1 text-sm text-dim">Written from this week&apos;s newsletter. Distill never posts it: you copy it into LinkedIn.</p>
-        </div>
+    <div className="space-y-4 rounded-xl border border-edge bg-panel p-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-sm font-medium text-ink">Who is it from?</p>
         <div role="group" aria-label="Who the post is from" className="flex rounded-lg border border-edge p-0.5">
           {VOICES.map((v) => (
             <button
@@ -284,6 +281,6 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
           )}
         </>
       )}
-    </section>
+    </div>
   )
 }

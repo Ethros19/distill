@@ -28,6 +28,7 @@ const ACCOUNT_ADMIN = ['/dashboard/users', '/dashboard/integrations', '/api/peop
 const CONTENT_ADMIN = [
   '/dashboard/sources',
   '/dashboard/accounts',
+  '/dashboard/publish',
   '/dashboard/settings',
   '/dashboard/setup',
   '/api/accounts',
