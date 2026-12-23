@@ -70,7 +70,7 @@ export default async function DashboardPage() {
 
       {websiteScan.state?.proposal && (
         <Link
-          href="/dashboard/settings#product-context"
+          href="/dashboard/product-context"
           className="block rounded-xl border border-accent/40 bg-accent-wash px-5 py-3 text-sm text-ink hover:border-accent"
         >
           Your website says something new about your product.{' '}

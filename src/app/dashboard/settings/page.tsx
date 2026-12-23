@@ -2,10 +2,8 @@ export const dynamic = 'force-dynamic'
 
 import { db } from '@/lib/db'
 import { settings } from '@/lib/schema'
-import { eq, inArray } from 'drizzle-orm'
+import { inArray } from 'drizzle-orm'
 import { getStreams } from '@/lib/stream-config'
-import { getWebsiteScan } from '@/lib/website-scan'
-import { ProductContextEditor } from './product-context-editor'
 import { StreamEditor } from './stream-editor'
 import { BrandingEditor } from './branding-editor'
 import { WordingEditor } from './wording-editor'
@@ -13,11 +11,9 @@ import { getWording } from '@/lib/wording-settings'
 import Link from 'next/link'
 
 export default async function SettingsPage() {
-  const [brandingRows, [row], streams, scan, wording] = await Promise.all([
+  const [brandingRows, streams, wording] = await Promise.all([
     db.select().from(settings).where(inArray(settings.key, ['company_name', 'company_logo_url'])),
-    db.select().from(settings).where(eq(settings.key, 'product_context')),
     getStreams(),
-    getWebsiteScan(),
     getWording(),
   ])
   const brandingMap = Object.fromEntries(brandingRows.map((r) => [r.key, r.value]))
@@ -78,24 +74,13 @@ export default async function SettingsPage() {
         </div>
       </div>
 
-      <div id="product-context" className="scroll-mt-28 rounded-xl border border-edge bg-panel p-6">
+      <Link href="/dashboard/product-context" id="product-context" className="block scroll-mt-28 rounded-xl border border-edge bg-panel p-6 hover:border-accent/40">
         <h3 className="text-sm font-medium uppercase tracking-wider text-dim">
           Product Context
         </h3>
-        <p className="mt-1 text-xs text-muted">
-          What your company makes, and what is built or still to come. Distill uses it to judge which
-          news matters to you, and the newsletter says how you help where a feature marked ✓ answers a story.
-          Features marked ✗ are never published. Keep it in step with your website, or edit it by hand.
-        </p>
-        <div className="mt-4">
-          <ProductContextEditor
-            initialValue={row?.value ?? ''}
-            initialUpdatedAt={row?.updatedAt?.toISOString() ?? null}
-            initialWebsite={scan.website}
-            initialScan={scan.state}
-          />
-        </div>
-      </div>
+        <p className="mt-1 text-xs text-muted">What your company makes, and what is built or still to come. It now has its own page.</p>
+        <p className="mt-3 text-sm font-medium text-accent">Open Product Context &rarr;</p>
+      </Link>
     </div>
   )
 }

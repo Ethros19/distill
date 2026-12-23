@@ -10,6 +10,7 @@ describe('requiredRole', () => {
     ['DELETE', '/api/inputs/1', 'contentAdmin'],
     ['POST', '/api/synthesis', 'contentAdmin'],
     ['GET', '/api/accounts', 'contentAdmin'],
+    ['GET', '/dashboard/product-context', 'contentAdmin'],
     ['PUT', '/api/settings/granola', 'contentAdmin'],
     ['DELETE', '/api/settings/granola', 'accountAdmin'],
     ['GET', '/api/settings/api-keys', 'accountAdmin'],

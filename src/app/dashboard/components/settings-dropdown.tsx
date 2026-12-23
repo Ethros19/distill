@@ -14,6 +14,21 @@ interface Item {
   icon: ReactNode
 }
 
+/** About the company, not about Distill */
+const COMPANY: Item[] = [
+  {
+    href: '/dashboard/product-context',
+    label: 'Product Context',
+    role: 'contentAdmin',
+    viewBox: '0 0 16 16',
+    icon: (
+      <>
+        <path d="M8 1.75l5.5 3v6.5L8 14.25l-5.5-3v-6.5L8 1.75zM2.5 4.75L8 7.75l5.5-3M8 7.75v6.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+      </>
+    ),
+  },
+]
+
 const SETUP: Item[] = [
   {
     href: '/dashboard/settings',
@@ -110,6 +125,7 @@ export function SettingsDropdown({ role }: { role: Role }) {
   const pathname = usePathname()
   const isCurrent = ({ href }: Item) => (href === '/dashboard/settings' ? pathname === href : pathname.startsWith(href))
   const groups = [
+    { label: 'Your company', items: COMPANY.filter((i) => hasRole(role, i.role)) },
     { label: 'Settings', items: SETUP.filter((i) => hasRole(role, i.role)) },
     { label: 'Data', items: DATA.filter((i) => hasRole(role, i.role)) },
   ].filter((g) => g.items.length > 0)
@@ -158,8 +174,8 @@ export function SettingsDropdown({ role }: { role: Role }) {
       {open && (
         <div className="absolute right-0 top-full mt-1 w-48 divide-y divide-edge rounded-lg border border-edge bg-panel shadow-lg">
           {groups.map((group) => (
-            <div key={group.label} role="group" aria-labelledby={`menu-${group.label}`} className="py-1.5">
-              <p id={`menu-${group.label}`} className="px-3 pb-1 pt-1 text-xs text-muted">{group.label}</p>
+            <div key={group.label} role="group" aria-label={group.label} className="py-1.5">
+              <p aria-hidden="true" className="px-3 pb-1 pt-1 text-xs text-muted">{group.label}</p>
               {group.items.map((item) => (
                 <Link
                   key={item.href}
