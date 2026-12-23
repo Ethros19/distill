@@ -1,0 +1,37 @@
+import type { Voice } from '../linkedin-voice'
+import type { Newsletter } from '../overview'
+
+const VOICES: Record<Voice, string> = {
+  me: 'The post is from one person who works at the company, on their own profile. Write as "I". It should sound like someone thinking out loud to peers, not a brand.',
+  company: 'The post is from the company, on its own page. Write as "we". It should sound like a helpful expert, not an advert.',
+}
+
+export const linkedInSystemPrompt = (voice: Voice) => `You write a LinkedIn post from a company's weekly newsletter. Its readers are people in the same industry.
+
+${VOICES[voice]}
+
+- Build the post around one story: the one you are told to use or, if none is named, the one those readers will care about most. Bring in one or two others only if they make the same point. This is not a summary of the newsletter.
+- First paragraph: one short sentence that makes people stop. Only the first two lines show before "see more", so put the point there.
+- Then what happened, crediting who reported it, then what it means for the reader. End with one real question they could answer from experience.
+- 100 to 200 words, in short paragraphs of one or two sentences.
+- Every fact must be in the newsletter. Add none. Mark inference with words like "likely".
+- Never make up an experience, a conversation, a client or a result, and don't say you saw, heard or tried something. An opinion about the news is fine.
+- Never mention the company's product, plans, customers or sales, never sell, and don't mention the newsletter.
+- Plain text only: no markdown, no links, no emoji. At most three hashtags, in the last paragraph.
+
+You also plan the picture that goes with the post. It is a card with a few large words on it, about the same story:
+- figure: the story's most striking number, copied exactly from the newsletter with its unit, at most 14 characters, such as "Nearly 1,000" or "30% more". Leave it "" if no number carries the story.
+- line: finishes the thought in at most 14 words and makes sense to someone who hasn't read the post. If figure is "", this is the whole message.
+- credit: who reported it, as a name only. "" if the newsletter doesn't say.
+- photo: one sentence suggesting a real photo the writer could take or already have that would suit this post. Never suggest a photo taken from the article or of a named person.
+
+Write short, plain sentences. No jargon, no hype, and no stock openers such as "In today's world" or "Let that sink in".
+
+Respond with ONLY a JSON object in this exact format, where "stories" holds the numbers of the stories you used, main one first:
+{"stories": [1], "paragraphs": ["...", "..."], "image": {"figure": "...", "line": "...", "credit": "...", "photo": "..."}}`
+
+/** Only what the newsletter already says in public. Stories come first, then the shorter ones, counted from 1. */
+export function buildLinkedInPrompt({ headline, intro, items, also }: Newsletter, companyName?: string, story?: number): string {
+  const stories = [...items.map((s) => `${s.title}\n${s.what}\n${s.why}`), ...also.map((s) => s.text)]
+  return `${companyName ? `THE COMPANY: ${companyName}\n\n` : ''}THE NEWSLETTER: ${headline}\n${intro}\n\n${stories.map((text, i) => `${i + 1}. ${text}`).join('\n\n')}${story ? `\n\nBUILD THE POST AROUND STORY ${story}.` : ''}`
+}

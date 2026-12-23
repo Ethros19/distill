@@ -1,0 +1,57 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
+import { getAccess } from '@/lib/auth'
+import { LinkedInPostError, drawLinkedInImage, editLinkedInPost, writeLinkedInPost } from '@/lib/linkedin-post'
+import { FIGURE_MAX, LINE_MAX, VOICES } from '@/lib/linkedin-voice'
+import { LLMError } from '@/lib/llm/errors'
+import { hasRole } from '@/lib/permissions'
+
+export const maxDuration = 120
+
+const Schema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('write'), voice: z.enum(VOICES), choice: z.object({ synthesisId: z.string().min(1).max(100), story: z.number().int().min(1).max(100) }).optional() }),
+  // Longer than LinkedIn allows, so an edit in progress isn't lost
+  z.object({
+    action: z.literal('edit'),
+    voice: z.enum(VOICES),
+    synthesisId: z.string().min(1).max(100),
+    text: z.string().max(20_000),
+    figure: z.string().trim().max(FIGURE_MAX),
+    line: z.string().trim().max(LINE_MAX),
+  }),
+])
+
+/** The picture for this person's saved post */
+export async function GET(request: NextRequest) {
+  const access = await getAccess(request.headers)
+  if (!access || !hasRole(access.role, 'contentAdmin')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const voice = z.enum(VOICES).safeParse(request.nextUrl.searchParams.get('voice'))
+  if (!voice.success) return NextResponse.json({ error: 'Reload the page and try again.' }, { status: 422 })
+  try {
+    const png = await drawLinkedInImage(access.userId, voice.data)
+    if (!png) return NextResponse.json({ error: 'There is no post yet.' }, { status: 404 })
+    return new NextResponse(png, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' } })
+  } catch (error) {
+    console.error('[linkedin-post] image:', error)
+    return NextResponse.json({ error: "Couldn't make the image." }, { status: 500 })
+  }
+}
+
+/** Write this person's LinkedIn post from the newsletter, or keep their edits. Posts nothing. */
+export async function POST(request: NextRequest) {
+  const access = await getAccess(request.headers)
+  if (!access || !hasRole(access.role, 'contentAdmin')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const parsed = Schema.safeParse(await request.json().catch(() => null))
+  if (!parsed.success) return NextResponse.json({ error: 'Reload the page and try again.' }, { status: 422 })
+  const body = parsed.data
+  try {
+    if (body.action === 'write') return NextResponse.json(await writeLinkedInPost(access.userId, body.voice, body.choice))
+    await editLinkedInPost(access.userId, body.synthesisId, body.voice, body)
+    return NextResponse.json({ ok: true })
+  } catch (error) {
+    if (error instanceof LinkedInPostError) return NextResponse.json({ error: error.message }, { status: 409 })
+    console.error('[linkedin-post]', error)
+    const message = error instanceof LLMError ? "The AI service didn't answer. Try again in a minute." : "Couldn't write the post. Try again."
+    return NextResponse.json({ error: body.action === 'write' ? message : "Your changes weren't saved. Try again." }, { status: 500 })
+  }
+}

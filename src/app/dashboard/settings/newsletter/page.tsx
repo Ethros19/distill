@@ -5,8 +5,10 @@ import { headers } from 'next/headers'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getAccess } from '@/lib/auth'
+import { getLinkedInPosts } from '@/lib/linkedin-post'
 import { NewsletterError, getReview, type Review } from '@/lib/newsletter'
 import { hasRole } from '@/lib/permissions'
+import { LinkedInPost } from './linkedin-post'
 import { NewsletterReview } from './newsletter-review'
 
 export const metadata: Metadata = { title: 'Newsletter | Distill' }
@@ -25,7 +27,7 @@ export default async function NewsletterPage() {
   const access = await getAccess(await headers())
   if (!access || !hasRole(access.role, 'contentAdmin')) redirect('/dashboard')
   const isAccountAdmin = hasRole(access.role, 'accountAdmin')
-  const result = await load()
+  const [result, linkedIn] = await Promise.all([load(), getLinkedInPosts(access.userId)])
 
   return (
     <div className="space-y-6">
@@ -46,6 +48,7 @@ export default async function NewsletterPage() {
           )}
         </div>
       )}
+      <LinkedInPost {...linkedIn} />
     </div>
   )
 }

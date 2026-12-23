@@ -59,7 +59,7 @@ export async function getEmailBrand(base: string): Promise<Brand & { logo: 'none
 }
 
 /** Published pages behind the newsletter. Anything without one, such as an email, is left out. */
-async function publicLinks(newsletter: Newsletter): Promise<NewsletterContent['links']> {
+export async function publicLinks(newsletter: Pick<Newsletter, 'items' | 'also'>): Promise<NewsletterContent['links']> {
   const ids = [...new Set([...newsletter.items, ...newsletter.also].flatMap((story) => story.market))]
   if (ids.length === 0) return new Map()
   const rows = await db

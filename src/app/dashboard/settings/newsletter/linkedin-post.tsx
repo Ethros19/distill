@@ -1,0 +1,252 @@
+'use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import type { LinkedInPosts, Post } from '@/lib/linkedin-post'
+import { FIGURE_MAX, LINE_MAX, POST_MAX, VOICES, type Voice } from '@/lib/linkedin-voice'
+
+const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
+const SECONDARY = 'rounded-lg border border-edge px-4 py-2 text-sm font-medium text-dim hover:border-accent/40 hover:text-accent disabled:opacity-50'
+const FIELD = 'mt-1 block w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm font-normal text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:opacity-60'
+const ENDPOINT = '/api/settings/newsletter/linkedin'
+const FEED = 'https://www.linkedin.com/feed/'
+
+async function send(body: object): Promise<{ post?: Post; suggested?: number | null }> {
+  const res = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error ?? 'Something went wrong. Try again.')
+  return data
+}
+
+const edits = ({ text, image: { figure, line } }: Post) => ({ text, figure, line })
+const same = (a: Post, b: Post | undefined) => b !== undefined && JSON.stringify(edits(a)) === JSON.stringify(edits(b))
+
+export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion, posts: saved, companyName, companyPage }: LinkedInPosts) {
+  const router = useRouter()
+  const [voice, setVoice] = useState<Voice>('me')
+  const [posts, setPosts] = useState(saved)
+  const [kept, setKept] = useState(saved)
+  const [suggested, setSuggested] = useState(savedSuggestion)
+  /** The story chosen for the next post, when it isn't the one being shown */
+  const [choice, setChoice] = useState<number | null>(null)
+  /** Changes when the saved picture does, so the browser fetches it again */
+  const [drawn, setDrawn] = useState(0)
+  // A newer newsletter arrived while the page was open
+  const [from, setFrom] = useState(synthesisId)
+  if (from !== synthesisId) {
+    setFrom(synthesisId)
+    setPosts(saved)
+    setKept(saved)
+    setSuggested(savedSuggestion)
+    setChoice(null)
+  }
+  const [writing, setWriting] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const post = posts[voice]
+  const name = companyName ?? 'the company'
+  const open = voice === 'company' && companyPage ? companyPage : FEED
+  const story = choice ?? post?.story ?? suggested
+  const over = post ? post.text.length - POST_MAX : 0
+
+  function clear() {
+    setError('')
+    setNotice('')
+    setConfirming(false)
+  }
+
+  async function write() {
+    clear()
+    setWriting(true)
+    try {
+      const answer = await send({ action: 'write', voice, ...(story ? { choice: { synthesisId, story } } : {}) })
+      const written = answer.post
+      setPosts((all) => ({ ...all, [voice]: written }))
+      setKept((all) => ({ ...all, [voice]: written }))
+      setSuggested(answer.suggested ?? null)
+      setChoice(null)
+      setDrawn((n) => n + 1)
+      router.refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Something went wrong. Try again.')
+    } finally {
+      setWriting(false)
+    }
+  }
+
+  const change = (part: Partial<Post>) => post && setPosts((all) => ({ ...all, [voice]: { ...post, ...part } }))
+
+  /** False when there were changes and they couldn't be saved */
+  async function keep(): Promise<boolean> {
+    if (!post || same(post, kept[voice])) return true
+    try {
+      await send({ action: 'edit', voice, synthesisId, ...edits(post) })
+      setKept((all) => ({ ...all, [voice]: post }))
+      setDrawn((n) => n + 1)
+      setError('')
+      return true
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Your changes weren't saved. Try again.")
+      return false
+    }
+  }
+
+  /** The picture is drawn from what is saved, so a change just typed has to be saved first */
+  async function download() {
+    if (!(await keep())) return
+    const link = document.createElement('a')
+    link.href = `${ENDPOINT}?voice=${voice}&v=${Date.now()}`
+    link.download = 'linkedin-post.png'
+    link.click()
+  }
+
+  async function copy() {
+    if (!post) return
+    clear()
+    try {
+      await navigator.clipboard.writeText(post.text)
+    } catch {
+      setError("Your browser didn't allow copying. Select the text and copy it yourself.")
+      return
+    }
+    window.open(open, '_blank', 'noopener')
+    setNotice('Copied. Start a post on LinkedIn, paste it in and add the image.')
+  }
+
+  return (
+    <section aria-labelledby="linkedin-post" className="space-y-4 rounded-xl border border-edge bg-panel p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 id="linkedin-post" className="text-sm font-medium text-ink">LinkedIn post</h3>
+          <p className="mt-1 text-sm text-dim">Written from this week&apos;s newsletter. Distill never posts it: you copy it into LinkedIn.</p>
+        </div>
+        <div role="group" aria-label="Who the post is from" className="flex rounded-lg border border-edge p-0.5">
+          {VOICES.map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={voice === v}
+              disabled={writing}
+              onClick={() => {
+                clear()
+                setChoice(null)
+                setVoice(v)
+              }}
+              className={`rounded-md px-3 py-1.5 text-sm ${voice === v ? 'bg-accent text-white' : 'text-dim hover:text-ink'}`}
+            >
+              {v === 'me' ? 'From me' : `From ${name}`}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {error && <p role="alert" className="rounded-lg border border-sig-high/30 bg-sig-high/10 px-4 py-3 text-sm text-sig-high">{error}</p>}
+      {notice && <p role="status" className="rounded-lg bg-panel-alt px-4 py-3 text-sm text-ink">{notice}</p>}
+
+      {!synthesisId && <p className="text-sm text-dim">There isn&apos;t a newsletter yet. The next weekly synthesis that finds market news writes one.</p>}
+      {synthesisId && (
+        <label className="block text-xs font-medium text-dim">
+          Story
+          <select
+            value={story ?? ''}
+            disabled={writing}
+            onChange={(e) => {
+              clear()
+              setChoice(e.target.value ? Number(e.target.value) : null)
+            }}
+            className={FIELD}
+          >
+            {!suggested && !post && <option value="">Suggest the strongest one</option>}
+            {stories.map((title, i) => (
+              <option key={i} value={i + 1}>{suggested === i + 1 ? `Suggested: ${title}` : title}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {synthesisId && !post && (
+        <button type="button" onClick={write} disabled={writing} className={PRIMARY}>{writing ? 'Writing\u2026' : 'Write post'}</button>
+      )}
+
+      {post && (
+        <>
+          {choice !== null && choice !== post.story && !confirming && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg bg-panel-alt p-4">
+              <p className="text-sm text-ink">The post below is still about the other story. Writing a new one replaces it, including your changes.</p>
+              <button type="button" onClick={write} disabled={writing} className={PRIMARY}>{writing ? 'Writing\u2026' : 'Write about this story'}</button>
+            </div>
+          )}
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+            <div className="space-y-4">
+              <div>
+                <textarea
+                  aria-label="Post text"
+                  rows={16}
+                  value={post.text}
+                  disabled={writing}
+                  onChange={(e) => change({ text: e.target.value })}
+                  onBlur={keep}
+                  className="block w-full rounded-lg border border-edge bg-canvas px-4 py-3 text-sm leading-relaxed text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:opacity-60"
+                />
+                <p className={`mt-1 text-xs ${over > 0 ? 'text-sig-high' : 'text-muted'}`}>
+                  {post.text.length.toLocaleString('en-GB')} of {POST_MAX.toLocaleString('en-GB')} characters{over > 0 ? `. Cut ${over.toLocaleString('en-GB')} to fit LinkedIn's limit.` : ''}
+                </p>
+              </div>
+
+              {post.sources.length > 0 && (
+                <div className="text-sm">
+                  <p className="text-dim">Sources, if you want to add a link to the post or the first comment:</p>
+                  <ul className="mt-1 space-y-1">
+                    {post.sources.map((s) => (
+                      <li key={s.url} className="break-all">
+                        <a href={s.url} target="_blank" rel="noreferrer" className="text-accent hover:text-ink">{s.url}</a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+            </div>
+            <div className="space-y-3">
+              <p className="text-xs font-medium text-dim">Suggested image</p>
+              {/* eslint-disable-next-line @next/next/no-img-element -- private, and drawn on request */}
+              <img
+                src={`${ENDPOINT}?voice=${voice}&v=${drawn}`}
+                alt={`Card that says: ${[post.image.figure, post.image.line].filter(Boolean).join(' ')}`}
+                width={1080}
+                height={1350}
+                className="block h-auto w-full max-w-72 rounded-lg border border-edge bg-panel-alt text-xs text-dim"
+              />
+              <label className="block text-xs font-medium text-dim">
+                Large text
+                <input value={post.image.figure} maxLength={FIGURE_MAX} disabled={writing} onChange={(e) => change({ image: { ...post.image, figure: e.target.value } })} onBlur={keep} className={FIELD} />
+              </label>
+              <label className="block text-xs font-medium text-dim">
+                Message
+                <textarea rows={3} value={post.image.line} maxLength={LINE_MAX} disabled={writing} onChange={(e) => change({ image: { ...post.image, line: e.target.value } })} onBlur={keep} className={FIELD} />
+              </label>
+              <button type="button" onClick={download} disabled={writing} className={SECONDARY}>Download image</button>
+              {post.image.photo && <p className="text-sm text-dim"><span className="font-medium text-ink">Or use your own photo:</span> {post.image.photo}</p>}
+            </div>
+          </div>
+
+          {confirming ? (
+            <div className="space-y-3 rounded-lg bg-panel-alt p-4">
+              <p className="text-sm text-ink">Write a new version? It replaces this one, including your changes.</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={write} className={PRIMARY}>Write a new one</button>
+                <button type="button" onClick={() => setConfirming(false)} className={SECONDARY}>Cancel</button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={copy} disabled={writing || over > 0 || !post.text.trim()} className={PRIMARY}>Copy and open LinkedIn</button>
+              <button type="button" onClick={() => setConfirming(true)} disabled={writing} className={SECONDARY}>{writing ? 'Writing\u2026' : 'Write a new version'}</button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  )
+}

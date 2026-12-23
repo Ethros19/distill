@@ -79,11 +79,14 @@ function brightness(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
+/** Text that can be read on a block of this colour */
+export const textOn = (hex: string) => (brightness(hex) < 0.18 ? '#ffffff' : INK)
+
 function kit({ look }: EmailDesign) {
   const light = brightness(look.color)
   // A pale brand colour is fine as a block, but can't be read as text
   const ink = light < 0.14 ? look.color : INK
-  const onColor = light < 0.18 ? '#ffffff' : INK
+  const onColor = textOn(look.color)
   const surface = SURFACES[look.background]
   const p = (html: string, style = '') => `<p style="margin:0 0 12px;font-size:16px;line-height:1.55;color:${BODY};${style}">${html}</p>`
   const block = (background: string, html: string) =>
