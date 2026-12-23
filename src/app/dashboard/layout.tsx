@@ -4,7 +4,6 @@ import { settings } from '@/lib/schema'
 import { inArray } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
-import { hasRole } from '@/lib/permissions'
 import { listSubscribers } from '@/lib/subscribers'
 import { AccountMenu } from './components/account-menu'
 import { HelpButton } from './components/help-modal'
@@ -41,7 +40,7 @@ export default async function DashboardLayout({
     { href: '/dashboard/radar', label: 'Radar' },
     { href: '/dashboard/streams', label: 'Streams' },
     { href: '/dashboard/chat', label: 'Chat' },
-    ...(hasRole(access.role, 'contentAdmin') ? [{ href: '/dashboard/publish', label: 'Publish' }] : []),
+    { href: '/dashboard/publish', label: 'Publish' },
   ]
   return (
     <div className="flex min-h-screen flex-col bg-canvas">

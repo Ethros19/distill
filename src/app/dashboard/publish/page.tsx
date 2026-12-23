@@ -45,7 +45,27 @@ async function load(): Promise<{ review: Review } | { problem: string }> {
 
 export default async function PublishPage() {
   const access = await getCurrentAccess()
-  if (!access || !hasRole(access.role, 'contentAdmin')) redirect('/dashboard')
+  if (!access) redirect('/login')
+  // Everyone can post as themselves. The rest, which speaks for the company, is for admins.
+  if (!hasRole(access.role, 'contentAdmin')) {
+    const linkedIn = await getLinkedInPosts(access.userId)
+    return (
+      <div className="space-y-10">
+        <div>
+          <h2 className="font-display text-xl text-ink">Publish</h2>
+          <p className="mt-1 text-sm text-dim">Share the week&apos;s news with your own network.</p>
+        </div>
+        <Section
+          id="linkedin"
+          titleId="linkedin-post"
+          title="Your LinkedIn post"
+          help="Pick a story and Distill writes a post about it for you, with an image. Change anything you like, then copy it into LinkedIn. Distill never posts it, and only you see it here."
+        >
+          <LinkedInPost {...linkedIn} posts={{ me: linkedIn.posts.me }} asCompany={false} />
+        </Section>
+      </div>
+    )
+  }
   const isAccountAdmin = hasRole(access.role, 'accountAdmin')
   const [result, linkedIn, strategy] = await Promise.all([load(), getLinkedInPosts(access.userId), getStrategy()])
   const draft = 'review' in result ? result.review.draft : null
@@ -100,7 +120,7 @@ export default async function PublishPage() {
         title="LinkedIn post"
         help="Written from this week&apos;s newsletter. Distill never posts it: you copy it into LinkedIn."
       >
-        <LinkedInPost {...linkedIn} />
+        <LinkedInPost {...linkedIn} asCompany />
       </Section>
 
       <Section

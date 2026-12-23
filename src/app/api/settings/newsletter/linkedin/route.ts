@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { getAccess } from '@/lib/auth'
+import { getAccess, type Access } from '@/lib/auth'
 import { LinkedInPostError, drawLinkedInImage, editLinkedInPost, writeLinkedInPost } from '@/lib/linkedin-post'
-import { FIGURE_MAX, HEX, LINE_MAX, VOICES } from '@/lib/linkedin-voice'
+import { FIGURE_MAX, HEX, LINE_MAX, VOICES, type Voice } from '@/lib/linkedin-voice'
 import { LLMError } from '@/lib/llm/errors'
 import { hasRole } from '@/lib/permissions'
 
@@ -22,12 +22,17 @@ const Schema = z.discriminatedUnion('action', [
   }),
 ])
 
+/** Everyone can post as themselves */
+const maySpeakAs = (voice: Voice, { role }: Access) => voice === 'me' || hasRole(role, 'contentAdmin')
+const NOT_COMPANY = 'Only admins can write as the company.'
+
 /** The picture for this person's saved post */
 export async function GET(request: NextRequest) {
   const access = await getAccess(request.headers)
-  if (!access || !hasRole(access.role, 'contentAdmin')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  if (!access) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const voice = z.enum(VOICES).safeParse(request.nextUrl.searchParams.get('voice'))
   if (!voice.success) return NextResponse.json({ error: 'Reload the page and try again.' }, { status: 422 })
+  if (!maySpeakAs(voice.data, access)) return NextResponse.json({ error: NOT_COMPANY }, { status: 403 })
   try {
     const png = await drawLinkedInImage(access.userId, voice.data)
     if (!png) return NextResponse.json({ error: 'There is no post yet.' }, { status: 404 })
@@ -41,10 +46,11 @@ export async function GET(request: NextRequest) {
 /** Write this person's LinkedIn post from the newsletter, or keep their edits. Posts nothing. */
 export async function POST(request: NextRequest) {
   const access = await getAccess(request.headers)
-  if (!access || !hasRole(access.role, 'contentAdmin')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  if (!access) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const parsed = Schema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'Reload the page and try again.' }, { status: 422 })
   const body = parsed.data
+  if (!maySpeakAs(body.voice, access)) return NextResponse.json({ error: NOT_COMPANY }, { status: 403 })
   try {
     if (body.action === 'write') return NextResponse.json(await writeLinkedInPost(access.userId, body.voice, body.choice))
     await editLinkedInPost(access.userId, body.synthesisId, body.voice, body)

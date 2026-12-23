@@ -25,7 +25,7 @@ async function send(body: object): Promise<{ post?: Post; suggested?: number | n
 const edits = ({ text, image: { figure, line, color } }: Post) => ({ text, figure, line, color })
 const same = (a: Post, b: Post | undefined) => b !== undefined && JSON.stringify(edits(a)) === JSON.stringify(edits(b))
 
-export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion, posts: saved, comments, companyName, companyPage, brandColor }: LinkedInPosts) {
+export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion, posts: saved, comments, companyName, companyPage, brandColor, asCompany }: LinkedInPosts & { asCompany: boolean }) {
   const router = useRouter()
   const [voice, setVoice] = useState<Voice>('me')
   const [posts, setPosts] = useState(saved)
@@ -144,7 +144,7 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
 
   return (
     <div className="space-y-4 rounded-xl border border-edge bg-panel p-5">
-      <div className="flex flex-wrap items-center gap-3">
+      {asCompany && <div className="flex flex-wrap items-center gap-3">
         <p className="text-sm font-medium text-ink">Who is it from?</p>
         <div role="group" aria-label="Who the post is from" className="flex rounded-lg border border-edge p-0.5">
           {VOICES.map((v) => (
@@ -164,7 +164,7 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {error && <p role="alert" className="rounded-lg border border-sig-high/30 bg-sig-high/10 px-4 py-3 text-sm text-sig-high">{error}</p>}
       {notice && <p role="status" className="rounded-lg bg-panel-alt px-4 py-3 text-sm text-ink">{notice}</p>}
