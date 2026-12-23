@@ -1,6 +1,5 @@
 import { Suspense } from 'react'
 import { MetricCardsSection } from './metric-cards-section'
-import { StreamDistributionSection } from './stream-distribution-section'
 import { ThemeHeatmapSection } from './theme-heatmap-section'
 
 function CardSkeleton() {

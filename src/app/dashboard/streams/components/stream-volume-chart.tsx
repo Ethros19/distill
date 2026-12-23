@@ -1,14 +1,3 @@
-'use client'
-
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-} from 'recharts'
-
 interface VolumePoint {
   stream: string
   label: string
@@ -24,33 +13,18 @@ export function StreamVolumeChart({ data }: { data: VolumePoint[] }) {
     )
   }
 
+  const max = Math.max(1, ...data.map((d) => d.count))
   return (
-    <ResponsiveContainer width="100%" height={200}>
-      <BarChart data={data} layout="horizontal">
-        <XAxis
-          dataKey="label"
-          tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <YAxis
-          tick={{ fontSize: 11, fill: 'var(--text-muted)' }}
-          axisLine={false}
-          tickLine={false}
-          allowDecimals={false}
-          width={28}
-        />
-        <Tooltip
-          contentStyle={{
-            background: 'var(--surface)',
-            border: '1px solid var(--border-main)',
-            borderRadius: '8px',
-            fontSize: '12px',
-            color: 'var(--fg)',
-          }}
-        />
-        <Bar dataKey="count" fill="var(--accent)" radius={[4, 4, 0, 0]} />
-      </BarChart>
-    </ResponsiveContainer>
+    <ul className="flex gap-2 sm:gap-4">
+      {data.map((d) => (
+        <li key={d.stream} className="min-w-0 flex-1 text-center text-[11px] text-muted">
+          <div className="flex h-40 flex-col justify-end">
+            <span className="mb-1 font-mono text-dim">{d.count}</span>
+            <div className="rounded-t bg-accent" style={{ height: `${(d.count / max) * 85}%` }} />
+          </div>
+          <span className="mt-2 line-clamp-2 break-words" title={d.label}>{d.label}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
