@@ -93,9 +93,9 @@ function AddUser() {
       if (newsletterError) setError(`They were added here, but not to the newsletter. ${newsletterError}`)
       setNotice(
         role === 'emailOnly'
-          ? `Added. ${email.trim()} will get the next Signals email.`
+          ? `Added. ${email.trim()} will get the next Signals email.${emailed ? " We've told them it's coming." : " The email telling them so didn't go out."}`
           : emailed
-          ? `Added. We emailed ${email.trim()} a link to sign in.`
+          ? `Added. We emailed ${email.trim()} an invite with a link to sign in and what their role can do.`
           : `Added, but the email didn't go out. Send them this link: ${window.location.origin}/login`,
       )
       setName('')
@@ -158,6 +158,7 @@ function AddUser() {
         <button type="submit" disabled={busy} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50">
           {busy ? 'Adding\u2026' : 'Add user'}
         </button>
+        {!error && !notice && <span className="text-xs text-dim">They get an email with what to do first.</span>}
         {error && <span role="alert" className="text-xs text-sig-high">{error}</span>}
         {notice && <span role="status" className="text-xs text-dim">{notice}</span>}
       </div>

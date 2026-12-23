@@ -89,7 +89,7 @@ function brightness(hex: string): number {
 /** Text that can be read on a block of this colour */
 export const textOn = (hex: string) => (brightness(hex) < 0.18 ? '#ffffff' : INK)
 
-function kit({ look }: EmailDesign) {
+export function kit({ look }: EmailDesign) {
   const light = brightness(look.color)
   // A pale brand colour is fine as a block, but can't be read as text
   const ink = light < 0.14 ? look.color : INK
@@ -129,7 +129,7 @@ function kit({ look }: EmailDesign) {
   }
 }
 
-function page(design: EmailDesign, brand: Brand, name: string, dates: string, body: string, footer: string): string {
+export function page(design: EmailDesign, brand: Brand, name: string, dates: string, body: string, footer: string): string {
   const { font, logo, background } = design.look
   const { page: behind, sheet } = SURFACES[background]
   const image =
@@ -177,7 +177,7 @@ function withoutGreeting(text: string): string {
   return rest === text ? text : rest.charAt(0).toUpperCase() + rest.slice(1)
 }
 
-const h1 = (text: string) => `<h1 class="title" style="margin:0 0 14px;font-size:34px;line-height:1.18;letter-spacing:-0.01em;color:${INK};">${esc(text)}</h1>`
+export const h1 = (text: string) => `<h1 class="title" style="margin:0 0 14px;font-size:34px;line-height:1.18;letter-spacing:-0.01em;color:${INK};">${esc(text)}</h1>`
 const unsubscribe = `<a href="${UNSUBSCRIBE}" style="color:${QUIET};text-decoration:underline;">Unsubscribe</a> from this weekly email.`
 
 /** For anyone: takes nothing but the newsletter, links to published sources, and what the company typed in */

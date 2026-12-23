@@ -34,13 +34,15 @@ export async function listSubscribers(): Promise<DigestSubscriber[]> {
   return imported ? list() : listed
 }
 
-/** Turn someone's Signals email on, adding them if they are new */
-export async function subscribe(email: string, name: string): Promise<void> {
+/** Turn someone's Signals email on, adding them if they are new. Gives their id. */
+export async function subscribe(email: string, name: string): Promise<string> {
   await importOldRecipients()
-  await db
+  const [row] = await db
     .insert(digestSubscribers)
     .values({ email: normal(email), name: name.trim() || null, edition: 'signals' })
     .onConflictDoUpdate({ target: digestSubscribers.email, set: { edition: 'signals', active: true } })
+    .returning({ id: digestSubscribers.id })
+  return row.id
 }
 
 export async function unsubscribe(email: string): Promise<void> {
