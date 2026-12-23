@@ -137,7 +137,11 @@ export function SourceDoctor({ initialReport, feedsOn }: { initialReport: Doctor
       const res = await fetch('/api/sources/doctor', { method: 'POST' })
       const json = await res.json()
       if (!res.ok) setError(json.error ?? 'The source doctor could not run')
-      else setReport(json.report as DoctorReport)
+      else {
+        setReport(json.report as DoctorReport)
+        // The list below shows what was found too
+        router.refresh()
+      }
     } catch {
       setError('The source doctor could not run')
     } finally {

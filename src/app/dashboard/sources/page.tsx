@@ -28,7 +28,7 @@ import { GranolaSyncButton } from './components/GranolaSyncButton'
 
 function timeAgo(date: Date): string {
   const hours = Math.round((Date.now() - date.getTime()) / 3_600_000)
-  if (hours < 1) return 'within the hour'
+  if (hours < 1) return 'in the past hour'
   if (hours < 48) return `${hours}h ago`
   return `${Math.round(hours / 24)} days ago`
 }
@@ -48,7 +48,7 @@ function statsFor(stats: IntakeStats, sources: string[]): { n: number; last: Dat
 }
 
 const inputsLine = ({ n, last }: { n: number; last: Date | null }) =>
-  `${n.toLocaleString()} input${n === 1 ? '' : 's'}${last ? ` · last ${timeAgo(last)}` : ''}`
+  `${n.toLocaleString()} input${n === 1 ? '' : 's'}${last ? ` · latest ${timeAgo(last)}` : ''}`
 
 function connectionMeta(connection: SourceConnection, stats: IntakeStats): string | undefined {
   if (connection.status === 'planned') return undefined
@@ -57,7 +57,21 @@ function connectionMeta(connection: SourceConnection, stats: IntakeStats): strin
   return inputsLine({ n, last })
 }
 
-const TYPE_ORDER: ConnectionType[] = ['calls', 'email', 'work']
+const amountOf = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`
+const latestOf = (last: Date | null) => (last ? `Latest ${timeAgo(last)}` : undefined)
+
+/** "A, B, C and 24 more" */
+function someOf(names: string[], show = 3): string {
+  if (names.length > show) return `${names.slice(0, show).join(', ')} and ${names.length - show} more`
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '')
+}
+
+/** The connections that aren't feeds: what each row says it holds, and what to count */
+const TYPE_ROWS: { type: ConnectionType; contents: string; unit: string }[] = [
+  { type: 'calls', contents: 'Meeting notes from Granola', unit: 'call' },
+  { type: 'email', contents: 'Newsletters and mail sent to your intake address, and LinkedIn posts you forward', unit: 'email' },
+  { type: 'work', contents: 'Issues, comments and customer requests from Linear', unit: 'update' },
+]
 
 export default async function SourcesPage() {
   const [feeds, intakeRows, connections, report, streams, linearWaiting, jar] = await Promise.all([
@@ -105,8 +119,14 @@ export default async function SourcesPage() {
   const planned = connections.filter((c) => c.status === 'planned')
   const manual = statsFor(stats, ['paste', 'url'])
   const open = parseOpen(jar.get(OPEN_COOKIE)?.value)
-  const feedErrors = feeds.filter((f) => f.lastError).length
-  const feedsOff = feeds.filter((f) => !f.enabled && !f.lastError).length
+  const feedsOn = feeds.filter((f) => f.enabled)
+  const feedsOff = feeds.length - feedsOn.length
+  const brokenFeeds = feedsOn.filter((f) => f.lastError).map((f) => f.name)
+  const biggestFeeds = [...feedsOn].sort((a, b) => b.inputCount - a.inputCount).map((f) => f.name)
+  const articles = statsFor(stats, ['rss'])
+  const feedProblem = brokenFeeds.length
+    ? `${brokenFeeds.length} of ${amountOf(feedsOn.length, 'feed')} not working: ${someOf(brokenFeeds)}`
+    : openProblem(report, 'feeds')?.title
 
   return (
     <div className="space-y-8">
@@ -128,23 +148,25 @@ export default async function SourcesPage() {
         </p>
       </div>
 
-      <SourceDoctor initialReport={report} feedsOn={feeds.filter((f) => f.enabled).map((f) => f.id)} />
+      <SourceDoctor initialReport={report} feedsOn={feedsOn.map((f) => f.id)} />
 
-      <div className="space-y-3">
-
-      {TYPE_ORDER.map((type) => {
+      <div className="divide-y divide-edge overflow-clip rounded-xl border border-edge bg-panel">
+      {TYPE_ROWS.map(({ type, contents, unit }) => {
         const group = connections.filter((c) => c.type === type && c.status !== 'planned')
         if (group.length === 0) return null
         const on = group.filter((c) => c.status === 'connected')
-        const total = statsFor(stats, [...new Set(on.flatMap((c) => c.inputSources))])
+        const total = statsFor(stats, [...new Set(group.flatMap((c) => c.inputSources))])
+        const problem = on.length ? openProblem(report, type) : null
         return (
           <CollapsibleSection
             key={type}
             id={`type-${type}`}
             title={CONNECTION_TYPE_LABELS[type].label}
-            blurb={CONNECTION_TYPE_LABELS[type].blurb}
-            summary={on.length === 0 ? 'Not set up' : `${on.map((c) => c.name).join(', ')} · ${inputsLine(total)}`}
-            attention={on.some((c) => openProblem(report, c.type)) ? 'Needs attention' : undefined}
+            contents={contents}
+            health={problem ? 'problem' : on.length ? 'ok' : 'off'}
+            problem={problem?.title}
+            amount={on.length || total.n ? amountOf(total.n, unit) : 'Not set up'}
+            latest={latestOf(total.last)}
             anchors={group.map((c) => c.id)}
             defaultOpen={open.includes(`type-${type}`)}
           >
@@ -168,9 +190,15 @@ export default async function SourcesPage() {
       <CollapsibleSection
         id="feeds"
         title="Feeds"
-        blurb="RSS and Atom feeds for industry and market context, polled daily."
-        summary={`${feeds.length} feed${feeds.length === 1 ? '' : 's'}${feedsOff ? ` · ${feedsOff} off` : ''}`}
-        attention={feedErrors ? `${feedErrors} not working` : undefined}
+        contents={
+          biggestFeeds.length
+            ? `Articles from ${someOf(biggestFeeds)}${feedsOff ? `. ${feedsOff} switched off.` : ''}`
+            : 'News and articles from the sites you choose'
+        }
+        health={feedProblem ? 'problem' : feedsOn.length ? 'ok' : 'off'}
+        problem={feedProblem}
+        amount={articles.n || feeds.length ? amountOf(articles.n, 'article') : 'None added'}
+        latest={latestOf(articles.last)}
         anchors={feeds.map((f) => `feed-${f.id}`)}
         defaultOpen={open.includes('feeds')}
       >
@@ -181,8 +209,10 @@ export default async function SourcesPage() {
       <CollapsibleSection
         id="manual"
         title="Manual"
-        blurb="Added by hand from the dashboard."
-        summary={manual.n > 0 ? inputsLine(manual) : 'Nothing yet'}
+        contents="Text and links you add yourself"
+        health={manual.n > 0 ? 'ok' : 'off'}
+        amount={manual.n > 0 ? amountOf(manual.n, 'item') : 'None added'}
+        latest={latestOf(manual.last)}
         defaultOpen={open.includes('manual')}
       >
         <div className="rounded-xl border border-edge bg-panel p-4 text-xs text-muted">
@@ -197,7 +227,7 @@ export default async function SourcesPage() {
         <CollapsibleSection
           id="planned"
           title="Coming later"
-          summary={planned.map((c) => c.name).join(', ')}
+          contents={someOf(planned.map((c) => c.name))}
           anchors={planned.map((c) => c.id)}
           defaultOpen={open.includes('planned')}
         >
