@@ -328,7 +328,8 @@ Configured in `vercel.json`. Requires `CRON_SECRET` env var.
 | Job | Schedule | What it does |
 |-----|----------|--------------|
 | `/api/cron/daily` | 6:30am UTC daily | Retries structuring for failed/unprocessed inputs, cleans expired sessions |
-| `/api/cron/synthesis` | 7:00am UTC Mondays | Polls RSS feeds, runs synthesis on recent inputs, generates narrative, sends digest email |
+| `/api/cron/synthesis` | 7:00am UTC Mondays | Polls RSS feeds, runs synthesis on recent inputs, generates narrative, drafts the newsletter |
+| `/api/cron/signals` | 9am New York time Tuesdays | Emails Signals to the team. Listed at 13:00 and 14:00 UTC for summer and winter time, and only runs at the right one. The newsletter is offered the same time when it is approved (`src/lib/send-time.ts`) |
 | `/api/cron/website` | 6:00am UTC Sundays | Reads the company website and, if it changed, proposes a new product description to approve in Settings |
 
 Edit `vercel.json` to change the schedule. Manual synthesis is available via the dashboard button or `POST /api/synthesis`.

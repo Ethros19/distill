@@ -4,14 +4,13 @@ import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { syntheses } from '@/lib/schema'
 import { runSynthesis } from '@/lib/synthesis'
-import { sendDigestEmail } from '@/lib/email'
 import { prepareNewsletter } from '@/lib/newsletter'
 import { pollAllDueFeeds } from '@/lib/feed-poller'
 import { buildLetters } from '@/lib/weekly-email'
 
 export const maxDuration = 300
 
-/** Weekly: synthesize the last 7 days and email Signals, and draft the newsletter. Failures return a 500 so they show up in Vercel. */
+/** Weekly: synthesize the last 7 days and draft the newsletter. Emails nobody: Signals goes out from ../signals, the newsletter when someone approves it. Failures return a 500 so they show up in Vercel. */
 export async function GET(request: NextRequest) {
   if (!hasBearer(request, process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -30,19 +29,16 @@ export async function GET(request: NextRequest) {
         reason: result.reason,
         inputCount: 0,
         signalCount: 0,
-        digestSent: false,
       })
     }
 
     const [run] = await db.select().from(syntheses).where(eq(syntheses.id, result.synthesisId))
     const { origin } = request.nextUrl
     const letters = await buildLetters(run, origin)
-    const emailResult = await sendDigestEmail({ signals: letters.signals, origin })
     // Only a draft: someone reads it and sends it
     const newsletter = letters.newsletter ? await prepareNewsletter(run, letters.newsletter, origin) : null
     // News came in but the newsletter couldn't be written: that is a failure, not a quiet week
-    const digestError = [
-      emailResult.error,
+    const draftError = [
       newsletter?.error,
       run.overview?.newsletter === null ? "The newsletter couldn't be written, so there is no draft" : null,
     ].filter(Boolean).join('; ')
@@ -52,11 +48,9 @@ export async function GET(request: NextRequest) {
       synthesisId: result.synthesisId,
       inputCount: result.inputCount,
       signalCount: result.signalCount,
-      digestSent: emailResult.sent,
-      recipients: emailResult.recipients,
       newsletter: newsletter?.status ?? 'none',
-      ...(digestError ? { digestError } : {}),
-    }, { status: digestError ? 500 : 200 })
+      ...(draftError ? { draftError } : {}),
+    }, { status: draftError ? 500 : 200 })
   } catch (error) {
     console.error('Weekly cron failed:', error)
     return NextResponse.json({

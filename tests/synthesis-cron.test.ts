@@ -17,7 +17,7 @@ vi.mock('@/lib/weekly-email', () => ({ buildLetters: (...args: unknown[]) => moc
 const mockPrepareNewsletter = vi.fn()
 vi.mock('@/lib/newsletter', () => ({ prepareNewsletter: (...args: unknown[]) => mockPrepareNewsletter(...args) }))
 
-// Mock email module
+// This job must never email anyone
 const mockSendDigestEmail = vi.fn()
 vi.mock('@/lib/email', () => ({
   sendDigestEmail: (...args: unknown[]) => mockSendDigestEmail(...args),
@@ -167,7 +167,6 @@ describe('Synthesis cron route', () => {
         reason: 'no inputs in period',
         inputCount: 0,
         signalCount: 0,
-        digestSent: false,
       })
     })
 
@@ -195,10 +194,9 @@ describe('Synthesis cron route', () => {
       mockRunSynthesis.mockResolvedValue({ status: 'completed', synthesisId: 'test-uuid', signalCount: 3, inputCount: 10 })
       mockDbSelectWhere.mockResolvedValue([run])
       mockBuildLetters.mockResolvedValue(letters)
-      mockSendDigestEmail.mockResolvedValue({ sent: true, recipients: ['a@b.com'] })
     })
 
-    it('sends the emails for this run and reports who got them', async () => {
+    it('emails nobody, so there is time to review', async () => {
       const response = await GET(makeRequest('Bearer test-secret'))
       expect(response.status).toBe(200)
       expect(await response.json()).toEqual({
@@ -206,12 +204,10 @@ describe('Synthesis cron route', () => {
         synthesisId: 'test-uuid',
         inputCount: 10,
         signalCount: 3,
-        digestSent: true,
-        recipients: ['a@b.com'],
         newsletter: 'none',
       })
       expect(mockBuildLetters).toHaveBeenCalledWith(run, 'http://localhost')
-      expect(mockSendDigestEmail).toHaveBeenCalledExactlyOnceWith({ signals: letters.signals, origin: 'http://localhost' })
+      expect(mockSendDigestEmail).not.toHaveBeenCalled()
       expect(mockPrepareNewsletter).not.toHaveBeenCalled()
       // The run itself is never rewritten
       expect(mockDbUpdateSet).not.toHaveBeenCalled()
@@ -225,21 +221,14 @@ describe('Synthesis cron route', () => {
       expect(mockPrepareNewsletter).toHaveBeenCalledWith(run, newsletter, 'http://localhost')
       const response = await GET(makeRequest('Bearer test-secret'))
       expect(response.status).toBe(500)
-      expect(await response.json()).toMatchObject({ digestSent: true, newsletter: 'failed', digestError: 'no access' })
+      expect(await response.json()).toMatchObject({ newsletter: 'failed', draftError: 'no access' })
     })
 
-    it('reports a newsletter that could not be written, and still sends Signals', async () => {
+    it('reports a newsletter that could not be written', async () => {
       mockDbSelectWhere.mockResolvedValue([{ ...run, overview: { newsletter: null } }])
       const response = await GET(makeRequest('Bearer test-secret'))
       expect(response.status).toBe(500)
-      expect(await response.json()).toMatchObject({ digestSent: true, digestError: expect.stringContaining('newsletter') })
-    })
-
-    it('returns 500 with the reason when the email fails, but keeps the synthesis', async () => {
-      mockSendDigestEmail.mockResolvedValue({ sent: false, recipients: [], error: 'domain is not verified' })
-      const response = await GET(makeRequest('Bearer test-secret'))
-      expect(response.status).toBe(500)
-      expect(await response.json()).toMatchObject({ status: 'completed', digestSent: false, digestError: 'domain is not verified' })
+      expect(await response.json()).toMatchObject({ draftError: expect.stringContaining('newsletter') })
     })
   })
 

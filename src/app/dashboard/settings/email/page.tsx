@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
 import { hasRole } from '@/lib/permissions'
 import { getEmailBrand, getEmailDesign } from '@/lib/weekly-email'
+import { SEND_WHEN } from '@/lib/send-time'
 import { EmailSettings } from './email-settings'
 
 export const metadata: Metadata = { title: 'Email settings | Distill' }
@@ -20,7 +21,7 @@ export default async function EmailSettingsPage() {
       <div>
         <h2 className="font-display text-xl text-ink">Email settings</h2>
         <p className="mt-1 text-sm text-dim">
-          Choose what goes in each weekly email and how it looks.
+          Choose what goes in each weekly email and how it looks. Signals goes to your team on {SEND_WHEN}. The newsletter goes out then too, once someone approves it.
           {hasRole(access.role, 'accountAdmin') && (
             <>
               {' '}Choose who gets Signals on the{' '}

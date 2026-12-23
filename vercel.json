@@ -10,6 +10,14 @@
       "schedule": "0 7 * * 1"
     },
     {
+      "path": "/api/cron/signals",
+      "schedule": "0 13 * * 2"
+    },
+    {
+      "path": "/api/cron/signals",
+      "schedule": "0 14 * * 2"
+    },
+    {
       "path": "/api/cron/granola",
       "schedule": "0 6 * * *"
     },

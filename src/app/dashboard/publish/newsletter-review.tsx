@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import type { Review, StoryPictures } from '@/lib/newsletter'
 import { showsAuthor } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
+import { SEND_WHEN, nextSend, sendLabel } from '@/lib/send-time'
 import { FIELD, PRIMARY, SECONDARY, people, type Act } from './act'
 import { Note, type NoteState } from './note'
 import { PicturesPanel } from './pictures-panel'
@@ -37,9 +38,11 @@ export function NewsletterReview({ review, pictures, people: team, you, yourEmai
   const [working, setWorking] = useState(false)
   const [doing, setDoing] = useState<string | null>(null)
   const [note, setNote] = useState<NoteState | null>(null)
-  const [step, setStep] = useState<'send' | 'schedule' | 'test' | 'refresh' | null>(null)
+  const [step, setStep] = useState<'approve' | 'send' | 'schedule' | 'test' | 'refresh' | null>(null)
   const [testTo, setTestTo] = useState(yourEmail)
   const [at, setAt] = useState('')
+  /** The usual time, unless a newer draft is written before it */
+  const [slot] = useState(() => nextSend(new Date()))
   const busy = working || refreshing
   const { draft } = review
   const readers = review.readers.filter((r) => !r.unsubscribed).length
@@ -89,7 +92,7 @@ export function NewsletterReview({ review, pictures, people: team, you, yourEmai
             {waiting && (
               <>
                 <span className="font-medium text-ink">Waiting for your review.</span>{' '}
-                {readers > 0 ? <>It goes to {readersLink} when you send it.</> : <>Nobody is on the list yet. <a href="#readers" className={LINK}>Add readers</a></>}
+                {readers > 0 ? <>It goes to {readersLink} once you approve it. {!slot && `Monday's synthesis writes a newer draft, for you to approve for ${SEND_WHEN}.`}</> : <>Nobody is on the list yet. <a href="#readers" className={LINK}>Add readers</a></>}
               </>
             )}
             {draft && !waiting && (
@@ -107,14 +110,21 @@ export function NewsletterReview({ review, pictures, people: team, you, yourEmai
 
         <div className="space-y-3 lg:max-w-sm">
           {!draft && <button onClick={() => makeDraft('send')} disabled={busy} className={PRIMARY}>{busy && doing === 'send' ? 'Writing\u2026' : 'Create draft'}</button>}
-          {waiting && step !== 'send' && step !== 'schedule' && step !== 'test' && (
+          {waiting && (step === null || step === 'refresh') && (
             <div className="flex flex-wrap gap-2 lg:justify-end">
-              <button onClick={() => setStep('send')} disabled={!canSend || busy} className={PRIMARY}>Send now</button>
-              <button onClick={() => setStep('schedule')} disabled={!canSend || busy} className={SECONDARY}>Schedule</button>
+              {slot && <button onClick={() => setStep('approve')} disabled={!canSend || busy} className={PRIMARY}>Approve for Tuesday</button>}
+              <button onClick={() => setStep('schedule')} disabled={!canSend || busy} className={SECONDARY}>{slot ? 'Another time' : 'Schedule'}</button>
+              <button onClick={() => setStep('send')} disabled={!canSend || busy} className={SECONDARY}>Send now</button>
               <button onClick={() => setStep('test')} disabled={takeUnsaved || draft.html === null || busy} className={SECONDARY}>Send a test</button>
             </div>
           )}
           {waiting && takeUnsaved && <p className="text-sm text-ink lg:text-right">Save your personal take first.</p>}
+          {waiting && step === 'approve' && slot && (
+            <Ask question={<>Send this newsletter to {people(readers)} on {sendLabel(slot)}?{pictures?.stale && ' It goes without the pictures you just changed.'}</>}>
+              <button onClick={() => act.run('send', { action: 'send', version: draft.version, at: slot.toISOString() }, 'Approved.')} disabled={busy || !canSend} className={PRIMARY}>{busy && doing === 'send' ? 'Approving\u2026' : 'Approve'}</button>
+              {cancel}
+            </Ask>
+          )}
           {waiting && step === 'send' && (
             <Ask question={<>Send this newsletter to {people(readers)} now? You can&apos;t undo it.{pictures?.stale && ' It goes without the pictures you just changed.'}</>}>
               <button onClick={() => act.run('send', { action: 'send', version: draft.version }, 'Sent.')} disabled={busy || !canSend} className={PRIMARY}>{busy && doing === 'send' ? 'Sending\u2026' : `Send to ${people(readers)}`}</button>
