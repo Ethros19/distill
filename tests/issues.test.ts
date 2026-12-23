@@ -23,7 +23,8 @@ vi.mock('@/lib/weekly-email', () => ({
   publicLinks: async () => new Map([['m1', { url: 'https://news.example/a', label: 'news.example' }]]),
 }))
 
-import { followBroadcast, publicIssues, publishByHand, publishIssue, unpublishIssue } from '@/lib/issues'
+import { draftIssue, editIssue, followBroadcast, liveIssue, publicIssues, publishByHand, publishIssue, unpublishIssue } from '@/lib/issues'
+import { IssueEditSchema } from '@/lib/newsletter-page'
 
 const story = (title: string, market: string[], help?: string) => ({ title, what: 'W', why: 'Y', market, ...(help ? { help, helpFrom: ['Secret: feature'] } : {}) })
 const NOW = Date.parse('2026-12-24T09:00:00Z')
@@ -90,6 +91,63 @@ describe('publishing an issue', () => {
     expect(JSON.stringify(issue)).not.toContain('user-1')
     await unpublishIssue('r', true)
     expect(state.saved.get('r')).toEqual({ take: 'Mine', by, off: true })
+  })
+})
+
+describe('correcting an issue', () => {
+  const edit = (patch: object = {}) =>
+    IssueEditSchema.parse({
+      headline: 'Tulips', intro: 'I', correction: 'It was tulips.', take: '',
+      items: [{ from: 1, title: 'Two', what: 'Fixed', why: '', help: 'We help', helpPage: 'acme.example/new', sources: ['other.example/b'], picture: true }, { from: 0, title: 'One', what: 'W', why: 'Y', help: '', sources: ['https://news.example/a'], picture: true }],
+      also: [], headlines: [{ title: 'A line' }], ...patch,
+    })
+
+  it('changes what readers see, but not its address, day or count', async () => {
+    state.saved.set('r', { take: 'Mine' })
+    await publishIssue('r', '2026-12-20T09:00:00.000Z')
+    const result = await editIssue('r', edit(), null)
+    const [issue] = await publicIssues()
+    expect(result).toEqual({ editedAt: issue.editedAt })
+    expect(issue).toMatchObject({ slug: '2026-12-20-roses', at: '2026-12-20T09:00:00.000Z', headline: 'Tulips', correction: 'It was tulips.', read: { count: 1, headlines: [{ title: 'A line' }] } })
+    expect(issue).not.toHaveProperty('take')
+    expect(issue.items).toEqual([
+      { title: 'Two', what: 'Fixed', help: 'We help', helpPage: 'https://acme.example/new', sources: [{ url: 'https://other.example/b', label: 'other.example' }] },
+      // Its picture stays with its story when the order changes
+      { title: 'One', what: 'W', why: 'Y', picture: { kind: 'drawn', path: '/email-graphic/x.png', alt: 'A rose' }, sources: [{ url: 'https://news.example/a', label: 'news.example' }] },
+    ])
+  })
+
+  it('refuses a change to a copy someone else has changed since', async () => {
+    await publishIssue('r')
+    await editIssue('r', edit(), null)
+    expect(await editIssue('r', edit({ headline: 'Mine' }), null)).toBe('changed')
+    expect(await live()).toEqual(['Tulips'])
+  })
+
+  it('only works on an issue the public can see', async () => {
+    expect(await editIssue('r', edit(), null)).toBe('gone')
+    await followBroadcast('r', cast('scheduled', '2026-12-25 09:00:00.000+00'))
+    expect([await editIssue('r', edit(), null), await liveIssue('r')]).toEqual(['gone', null])
+  })
+
+  it('survives being taken off and put back, and being sent afterwards', async () => {
+    await publishIssue('r', '2026-12-20T09:00:00.000Z')
+    await editIssue('r', edit(), null)
+    await unpublishIssue('r', true)
+    expect(await live()).toEqual([])
+    expect((await draftIssue('r'))?.headline).toBe('Tulips')
+    await unpublishIssue('r', true)
+    await publishByHand('r')
+    expect((await publicIssues())[0]).toMatchObject({ headline: 'Tulips', at: '2026-12-20T09:00:00.000Z' })
+    await publishIssue('r')
+    expect(await live()).toEqual(['Tulips'])
+  })
+
+  it('needs a story, its words and real links', () => {
+    const fails = (patch: object) => { try { edit(patch) } catch (e) { return (e as { issues: { message: string }[] }).issues[0].message } }
+    expect(fails({ items: [] })).toMatch('Keep at least one story')
+    expect(fails({ headline: ' ' })).toBe('Enter a headline.')
+    expect(fails({ also: [{ text: 'A', sources: ['javascript:alert(1)'] }] })).toBe('Enter a full web address')
   })
 })
 

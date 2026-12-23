@@ -63,6 +63,7 @@ article,.message{max-width:740px;margin:auto;padding:clamp(32px,5vw,60px) 18px}a
 .by{display:flex;gap:12px;align-items:center;margin-top:24px;font-size:15px;line-height:1.4}.by img{width:44px;height:44px;border-radius:50%;object-fit:cover}
 .take{background:var(--mark);color:var(--markink);padding:24px 26px;border-radius:6px;margin-top:32px}.take p{margin-top:10px}.who{display:flex;gap:16px;align-items:center}.who img{width:64px;height:64px;border-radius:50%;object-fit:cover}.take .who p{margin-top:2px;font-size:15px}
 .story{padding:28px 0;border-top:1px solid var(--line)}.story:first-of-type{margin-top:32px}.story p{margin-top:10px}.story h2{font-size:25px;line-height:1.18}.story img{display:block;max-width:100%;height:auto;border-radius:6px;margin-block:16px}.src{font-size:15px;color:var(--soft)}
+.fix{border-left:4px solid var(--ink);padding-left:18px;margin-top:28px;font-size:16px}
 .end{border-top:1px solid var(--line);padding-top:28px}.more{margin-top:48px}.more h2{font-size:25px}.more li{padding:12px 0}
 @media(max-width:800px){.hero,.latest .w,.how{grid-template-columns:minmax(0,1fr)}.how img{width:120px;height:120px}.past a{grid-template-columns:minmax(0,1fr);gap:4px}}`
 
@@ -154,6 +155,8 @@ function takeHead({ base, page }: NewsView, { takeBy }: PublishedIssue): string 
   return `<div class="who">${takeBy.photo ? `<img src="${esc(`${base}/headshot/${takeBy.photo}`)}" alt="" width="64" height="64">` : ''}<div>${heading}${fullName(takeBy.name) ? `<p>${esc(takeBy.name)}</p>` : ''}</div></div>`
 }
 
+const correctionNote = ({ correction }: PublishedIssue) => (correction ? `<div class="fix"><p><strong>Correction</strong></p>${typed(correction)}</div>` : '')
+
 /** One issue in full */
 export function renderIssue(view: NewsView, issue: PublishedIssue, others: PublishedIssue[] = []): string {
   const { page, base, name, company, photo } = view
@@ -168,11 +171,12 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, others: Publi
     headline: issue.headline,
     description: issue.intro,
     datePublished: issue.at,
+    ...(issue.editedAt ? { dateModified: issue.editedAt } : {}),
     mainEntityOfPage: `${base}${path}`,
     ...(page.author ? { author: { '@type': 'Person', name: page.author } } : {}),
     ...(company ? { publisher: { '@type': 'Organization', name: company } } : {}),
   }
-  const body = `<article><p class="date">${a(base, name)}, ${date(issue.at)}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}
+  const body = `<article><p class="date">${a(base, name)}, ${date(issue.at)}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}${correctionNote(issue)}
 ${issue.take ? `<aside class="take">${takeHead(view, issue)}${typed(issue.take)}</aside>` : ''}
 ${stories.join('\n')}
 ${issue.also.length > 0 ? `<section class="story"><h2>Also this week</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
@@ -199,6 +203,7 @@ export function renderForPasting(view: NewsView, issue: PublishedIssue): string 
   const h2 = (text: string) => `<h2>${esc(text)}</h2>`
   return [
     `<p>${esc(issue.intro)}</p>`,
+    correctionNote(issue).replace(' class="fix"', ''),
     issue.take ? h2(takeTitle(issue.takeBy?.name ?? page.author)) + (issue.takeBy?.photo ? `<p><img src="${esc(`${base}/headshot/${issue.takeBy.photo}`)}" alt="${esc(issue.takeBy.name)}" width="96" height="96"></p>` : '') + typed(issue.take) : '',
     ...issue.items.map((i) => storyParts(view, i).replace(' class="src"', '').replace(' loading="lazy"', '')),
     issue.also.length > 0 ? h2('Also this week') + issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources).replace(' class="src"', '')}`).join('') : '',
@@ -208,5 +213,5 @@ export function renderForPasting(view: NewsView, issue: PublishedIssue): string 
 
 export function renderSitemap({ base }: NewsView, issues: PublishedIssue[]): string {
   const url = (loc: string, at?: string) => `<url><loc>${esc(loc)}</loc>${at ? `<lastmod>${at.slice(0, 10)}</lastmod>` : ''}</url>`
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${url(base, issues[0]?.at)}${issues.map((i) => url(`${base}/${i.slug}`, i.at)).join('')}</urlset>`
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${url(base, issues[0]?.at)}${issues.map((i) => url(`${base}/${i.slug}`, i.editedAt ?? i.at)).join('')}</urlset>`
 }

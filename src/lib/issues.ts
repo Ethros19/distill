@@ -3,7 +3,7 @@ import { appUrl } from './app-url'
 import { db } from './db'
 import type { EmailDesign } from './email-design'
 import type { NewsView } from './news-html'
-import type { Headline, PageSettings, Picture, PublishedIssue } from './newsletter-page'
+import { applyEdit, type Headline, type IssueEdit, type PageSettings, type Picture, type PublishedIssue } from './newsletter-page'
 import { allSavedIssues, getPage, getSavedIssue, photoVersion, saveIssue, type SavedIssue } from './page-store'
 import { storyExtras, type StoryExtras } from './story-pictures'
 import { authorNow } from './people'
@@ -170,6 +170,8 @@ async function freeze(run: Run, design: EmailDesign, at: string, saved: SavedIss
 export async function publishIssue(id: string, at = new Date().toISOString(), scheduled = false): Promise<boolean> {
   const [run, saved, design] = await Promise.all([getRun(id), getSavedIssue(id), getEmailDesign()])
   if (!run) return false
+  // Someone put this one on the page and corrected it before the email went out
+  if (saved.page?.editedAt) return true
   const page = await freeze(run, design, at, saved)
   await saveIssue(id, { ...written(saved), page: { ...page, ...(scheduled ? { scheduled } : {}) } })
   return true
@@ -177,13 +179,37 @@ export async function publishIssue(id: string, at = new Date().toISOString(), sc
 
 /** Puts an issue on the page by hand, under the day it was written, so older ones added later stay in order */
 export async function publishByHand(id: string): Promise<boolean> {
-  const run = await getRun(id)
+  const [run, saved] = await Promise.all([getRun(id), getSavedIssue(id)])
+  if (saved.edited) {
+    await saveIssue(id, { ...written(saved), page: saved.edited })
+    return true
+  }
   return run ? publishIssue(id, run.createdAt.toISOString()) : false
 }
 
 /** Takes an issue off the page. By hand, it stays off. */
 export async function unpublishIssue(id: string, byHand: boolean): Promise<void> {
-  await saveIssue(id, { ...written(await getSavedIssue(id)), ...(byHand ? { off: true } : {}) })
+  const saved = await getSavedIssue(id)
+  const { page = saved.edited } = saved
+  await saveIssue(id, { ...written(saved), ...(byHand ? { off: true, ...(page?.editedAt ? { edited: page } : {}) } : {}) })
+}
+
+const isLive = (page: PublishedIssue | undefined, now = Date.now()): page is PublishedIssue => page !== undefined && Date.parse(page.at) <= now
+
+/** An issue the public can see now, to change. Null for any other: the email decides what those say. */
+export async function liveIssue(id: string): Promise<PublishedIssue | null> {
+  const { page } = await getSavedIssue(id)
+  return isLive(page) ? page : null
+}
+
+/** Corrects an issue that is on the page. The email that went out stays as it was. was: when the copy being changed was last changed. */
+export async function editIssue(id: string, edit: IssueEdit, was: string | null): Promise<{ editedAt: string } | 'gone' | 'changed'> {
+  const saved = await getSavedIssue(id)
+  if (!isLive(saved.page)) return 'gone'
+  if ((saved.page.editedAt ?? null) !== was) return 'changed'
+  const editedAt = new Date().toISOString()
+  await saveIssue(id, { ...saved, page: { ...applyEdit(saved.page, edit), editedAt } })
+  return { editedAt }
 }
 
 /** Keeps the page in step with a newsletter that was sent, scheduled or cancelled, in Distill or in Resend */
@@ -225,7 +251,8 @@ export async function listIssues(now = Date.now()): Promise<IssueRow[]> {
     allSavedIssues(),
   ])
   const rows = new Map<string, IssueRow>(runs.map((r) => [r.id, { id: r.id, headline: r.headline, date: r.createdAt.toISOString(), state: 'off' }]))
-  for (const [id, { page }] of saved) {
+  for (const [id, { page, edited }] of saved) {
+    if (edited) rows.set(id, { id, headline: edited.headline, date: edited.at, state: 'off' })
     if (page) rows.set(id, { id, headline: page.headline, date: page.at, slug: page.slug, state: Date.parse(page.at) <= now ? 'live' : 'scheduled' })
   }
   return [...rows.values()].sort((a, b) => b.date.localeCompare(a.date))
@@ -236,7 +263,7 @@ export async function draftIssue(id?: string): Promise<PublishedIssue | null> {
   const [newest] = id ? [{ id }] : await db.select({ id: syntheses.id }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(1)
   if (!newest) return null
   const [run, saved, design] = await Promise.all([getRun(newest.id), getSavedIssue(newest.id), getEmailDesign()])
-  return saved.page ?? (run ? freeze(run, design, new Date().toISOString(), saved) : null)
+  return saved.page ?? saved.edited ?? (run ? freeze(run, design, new Date().toISOString(), saved) : null)
 }
 
 /** Where readers find the page */

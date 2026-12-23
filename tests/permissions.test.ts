@@ -13,6 +13,7 @@ describe('requiredRole', () => {
     ['GET', '/dashboard/publish', 'user'],
     ['GET', '/dashboard/publish/linkedin', 'user'],
     ['GET', '/dashboard/publish/web-page', 'contentAdmin'],
+    ['GET', '/dashboard/publish/web-page/some-issue', 'contentAdmin'],
     ['GET', '/dashboard/publish/tone', 'contentAdmin'],
     ['POST', '/api/settings/newsletter/linkedin', 'user'],
     ['POST', '/api/settings/newsletter', 'contentAdmin'],

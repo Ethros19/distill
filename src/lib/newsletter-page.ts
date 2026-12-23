@@ -92,4 +92,68 @@ export interface PublishedIssue {
   items: { title: string; what: string; why?: string; help?: string; helpPage?: string; picture?: Picture; sources: Source[] }[]
   also: { text: string; sources: Source[] }[]
   read: { count: number; headlines: Headline[] }
+  /** Tells readers what was put right */
+  correction?: string
+  /** When someone last changed it by hand */
+  editedAt?: string
+}
+
+const words = text(5000)
+const needed = (what: string) => z.string().trim().min(1, `Enter ${what}.`).max(5000)
+const links = z.array(link.refine((v) => v !== '', 'Enter a full web address')).max(20).transform((urls) => [...new Set(urls)])
+
+/** What can be changed in an issue that is on the page. Its address and date stay, so links to it keep working. */
+export const IssueEditSchema = z.object({
+  headline: needed('a headline'),
+  intro: words,
+  correction: words,
+  take: words,
+  items: z
+    .array(
+      z.object({
+        /** Its place among the stories as they are now, which is where its picture comes from */
+        from: z.number().int().min(0),
+        title: needed('a title'),
+        what: needed('what happened'),
+        why: words,
+        help: words,
+        helpPage: link,
+        sources: links,
+        picture: z.boolean(),
+      }),
+    )
+    .min(1, 'Keep at least one story. To remove the whole issue, take it off the page.')
+    .max(50),
+  also: z.array(z.object({ text: needed('some text'), sources: links })).max(50),
+  headlines: z.array(z.object({ title: needed('a title'), mark: z.enum(['in', 'help']).optional() })).max(50),
+})
+export type IssueEdit = z.infer<typeof IssueEditSchema>
+
+/** The issue with these changes. Pictures can only be kept or taken out. */
+export function applyEdit(issue: PublishedIssue, edit: IssueEdit): PublishedIssue {
+  const named = (urls: string[], before: Source[] = []) => urls.map((url) => before.find((s) => s.url === url) ?? { url, label: new URL(url).hostname.replace(/^www\./, '') })
+  const { slug, at, scheduled, takeBy, read, editedAt } = issue
+  return {
+    slug,
+    at,
+    ...(scheduled ? { scheduled } : {}),
+    ...(editedAt ? { editedAt } : {}),
+    headline: edit.headline,
+    intro: edit.intro,
+    ...(edit.correction ? { correction: edit.correction } : {}),
+    ...(edit.take ? { take: edit.take, ...(takeBy ? { takeBy } : {}) } : {}),
+    items: edit.items.map(({ from, title, what, why, help, helpPage, sources, picture }) => {
+      const before = issue.items[from]
+      return {
+        title,
+        what,
+        ...(why ? { why } : {}),
+        ...(help ? { help, ...(helpPage ? { helpPage } : {}) } : {}),
+        ...(picture && before?.picture ? { picture: before.picture } : {}),
+        sources: named(sources, before?.sources),
+      }
+    }),
+    also: edit.also.map(({ text, sources }) => ({ text, sources: named(sources, issue.also.flatMap((a) => a.sources)) })),
+    read: { ...read, headlines: edit.headlines },
+  }
 }

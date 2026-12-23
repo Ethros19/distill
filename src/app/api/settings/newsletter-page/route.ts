@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { EmailDesignSchema } from '@/lib/email-design'
-import { draftIssue, newsView, publicIssues, publishByHand, unpublishIssue } from '@/lib/issues'
+import { draftIssue, editIssue, liveIssue, newsView, publicIssues, publishByHand, unpublishIssue } from '@/lib/issues'
 import { renderForPasting, renderIssue, renderPage } from '@/lib/news-html'
-import { PageSettingsSchema } from '@/lib/newsletter-page'
+import { IssueEditSchema, PageSettingsSchema, applyEdit } from '@/lib/newsletter-page'
 import { getPhoto, isPhoto, savePage, savePhoto } from '@/lib/page-store'
 import { getEmailDesign, saveEmailDesign } from '@/lib/weekly-email'
 
@@ -17,13 +17,24 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('publish'), id: z.uuid() }),
   z.object({ action: z.literal('remove'), id: z.uuid() }),
   z.object({ action: z.literal('copy'), id: z.uuid() }),
+  z.object({ action: z.literal('preview-issue'), id: z.uuid(), edit: IssueEditSchema }),
+  z.object({ action: z.literal('edit'), id: z.uuid(), edit: IssueEditSchema, was: z.string().max(40).nullable() }),
 ])
+
+const OFF = 'This issue is no longer on the page, so it can\'t be changed here. Go back to Web page.'
+/** Where in an issue something is wrong, such as "Story 2: " */
+const place = ([, list, n]: PropertyKey[]) => (typeof n !== 'number' ? '' : `${list === 'items' ? 'Story' : list === 'also' ? 'Also this week, line' : 'What you read, line'} ${n + 1}: `)
+
+/** The photo's own address only works once the page is on */
+const withPhoto = (html: string, { base, photo: path }: { base: string; photo: string | null }, photo: { type: string; bytes: Buffer } | null) =>
+  photo ? html.replaceAll(`${base}/${path}`, () => `data:${photo.type};base64,${photo.bytes.toString('base64')}`) : html
 
 /** The newsletter's public page. Content Admins only: see lib/permissions.ts. */
 export async function POST(request: NextRequest) {
   const parsed = Schema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {
     const { path, message } = parsed.error.issues[0]
+    if (path[0] === 'edit') return NextResponse.json({ error: `${place(path)}${message}` }, { status: 422 })
     return NextResponse.json({ error: message, field: path.at(-1) }, { status: 422 })
   }
   const body = parsed.data
@@ -43,8 +54,19 @@ export async function POST(request: NextRequest) {
         // Pictures come from here, wherever the page will be
         const here = { ...view, base: `${origin}/news` }
         const html = body.show === 'issue' && draft ? renderIssue(here, draft) : renderPage(here, shown)
-        // The photo's own address only works once the page is on
-        return NextResponse.json({ html: photo ? html.replaceAll(`${here.base}/${view.photo}`, () => `data:${photo.type};base64,${photo.bytes.toString('base64')}`) : html })
+        return NextResponse.json({ html: withPhoto(html, here, photo) })
+      }
+      case 'preview-issue': {
+        const [view, issue, photo] = await Promise.all([newsView(origin), liveIssue(body.id), getPhoto()])
+        if (!issue) return NextResponse.json({ error: OFF }, { status: 404 })
+        const here = { ...view, base: `${origin}/news` }
+        return NextResponse.json({ html: withPhoto(renderIssue(here, applyEdit(issue, body.edit)), here, photo) })
+      }
+      case 'edit': {
+        const result = await editIssue(body.id, body.edit, body.was)
+        if (result === 'gone') return NextResponse.json({ error: OFF }, { status: 404 })
+        if (result === 'changed') return NextResponse.json({ error: 'Someone else changed this issue after you opened it. Copy your changes, then reload the page.' }, { status: 409 })
+        return NextResponse.json(result)
       }
       case 'photo':
         await savePhoto(body.photo)

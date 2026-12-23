@@ -93,6 +93,16 @@ describe('one issue', () => {
   })
 })
 
+it('says when an issue was corrected, to readers and search engines', () => {
+  const corrected = issue({ correction: 'It was <b>five</b>.', editedAt: '2027-01-03T10:00:00.000Z' })
+  const html = renderIssue(view(), corrected)
+  expect(html).toContain('<strong>Correction</strong></p><p>It was &lt;b&gt;five&lt;/b&gt;.</p>')
+  expect(html).toContain('"dateModified":"2027-01-03T10:00:00.000Z"')
+  expect(renderForPasting(view(), corrected)).toContain('Correction')
+  expect(renderSitemap(view(), [corrected])).toContain('<lastmod>2027-01-03</lastmod>')
+  expect(renderIssue(view(), issue())).not.toMatch(/Correction|dateModified/)
+})
+
 it('lists every issue for search engines', () => {
   const xml = renderSitemap(view(), [issue()])
   expect(xml).toContain('<loc>https://acme.example/news/2026-12-23-roses</loc><lastmod>2026-12-23</lastmod>')

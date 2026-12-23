@@ -16,6 +16,8 @@ export interface SavedIssue {
   /** Who wrote it. Without this it is from the author named on the page. */
   by?: TakeAuthor
   page?: PublishedIssue
+  /** Its corrected copy, kept while it is off the page */
+  edited?: PublishedIssue
   /** Taken off the page by hand, so sending doesn't put it back */
   off?: boolean
 }

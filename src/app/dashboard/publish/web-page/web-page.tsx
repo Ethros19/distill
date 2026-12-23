@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { IssueRow } from '@/lib/issues'
 import { pageDefaults, type PageSettings } from '@/lib/newsletter-page'
@@ -262,7 +263,7 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
 
       <section className="space-y-3 rounded-xl border border-edge bg-panel p-5">
         <h4 className="text-sm font-medium text-ink">Issues</h4>
-        <p className="text-sm text-dim">Copy for my website copies an issue with its headings and links, ready to paste into a blog on any site.</p>
+        <p className="text-sm text-dim">Copy for my website copies an issue with its headings and links, ready to paste into a blog on any site. To correct an issue that is on the page, choose Edit.</p>
         {issues.length === 0 ? (
           <p className="text-sm text-dim">There isn&apos;t a newsletter yet. One is written with each weekly synthesis that finds market news.</p>
         ) : (
@@ -274,6 +275,7 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
                   <p className="text-xs text-muted">{day(issue.date)}, {issue.state === 'live' ? 'on the page' : issue.state === 'scheduled' ? 'goes on the page when it is sent' : 'not on the page'}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-4">
+                  {issue.state === 'live' && <Link href={`/dashboard/publish/web-page/${issue.id}`} aria-label={`Edit ${issue.headline}`} className={LINK}>Edit</Link>}
                   <button onClick={() => copy(issue.id)} className={LINK}>{copied === issue.id ? 'Copied' : 'Copy for my website'}</button>
                   {issue.state === 'off' ? (
                     <button onClick={() => run(`issue-${issue.id}`, async () => { await post({ action: 'publish', id: issue.id }); return saved.page.on ? 'It is on the page. That can take a minute to show.' : "It is on the page, which isn't public yet." })} disabled={working} className={LINK}>Put on the page</button>
