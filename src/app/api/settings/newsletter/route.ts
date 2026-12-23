@@ -1,16 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
-import { NewsletterError, addReaders, approveDraft, chooseList, draftLatest, removeReader, renameReader } from '@/lib/newsletter'
+import { NewsletterError, addReaders, approveDraft, chooseList, draftLatest, removeReader, renameReader, rewriteLatest } from '@/lib/newsletter'
 import { hasRole } from '@/lib/permissions'
+import { STRATEGY_MAX } from '@/lib/strategy'
+import { saveStrategy } from '@/lib/strategy-settings'
 
-export const maxDuration = 60
+export const maxDuration = 120
 
 const Name = z.string().trim().max(100).default('')
 const Reader = z.object({ email: z.string().trim().pipe(z.email('Check the email address.')), firstName: Name, lastName: Name })
 
 const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('draft') }),
+  z.object({ action: z.literal('strategy'), strategy: z.string().trim().max(STRATEGY_MAX) }),
+  z.object({ action: z.literal('rewrite') }),
   // Null makes a new list
   z.object({ action: z.literal('list'), listId: z.string().min(1).max(100).nullable() }),
   z.object({
@@ -38,6 +42,8 @@ export async function POST(request: NextRequest) {
   }
   try {
     if (body.action === 'draft') await draftLatest(request.nextUrl.origin)
+    else if (body.action === 'strategy') await saveStrategy(body.strategy)
+    else if (body.action === 'rewrite') await rewriteLatest(request.nextUrl.origin)
     else if (body.action === 'list') await chooseList(body.listId)
     else if (body.action === 'add') await addReaders(body.readers)
     else if (body.action === 'rename') await renameReader(body.reader)

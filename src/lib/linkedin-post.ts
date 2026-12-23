@@ -3,11 +3,14 @@ import { z } from 'zod'
 import { getWorkspaceProfile } from './company-config'
 import { db } from './db'
 import { drawCard } from './linkedin-card'
-import { FIGURE_MAX, LINE_MAX, VOICES, type Voice } from './linkedin-voice'
+import { FIGURE_MAX, HEX, LINE_MAX, VOICES, type Voice } from './linkedin-voice'
 import { buildLinkedInPrompt, linkedInSystemPrompt } from './llm/linkedin-prompt'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import type { Newsletter } from './overview'
 import { settings, syntheses } from './schema'
+import { strategyRules } from './strategy'
+import { getStrategy } from './strategy-settings'
+import { getWordingRules } from './wording-settings'
 import { getEmailDesign, getEmailLogo, publicLinks } from './weekly-email'
 
 /**
@@ -31,7 +34,8 @@ const PostSchema = z.object({
   text: z.string(),
   /** The story it is about, counted from 1 as in storiesOf */
   story: z.number().int(),
-  image: ImageSchema.extend({ line: z.string() }),
+  /** Without a colour, the card is in the company's */
+  image: ImageSchema.extend({ line: z.string(), color: z.string().regex(HEX).optional() }),
   /** Published pages behind the stories it uses */
   sources: z.array(z.object({ url: z.string(), label: z.string() })),
 })
@@ -65,6 +69,7 @@ async function save(userId: string, saved: Saved): Promise<void> {
     .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } })
 }
 
+/** A newsletter that was written again counts as a new one, since its stories may have moved */
 async function latest(): Promise<{ id: string; newsletter: Newsletter } | null> {
   const [run] = await db
     .select({ id: syntheses.id, overview: syntheses.overview })
@@ -72,7 +77,7 @@ async function latest(): Promise<{ id: string; newsletter: Newsletter } | null> 
     .where(sql`jsonb_typeof(${syntheses.overview} -> 'newsletter') = 'object'`)
     .orderBy(desc(syntheses.createdAt))
     .limit(1)
-  return run?.overview?.newsletter ? { id: run.id, newsletter: run.overview.newsletter } : null
+  return run?.overview?.newsletter ? { id: [run.id, run.overview.newsletter.rewrittenAt].filter(Boolean).join(':'), newsletter: run.overview.newsletter } : null
 }
 
 /** In the order the prompt numbers them */
@@ -89,6 +94,8 @@ export interface LinkedInPosts {
   /** The story Distill would pick, once it has been asked */
   suggested: number | null
   posts: Partial<Record<Voice, Post>>
+  /** The company's colour, from the email settings */
+  brandColor: string
   companyName: string | null
   /** The company's page, when it is in the email settings */
   companyPage: string | null
@@ -103,6 +110,7 @@ export async function getLinkedInPosts(userId: string): Promise<LinkedInPosts> {
     stories: run ? storiesOf(run.newsletter).map((s) => s.title) : [],
     suggested: current?.suggested ?? null,
     posts: current?.posts ?? {},
+    brandColor: design.look.color,
     companyName: companyName ?? null,
     companyPage: design.newsletter.socials.linkedin || null,
   }
@@ -120,21 +128,23 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
   // Numbers only mean something within one newsletter
   if (choice && (choice.synthesisId !== run.id || !stories[choice.story - 1])) throw new LinkedInPostError('A newer newsletter has been written. Reload the page and choose a story again.')
 
-  const [{ companyName }, provider] = await Promise.all([getWorkspaceProfile(), getLLMProviderAsync()])
+  const [{ companyName }, provider, strategy, wording] = await Promise.all([getWorkspaceProfile(), getLLMProviderAsync(), getStrategy(), getWordingRules()])
   const answer = parsePost(
-    await provider.generateText({ system: linkedInSystemPrompt(voice), prompt: buildLinkedInPrompt(run.newsletter, companyName, choice?.story), quality: 'best' }),
+    await provider.generateText({ system: linkedInSystemPrompt(voice) + strategyRules(strategy) + wording, prompt: buildLinkedInPrompt(run.newsletter, companyName, choice?.story), quality: 'best' }),
   )
   const used = [...new Set([...(choice ? [choice.story] : []), ...answer.stories])].filter((n) => stories[n - 1])
   if (used.length === 0) throw new Error('The post named no story from the newsletter')
   const links = [...(await publicLinks({ items: [], also: used.map((n) => ({ text: '', market: stories[n - 1].market })) })).values()]
+  const saved = await readSaved(userId)
+  // The last colour chosen for this voice, also from an earlier week
+  const color = saved?.posts[voice]?.image.color
   const post: Post = {
     text: answer.paragraphs.join('\n\n'),
     story: used[0],
-    image: { ...answer.image, figure: answer.image.figure.slice(0, FIGURE_MAX), line: answer.image.line.slice(0, LINE_MAX) },
+    image: { ...answer.image, figure: answer.image.figure.slice(0, FIGURE_MAX), line: answer.image.line.slice(0, LINE_MAX), color },
     sources: [...new Map(links.map((l) => [l.url, l])).values()],
   }
 
-  const saved = await readSaved(userId)
   const current = saved?.synthesisId === run.id ? saved : null
   const suggested = choice ? current?.suggested : used[0]
   await save(userId, { synthesisId: run.id, suggested, posts: { ...current?.posts, [voice]: post } })
@@ -142,12 +152,12 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
 }
 
 /** Keep someone's edits. Refused once a newer newsletter has replaced the one they were written from. */
-export async function editLinkedInPost(userId: string, synthesisId: string, voice: Voice, edit: { text: string; figure: string; line: string }): Promise<void> {
+export async function editLinkedInPost(userId: string, synthesisId: string, voice: Voice, edit: { text: string; figure: string; line: string; color?: string }): Promise<void> {
   const saved = await readSaved(userId)
   const post = saved?.posts[voice]
   if (!saved || !post || saved.synthesisId !== synthesisId) throw new LinkedInPostError("Your changes weren't saved because this post was replaced. Copy your text, then reload the page.")
-  const { text, figure, line } = edit
-  await save(userId, { ...saved, posts: { ...saved.posts, [voice]: { ...post, text, image: { ...post.image, figure, line } } } })
+  const { text, figure, line, color } = edit
+  await save(userId, { ...saved, posts: { ...saved.posts, [voice]: { ...post, text, image: { ...post.image, figure, line, color } } } })
 }
 
 /** The card for a saved post, as a PNG. Null when there is no post. */
@@ -155,7 +165,7 @@ export async function drawLinkedInImage(userId: string, voice: Voice): Promise<A
   const post = (await readSaved(userId))?.posts[voice]
   if (!post) return null
   const [{ companyName }, { look }, logo] = await Promise.all([getWorkspaceProfile(), getEmailDesign(), getEmailLogo()])
-  const card = { ...post.image, color: look.color, companyName }
+  const card = { ...post.image, color: post.image.color ?? look.color, companyName }
   if (look.logo && logo) {
     try {
       return await drawCard({ ...card, logo: `data:${logo.type};base64,${logo.bytes.toString('base64')}` })

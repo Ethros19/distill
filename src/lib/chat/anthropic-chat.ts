@@ -61,6 +61,8 @@ export async function getChatClient(): Promise<{ client: Anthropic; model: strin
 export function buildSystemPrompt(
   signalContext: string,
   profile: { companyName?: string; productContext?: string } = {},
+  /** From wordingRules */
+  wording = '',
 ): string {
   const orgLine = profile.companyName ? ` You are assisting the team at ${profile.companyName}.` : ''
   const positioning = profile.companyName ? `${profile.companyName}'s positioning` : 'the team’s positioning'
@@ -87,7 +89,7 @@ Grounding:
 
 Style:
 - Be concise and specific. Name exact signals and cite their strength and status; attribute market claims to the briefing or industry inputs.
-- Use light Markdown: short paragraphs, **bold** for signal/trend names, and bullet lists when enumerating. Lead with the answer, then supporting detail.${productBlock}
+- Use light Markdown: short paragraphs, **bold** for signal/trend names, and bullet lists when enumerating. Lead with the answer, then supporting detail.${productBlock}${wording}
 
 <workspace_snapshot>
 ${signalContext}

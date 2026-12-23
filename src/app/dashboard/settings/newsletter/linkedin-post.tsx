@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { LinkedInPosts, Post } from '@/lib/linkedin-post'
 import { FIGURE_MAX, LINE_MAX, POST_MAX, VOICES, type Voice } from '@/lib/linkedin-voice'
@@ -9,6 +9,10 @@ const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white h
 const SECONDARY = 'rounded-lg border border-edge px-4 py-2 text-sm font-medium text-dim hover:border-accent/40 hover:text-accent disabled:opacity-50'
 const FIELD = 'mt-1 block w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm font-normal text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:opacity-60'
 const ENDPOINT = '/api/settings/newsletter/linkedin'
+const PLAIN = [
+  { label: 'Black', color: '#141414' },
+  { label: 'White', color: '#ffffff' },
+]
 const FEED = 'https://www.linkedin.com/feed/'
 
 async function send(body: object): Promise<{ post?: Post; suggested?: number | null }> {
@@ -18,10 +22,10 @@ async function send(body: object): Promise<{ post?: Post; suggested?: number | n
   return data
 }
 
-const edits = ({ text, image: { figure, line } }: Post) => ({ text, figure, line })
+const edits = ({ text, image: { figure, line, color } }: Post) => ({ text, figure, line, color })
 const same = (a: Post, b: Post | undefined) => b !== undefined && JSON.stringify(edits(a)) === JSON.stringify(edits(b))
 
-export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion, posts: saved, companyName, companyPage }: LinkedInPosts) {
+export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion, posts: saved, companyName, companyPage, brandColor }: LinkedInPosts) {
   const router = useRouter()
   const [voice, setVoice] = useState<Voice>('me')
   const [posts, setPosts] = useState(saved)
@@ -79,7 +83,8 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
   const change = (part: Partial<Post>) => post && setPosts((all) => ({ ...all, [voice]: { ...post, ...part } }))
 
   /** False when there were changes and they couldn't be saved */
-  async function keep(): Promise<boolean> {
+  async function keep(changed?: Post): Promise<boolean> {
+    const post = changed ?? posts[voice]
     if (!post || same(post, kept[voice])) return true
     try {
       await send({ action: 'edit', voice, synthesisId, ...edits(post) })
@@ -91,6 +96,16 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
       setError(e instanceof Error ? e.message : "Your changes weren't saved. Try again.")
       return false
     }
+  }
+
+  /** Dragging in the colour picker gives many colours a second, so only the one they stop on is saved */
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined)
+  function recolor(color: string | undefined) {
+    if (!post) return
+    const next = { ...post, image: { ...post.image, color } }
+    change({ image: next.image })
+    clearTimeout(waiting.current)
+    waiting.current = setTimeout(() => keep(next), 400)
   }
 
   /** The picture is drawn from what is saved, so a change just typed has to be saved first */
@@ -186,7 +201,7 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
                   value={post.text}
                   disabled={writing}
                   onChange={(e) => change({ text: e.target.value })}
-                  onBlur={keep}
+                  onBlur={() => keep()}
                   className="block w-full rounded-lg border border-edge bg-canvas px-4 py-3 text-sm leading-relaxed text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:opacity-60"
                 />
                 <p className={`mt-1 text-xs ${over > 0 ? 'text-sig-high' : 'text-muted'}`}>
@@ -218,13 +233,35 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
                 height={1350}
                 className="block h-auto w-full max-w-72 rounded-lg border border-edge bg-panel-alt text-xs text-dim"
               />
+              <div role="group" aria-label="Image colour">
+                <p className="text-xs font-medium text-dim">Colour</p>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  {[{ label: 'Brand colour', color: undefined }, ...PLAIN].map(({ label, color }) => (
+                    <button
+                      key={label}
+                      type="button"
+                      title={label}
+                      aria-label={label}
+                      aria-pressed={post.image.color === color}
+                      disabled={writing}
+                      onClick={() => recolor(color)}
+                      style={{ backgroundColor: color ?? brandColor }}
+                      className={`h-8 w-8 rounded-full border border-edge ${post.image.color === color ? 'ring-2 ring-accent ring-offset-2 ring-offset-panel' : ''}`}
+                    />
+                  ))}
+                  <label className="ml-1 flex items-center gap-2 text-xs text-dim">
+                    <input type="color" value={post.image.color ?? brandColor} disabled={writing} onChange={(e) => recolor(e.target.value)} className="h-8 w-10 cursor-pointer rounded border border-edge bg-canvas p-1" />
+                    Any colour
+                  </label>
+                </div>
+              </div>
               <label className="block text-xs font-medium text-dim">
                 Large text
-                <input value={post.image.figure} maxLength={FIGURE_MAX} disabled={writing} onChange={(e) => change({ image: { ...post.image, figure: e.target.value } })} onBlur={keep} className={FIELD} />
+                <input value={post.image.figure} maxLength={FIGURE_MAX} disabled={writing} onChange={(e) => change({ image: { ...post.image, figure: e.target.value } })} onBlur={() => keep()} className={FIELD} />
               </label>
               <label className="block text-xs font-medium text-dim">
                 Message
-                <textarea rows={3} value={post.image.line} maxLength={LINE_MAX} disabled={writing} onChange={(e) => change({ image: { ...post.image, line: e.target.value } })} onBlur={keep} className={FIELD} />
+                <textarea rows={3} value={post.image.line} maxLength={LINE_MAX} disabled={writing} onChange={(e) => change({ image: { ...post.image, line: e.target.value } })} onBlur={() => keep()} className={FIELD} />
               </label>
               <button type="button" onClick={download} disabled={writing} className={SECONDARY}>Download image</button>
               {post.image.photo && <p className="text-sm text-dim"><span className="font-medium text-ink">Or use your own photo:</span> {post.image.photo}</p>}

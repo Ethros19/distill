@@ -3,12 +3,17 @@ import { desc, eq, inArray, sql } from 'drizzle-orm'
 import { Resend, type Contact, type ErrorResponse } from 'resend'
 import { appUrl } from './app-url'
 import { authUsers, members } from './auth-schema'
-import { getWorkspaceProfile } from './company-config'
+import { getWorkspaceProfile, publicAbout } from './company-config'
 import { db } from './db'
 import { FIRST_NAME, NO_NAME, UNSUBSCRIBE } from './digest'
 import { named, sendNotice } from './email'
 import { getEmailConfig } from './integration-config'
+import { getLLMProviderAsync } from './llm/provider-factory'
+import { writeNewsletter } from './overview'
 import { settings, syntheses, type Synthesis } from './schema'
+import { getStreams } from './stream-config'
+import { getStrategy } from './strategy-settings'
+import { getWordingRules } from './wording-settings'
 import { buildLetters, getEmailDesign, type Letter } from './weekly-email'
 
 /**
@@ -189,17 +194,42 @@ async function saveDraft(run: Synthesis, letter: Letter): Promise<{ readers: num
   return { readers: contacts.filter((c) => !c.unsubscribed).length }
 }
 
-/** From the newest week that has a newsletter, with the email settings as they are now */
-export async function draftLatest(origin: string): Promise<void> {
+/** The newest week that has a newsletter */
+async function latestRun(): Promise<Synthesis> {
   const [run] = await db
     .select()
     .from(syntheses)
     .where(sql`jsonb_typeof(${syntheses.overview} -> 'newsletter') = 'object'`)
     .orderBy(desc(syntheses.createdAt))
     .limit(1)
-  const letter = run && (await buildLetters(run, origin)).newsletter
-  if (!letter) throw new NewsletterError("There isn't a newsletter yet. One is written with each weekly synthesis that finds market news.")
-  await saveDraft(run, letter)
+  if (!run) throw new NewsletterError("There isn't a newsletter yet. One is written with each weekly synthesis that finds market news.")
+  return run
+}
+
+/** From the newest newsletter, with the email settings as they are now */
+export async function draftLatest(origin: string): Promise<void> {
+  const run = await latestRun()
+  const letter = (await buildLetters(run, origin)).newsletter
+  if (letter) await saveDraft(run, letter)
+}
+
+/** Write this week's newsletter again from the same news, following the communication strategy as it is now. Sends nothing. */
+export async function rewriteLatest(origin: string): Promise<void> {
+  const [run, draft, saved] = [await latestRun(), await currentDraft(), await read(SEGMENT)]
+  if (draft?.synthesisId === run.id) {
+    const { resend } = await connect()
+    const broadcast = await find(() => resend.broadcasts.get(draft.broadcastId))
+    if (broadcast && broadcast.status !== 'draft') throw new NewsletterError("This week's newsletter has already been sent or scheduled. The next one will follow the new strategy.")
+  }
+  const [{ companyName }, streams, strategy, wording, provider] = await Promise.all([getWorkspaceProfile(), getStreams(), getStrategy(), getWordingRules(), getLLMProviderAsync()])
+  const newsletter = { ...(await writeNewsletter(run.overview!, publicAbout(companyName, streams), { strategy, wording }, provider)), rewrittenAt: new Date().toISOString() }
+  // Only this part, so nothing else that changed meanwhile is undone
+  await db
+    .update(syntheses)
+    .set({ overview: sql`jsonb_set(${syntheses.overview}, '{newsletter}', ${JSON.stringify(newsletter)}::jsonb)` })
+    .where(eq(syntheses.id, run.id))
+  // A company that only uses LinkedIn posts has no list, so no draft
+  if (saved[SEGMENT]) await draftLatest(origin)
 }
 
 async function reviewers(): Promise<string[]> {

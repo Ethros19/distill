@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import type { LLMProvider } from '@/lib/llm/provider'
 import { overviewToMarkdown, parseOverview, writeOverview } from '@/lib/overview'
 import { buildOverviewPrompt, readableText } from '@/lib/llm/overview-prompt'
+import { wordingRules } from '@/lib/wording'
 
 const input = (id: string, extra = {}) => ({ id, summary: `Summary ${id}`, type: 'observation', themes: [], urgency: 1, source: 'rss', ...extra })
 const item = (market: string[], inside: string[] = []) => ({ title: 'T', what: 'W', why: 'Y', action: '', market, inside })
@@ -54,6 +55,15 @@ describe('writeOverview', () => {
       items: [{ title: 'T2', what: 'W2', why: 'Y2', market: ['m2'] }],
       also: [{ text: 'A', market: ['m1'] }],
     })
+  })
+
+  it('gives the strategy to the newsletter only, and the wording to all of it', async () => {
+    const generateText = vi.fn().mockResolvedValueOnce(answer).mockResolvedValueOnce('{"connections": []}').mockResolvedValueOnce(letter)
+    const wording = wordingRules({ spelling: 'british', swaps: [{ use: 'delegates', not: 'attendees' }] })
+    await writeOverview({ market, inside, strategy: 'We write for bakers.', wording }, { generateText } as unknown as LLMProvider)
+    const all = generateText.mock.calls.map(([c]) => `${c.system}${c.prompt}`)
+    expect(all.map((text) => /bakers|STRATEGY/.test(text))).toEqual([false, false, true])
+    for (const text of all) expect(text).toMatch(/British spelling[\s\S]*Write "delegates", not "attendees"/)
   })
 
   it('keeps the overview when the newsletter fails', async () => {

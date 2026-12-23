@@ -43,7 +43,7 @@ const run = (id: string) => ({
 })
 
 const image = { figure: '5%', line: 'more for flour', credit: 'Bakery News', photo: 'Your oven' }
-const edit = (text: string) => ({ text, figure: '6%', line: 'l' })
+const edit = (text: string, color?: string) => ({ text, figure: '6%', line: 'l', color })
 const choose = (story: number, synthesisId = 'run-1') => ({ synthesisId, story })
 
 beforeEach(() => {
@@ -89,6 +89,26 @@ describe('LinkedIn post', () => {
     expect(await writeLinkedInPost('ethan', 'me', choose(1))).toMatchObject({ post: { story: 1 }, suggested: 2 })
     expect(generateText.mock.calls[1][0].prompt).toContain('AROUND STORY 1.')
     expect((await getLinkedInPosts('ethan')).suggested).toBe(2)
+  })
+
+  it('keeps the colour chosen for later posts, until the brand colour is picked again', async () => {
+    await writeLinkedInPost('ethan', 'me')
+    await editLinkedInPost('ethan', 'run-1', 'me', edit('T', '#141414'))
+    runs.unshift(run('run-2'))
+    expect((await writeLinkedInPost('ethan', 'me')).post.image.color).toBe('#141414')
+    expect((await writeLinkedInPost('ethan', 'company')).post.image.color).toBeUndefined()
+    await editLinkedInPost('ethan', 'run-2', 'me', edit('T'))
+    expect((await getLinkedInPosts('ethan')).posts.me!.image.color).toBeUndefined()
+  })
+
+  it('follows the saved strategy and words, and starts again when the newsletter is rewritten', async () => {
+    store.set('communication_strategy', 'We never use puns.')
+    store.set('preferred_wording', JSON.stringify({ spelling: 'british' }))
+    await writeLinkedInPost('ethan', 'me')
+    expect(generateText.mock.calls[0][0].system).toMatch(/never as a source[\s\S]*We never use puns\.[\s\S]*British spelling/)
+    Object.assign(runs[0].overview as object, { newsletter: { ...run('run-1').overview.newsletter, rewrittenAt: '2026-12-23T10:00:00.000Z' } })
+    expect((await getLinkedInPosts('ethan')).posts).toEqual({})
+    await expect(writeLinkedInPost('ethan', 'me', choose(1))).rejects.toThrow('newer newsletter')
   })
 
   it('refuses a story that is not in the current newsletter', async () => {

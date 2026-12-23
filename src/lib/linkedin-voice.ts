@@ -2,6 +2,7 @@
 export const VOICES = ['me', 'company'] as const
 export type Voice = (typeof VOICES)[number]
 
+export const HEX = /^#[0-9a-f]{6}$/i
 export const FIGURE_MAX = 24
 export const LINE_MAX = 160
 

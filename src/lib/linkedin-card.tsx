@@ -34,7 +34,7 @@ export async function drawCard({ figure, line, credit, color, companyName, logo 
           <div style={{ display: 'flex', fontSize: 34, opacity: 0.85 }}>{credit ? `Source: ${credit}` : ''}</div>
         </div>
         {(logo || companyName) && (
-          <div style={{ height: 170, display: 'flex', alignItems: 'center', padding: '0 90px', color: '#141414', fontSize: 44 }}>
+          <div style={{ height: 170, display: 'flex', alignItems: 'center', padding: '0 90px', borderTop: '2px solid #e8e8e8', color: '#141414', fontSize: 44 }}>
             {/* eslint-disable-next-line @next/next/no-img-element -- drawn into the picture, not shown on a page */}
             {logo && <img src={logo} alt="" height={80} style={{ height: 80, maxWidth: 360, objectFit: 'contain', marginRight: 28 }} />}
             {companyName}

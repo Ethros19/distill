@@ -7,8 +7,10 @@ import { getCurrentAccess } from '@/lib/current-access'
 import { getLinkedInPosts } from '@/lib/linkedin-post'
 import { NewsletterError, getReview, type Review } from '@/lib/newsletter'
 import { hasRole } from '@/lib/permissions'
+import { getStrategy } from '@/lib/strategy-settings'
 import { LinkedInPost } from './linkedin-post'
 import { NewsletterReview } from './newsletter-review'
+import { StrategyPanel } from './strategy-panel'
 
 export const metadata: Metadata = { title: 'Newsletter | Distill' }
 
@@ -26,7 +28,8 @@ export default async function NewsletterPage() {
   const access = await getCurrentAccess()
   if (!access || !hasRole(access.role, 'contentAdmin')) redirect('/dashboard')
   const isAccountAdmin = hasRole(access.role, 'accountAdmin')
-  const [result, linkedIn] = await Promise.all([load(), getLinkedInPosts(access.userId)])
+  const [result, linkedIn, strategy] = await Promise.all([load(), getLinkedInPosts(access.userId), getStrategy()])
+  const draft = 'review' in result ? result.review.draft : null
 
   return (
     <div className="space-y-6">
@@ -37,6 +40,7 @@ export default async function NewsletterPage() {
           <Link href="/dashboard/settings/email" className="text-accent hover:text-ink">Change how it looks</Link>.
         </p>
       </div>
+      <StrategyPanel strategy={strategy} canRewrite={linkedIn.synthesisId !== null && (!draft || draft.status === 'draft')} />
       {'review' in result ? (
         <NewsletterReview review={result.review} />
       ) : (

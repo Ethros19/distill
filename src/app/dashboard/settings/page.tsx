@@ -8,14 +8,17 @@ import { getWebsiteScan } from '@/lib/website-scan'
 import { ProductContextEditor } from './product-context-editor'
 import { StreamEditor } from './stream-editor'
 import { BrandingEditor } from './branding-editor'
+import { WordingEditor } from './wording-editor'
+import { getWording } from '@/lib/wording-settings'
 import Link from 'next/link'
 
 export default async function SettingsPage() {
-  const [brandingRows, [row], streams, scan] = await Promise.all([
+  const [brandingRows, [row], streams, scan, wording] = await Promise.all([
     db.select().from(settings).where(inArray(settings.key, ['company_name', 'company_logo_url'])),
     db.select().from(settings).where(eq(settings.key, 'product_context')),
     getStreams(),
     getWebsiteScan(),
+    getWording(),
   ])
   const brandingMap = Object.fromEntries(brandingRows.map((r) => [r.key, r.value]))
 
@@ -43,6 +46,19 @@ export default async function SettingsPage() {
             initialName={brandingMap.company_name ?? ''}
             initialLogoUrl={brandingMap.company_logo_url ?? ''}
           />
+        </div>
+      </div>
+
+      <div id="wording" className="scroll-mt-28 rounded-xl border border-edge bg-panel p-6">
+        <h3 className="text-sm font-medium uppercase tracking-wider text-dim">
+          Words and spelling
+        </h3>
+        <p className="mt-1 text-xs text-muted">
+          Used in everything Distill writes for you: the overview, radar, chat, newsletter and LinkedIn posts.
+          It changes how words are written, not what Distill finds or concludes.
+        </p>
+        <div className="mt-4">
+          <WordingEditor initial={wording} />
         </div>
       </div>
 

@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   tasks: [] as (() => Promise<void>)[],
   generateText: vi.fn(),
   executes: 0,
+  wording: '',
 }))
 vi.mock('next/server', () => ({ after: (fn: () => Promise<void>) => h.tasks.push(fn) }))
 vi.mock('@/lib/stream-config', () => ({
@@ -14,6 +15,7 @@ vi.mock('@/lib/stream-config', () => ({
   deriveStreamMaps: () => ({ labels: { product: 'Product' } }),
 }))
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }) }))
+vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => h.wording }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({ generateText: h.generateText }) }))
 vi.mock('@/lib/db', () => ({
   db: {
@@ -43,6 +45,7 @@ beforeEach(() => {
   h.writes.length = 0
   h.tasks.length = 0
   h.articles = ['a1']
+  h.wording = ''
   h.generateText.mockReset()
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -55,6 +58,16 @@ describe('radar briefs', () => {
     expect((await getRadarData())[0].synopsis).toBe('first')
     expect(h.tasks).toHaveLength(0)
     expect(h.generateText).toHaveBeenCalledTimes(1)
+  })
+
+  it('are written again when the preferred words change', async () => {
+    h.generateText.mockResolvedValue(reply('x'))
+    await getRadarData()
+    await runAfter()
+    h.wording = 'British spelling'
+    await getRadarData()
+    await runAfter()
+    expect(h.generateText.mock.calls.map(([c]) => c.system.includes('British spelling'))).toEqual([false, true])
   })
 
   it('show the last one while new articles are written up', async () => {

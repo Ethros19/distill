@@ -7,6 +7,10 @@ export interface WorkspaceProfile {
   productContext?: string
 }
 
+/** For anything published: topic names only, since their descriptions can hold plans */
+export const publicAbout = (companyName: string | undefined, streams: { label: string }[]) =>
+  [companyName, `Topics: ${streams.map((s) => s.label).join(', ')}`].filter(Boolean).join('\n')
+
 /**
  * Who this workspace belongs to, for AI prompts and headings. Settings win;
  * COMPANY_NAME and COMPANY_DESCRIPTION are the fallback.

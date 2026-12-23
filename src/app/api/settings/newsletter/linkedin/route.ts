@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
 import { LinkedInPostError, drawLinkedInImage, editLinkedInPost, writeLinkedInPost } from '@/lib/linkedin-post'
-import { FIGURE_MAX, LINE_MAX, VOICES } from '@/lib/linkedin-voice'
+import { FIGURE_MAX, HEX, LINE_MAX, VOICES } from '@/lib/linkedin-voice'
 import { LLMError } from '@/lib/llm/errors'
 import { hasRole } from '@/lib/permissions'
 
@@ -18,6 +18,7 @@ const Schema = z.discriminatedUnion('action', [
     text: z.string().max(20_000),
     figure: z.string().trim().max(FIGURE_MAX),
     line: z.string().trim().max(LINE_MAX),
+    color: z.string().regex(HEX).optional(),
   }),
 ])
 

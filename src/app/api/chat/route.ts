@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { NextResponse, type NextRequest } from 'next/server'
 import { chatTools, executeChatTool, buildSignalContext, getWorkspaceProfile } from '@/lib/chat/tools'
 import { getChatClient, buildSystemPrompt, ChatUnavailableError } from '@/lib/chat/anthropic-chat'
+import { getWordingRules } from '@/lib/wording-settings'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -70,8 +71,8 @@ export async function POST(request: NextRequest) {
     const resolved = await getChatClient()
     client = resolved.client
     model = resolved.model
-    const [signalContext, profile] = await Promise.all([buildSignalContext(), getWorkspaceProfile()])
-    system = buildSystemPrompt(signalContext, profile)
+    const [signalContext, profile, wording] = await Promise.all([buildSignalContext(), getWorkspaceProfile(), getWordingRules()])
+    system = buildSystemPrompt(signalContext, profile, wording)
   } catch (error) {
     if (error instanceof ChatUnavailableError) {
       return NextResponse.json({ error: error.message }, { status: error.status })

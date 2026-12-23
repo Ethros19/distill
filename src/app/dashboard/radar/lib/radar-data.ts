@@ -7,6 +7,7 @@ import { getStreams, deriveStreamMaps } from '@/lib/stream-config'
 import { getWorkspaceProfile, type WorkspaceProfile } from '@/lib/company-config'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import type { LLMProvider } from '@/lib/llm/provider'
+import { getWordingRules } from '@/lib/wording-settings'
 import { trendDirection } from '../../streams/lib/stream-intelligence'
 import type { TrendDirection } from '../../streams/lib/types'
 
@@ -70,6 +71,7 @@ async function save(insights: Record<string, SavedInsight>): Promise<void> {
 async function generateStreamInsight(
   provider: LLMProvider,
   profile: WorkspaceProfile,
+  wording: string,
   label: string,
   articles: RadarArticle[],
 ): Promise<StreamInsight | null> {
@@ -81,7 +83,7 @@ async function generateStreamInsight(
       system: `You are a business intelligence analyst. From article summaries in one intelligence stream, produce two outputs.
 
 Respond with ONLY a JSON object in this exact format, no markdown:
-{"synopsis": "2-3 sentence brief on the overall state of this area. Be specific about key developments.", "company_implication": "1-2 sentences on what this means for the company named below: how these developments affect its product strategy, competitive position, or market opportunity."}`,
+{"synopsis": "2-3 sentence brief on the overall state of this area. Be specific about key developments.", "company_implication": "1-2 sentences on what this means for the company named below: how these developments affect its product strategy, competitive position, or market opportunity."}${wording}`,
       prompt: [
         `Company: ${company}`,
         profile.productContext && `About the company:\n${profile.productContext.slice(0, 2000)}`,
@@ -124,7 +126,7 @@ export async function getRadarData(windowDays = 14): Promise<StreamBrief[]> {
   const priorStart = new Date(now - windowDays * 24 * 60 * 60 * 1000)
   const since = priorStart
 
-  const [volumeResult, themeResult, articleResult, streams, provider, profile, [savedRow]] = await Promise.all([
+  const [volumeResult, themeResult, articleResult, streams, provider, profile, wording, [savedRow]] = await Promise.all([
     db.execute(sql`
       SELECT
         stream,
@@ -178,6 +180,7 @@ export async function getRadarData(windowDays = 14): Promise<StreamBrief[]> {
     // No AI configured yet: the radar still works, with plain summaries
     getLLMProviderAsync().catch(() => null),
     getWorkspaceProfile(),
+    getWordingRules(),
     db.select({ value: settings.value }).from(settings).where(eq(settings.key, SAVED)),
   ])
 
@@ -233,7 +236,7 @@ export async function getRadarData(windowDays = 14): Promise<StreamBrief[]> {
   const saved = readSaved(savedRow?.value)
   const current: Record<string, SavedInsight> = {}
   const write = async (b: (typeof baseBriefs)[number], basis: string) => {
-    const insight = provider && (await generateStreamInsight(provider, profile, b.label, b.articles))
+    const insight = provider && (await generateStreamInsight(provider, profile, wording, b.label, b.articles))
     if (insight) current[b.stream] = { ...insight, basis, at: Date.now() }
   }
 
@@ -243,7 +246,7 @@ export async function getRadarData(windowDays = 14): Promise<StreamBrief[]> {
     baseBriefs.map(async (b) => {
       if (b.articles.length === 0) return
       const basis = createHash('sha256')
-        .update(JSON.stringify([profile, b.label, b.articles.map((a) => a.id).sort()]))
+        .update(JSON.stringify([profile, b.label, b.articles.map((a) => a.id).sort(), ...(wording ? [wording] : [])]))
         .digest('hex')
       const last = saved[b.stream]
       if (last && now - last.at < MAX_AGE_MS) {

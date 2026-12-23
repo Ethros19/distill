@@ -6,9 +6,11 @@ import { and, eq, gte, lt, ne, or, inArray, isNotNull, isNull, notInArray, desc,
 import type { LLMProvider } from '@/lib/llm/provider'
 import { CONVERSATION_SOURCES, NEWS_SOURCES, WORK_SOURCES } from '@/lib/source-roles'
 import { overviewToMarkdown, writeOverview, type Overview } from '@/lib/overview'
-import { getWorkspaceProfile } from '@/lib/company-config'
+import { getWorkspaceProfile, publicAbout } from '@/lib/company-config'
 import { matchRelatedWork } from '@/lib/related-work'
 import { getStreams } from '@/lib/stream-config'
+import { getStrategy } from '@/lib/strategy-settings'
+import { getWordingRules } from '@/lib/wording-settings'
 import { refreshSignalImpact } from '@/lib/account-impact'
 
 // ---------------------------------------------------------------------------
@@ -149,10 +151,7 @@ export async function loadSynthesisInputs(periodStart: Date, periodEnd: Date) {
     `Topics they follow:\n${streams.map((s) => `- ${s.label}${s.description ? `: ${s.description}` : ''}`).join('\n')}`,
   ].filter(Boolean).join('\n')
 
-  // For the newsletter: topic names only, since descriptions can hold plans
-  const publicAbout = [companyName, `Topics: ${streams.map((s) => s.label).join(', ')}`].filter(Boolean).join('\n')
-
-  return { inside, market, priorSignals, productContext, about, publicAbout }
+  return { inside, market, priorSignals, productContext, about, publicAbout: publicAbout(companyName, streams) }
 }
 
 type SynthesisInputs = NonNullable<Awaited<ReturnType<typeof loadSynthesisInputs>>>
@@ -250,6 +249,7 @@ async function linkRelatedWork(ids: string[], found: LLMSignal[], provider: LLMP
 
 async function tryOverview({ inside, market, productContext, about, publicAbout }: SynthesisInputs, provider: LLMProvider): Promise<Overview | null> {
   try {
+    const [strategy, wording] = await Promise.all([getStrategy(), getWordingRules()])
     const recent = await db
       .select({ overview: syntheses.overview })
       .from(syntheses)
@@ -257,7 +257,7 @@ async function tryOverview({ inside, market, productContext, about, publicAbout 
       .orderBy(desc(syntheses.createdAt))
       .limit(3)
     const alreadyTold = recent.flatMap((row) => row.overview?.items.map((item) => item.title) ?? [])
-    return await writeOverview({ inside, market, about, publicAbout, productContext, alreadyTold }, provider)
+    return await writeOverview({ inside, market, about, publicAbout, productContext, alreadyTold, strategy, wording }, provider)
   } catch (err) {
     console.error('[synthesis] overview failed:', err instanceof Error ? err.message : err)
     return null

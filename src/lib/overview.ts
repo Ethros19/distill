@@ -9,6 +9,7 @@ import {
   buildOverviewPrompt,
 } from './llm/overview-prompt'
 import type { SynthesisInput } from './llm/types'
+import { strategyRules } from './strategy'
 
 /** The front page: what happened outside, and what it means for this company */
 export interface OverviewItem {
@@ -37,6 +38,8 @@ export interface Newsletter {
   intro: string
   items: { title: string; what: string; why: string; market: string[] }[]
   also: { text: string; market: string[] }[]
+  /** Set when it was written again after the weekly run */
+  rewrittenAt?: string
 }
 
 const line = z.string().trim().min(1)
@@ -107,15 +110,20 @@ const newsletterStories = (overview: Overview) => [
   ...overview.also,
 ]
 
-async function writeNewsletter(overview: Overview, publicAbout: string | undefined, provider: LLMProvider): Promise<Newsletter | null> {
+/** wording comes from wordingRules */
+export async function writeNewsletter(overview: Overview, publicAbout: string | undefined, { strategy, wording }: { strategy: string; wording: string }, provider: LLMProvider): Promise<Newsletter> {
+  const stories = newsletterStories(overview)
+  const answer = await provider.generateText({
+    system: NEWSLETTER_SYSTEM_PROMPT + strategyRules(strategy) + wording,
+    prompt: buildNewsletterPrompt(stories.map((s) => s.text), publicAbout),
+    quality: 'best',
+  })
+  return parseNewsletter(answer, stories)
+}
+
+async function tryNewsletter(...args: Parameters<typeof writeNewsletter>): Promise<Newsletter | null> {
   try {
-    const stories = newsletterStories(overview)
-    const answer = await provider.generateText({
-      system: NEWSLETTER_SYSTEM_PROMPT,
-      prompt: buildNewsletterPrompt(stories.map((s) => s.text), publicAbout),
-      quality: 'best',
-    })
-    return parseNewsletter(answer, stories)
+    return await writeNewsletter(...args)
   } catch (err) {
     console.error('[overview] newsletter failed:', err instanceof Error ? err.message : err)
     return null
@@ -124,28 +132,28 @@ async function writeNewsletter(overview: Overview, publicAbout: string | undefin
 
 /** Null when there is no market input to report on */
 export async function writeOverview(
-  input: { market: SynthesisInput[]; inside: SynthesisInput[]; about?: string; publicAbout?: string; productContext?: string; alreadyTold?: string[] },
+  input: { market: SynthesisInput[]; inside: SynthesisInput[]; about?: string; publicAbout?: string; productContext?: string; alreadyTold?: string[]; strategy?: string; wording?: string },
   provider: LLMProvider,
 ): Promise<Overview | null> {
-  const { inside, publicAbout, ...news } = input
+  const { inside, publicAbout, strategy = '', wording = '', ...news } = input
   if (news.market.length === 0) return null
   const overview = parseOverview(
-    await provider.generateText({ system: OVERVIEW_SYSTEM_PROMPT, prompt: buildOverviewPrompt(news), quality: 'deep' }),
+    await provider.generateText({ system: OVERVIEW_SYSTEM_PROMPT + wording, prompt: buildOverviewPrompt(news), quality: 'deep' }),
     news.market,
   )
   if (overview.items.length === 0) return overview
   const [items, newsletter] = await Promise.all([
-    connect(overview.items, inside, provider),
-    writeNewsletter(overview, publicAbout, provider),
+    connect(overview.items, inside, wording, provider),
+    tryNewsletter(overview, publicAbout, { strategy, wording }, provider),
   ])
   return { ...overview, items, newsletter }
 }
 
-async function connect(items: OverviewItem[], inside: SynthesisInput[], provider: LLMProvider): Promise<OverviewItem[]> {
+async function connect(items: OverviewItem[], inside: SynthesisInput[], wording: string, provider: LLMProvider): Promise<OverviewItem[]> {
   if (inside.length === 0) return items
   try {
     const answer = await provider.generateText({
-      system: CONNECT_SYSTEM_PROMPT,
+      system: CONNECT_SYSTEM_PROMPT + wording,
       prompt: buildConnectPrompt(items, inside),
       quality: 'best',
     })

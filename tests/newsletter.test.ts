@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeResend } from './helpers/fake-resend'
 
-const { store, letter } = vi.hoisted(() => ({
+const { store, letter, saved, writeNewsletter } = vi.hoisted(() => ({
+  saved: [] as unknown[],
+  writeNewsletter: vi.fn(),
   store: new Map<string, string>(),
   letter: { subject: 'Weekly: H', html: '<p>Hello %%FIRST_NAME%%! {{{contact.email}}}</p><a href="%%UNSUBSCRIBE%%">Unsubscribe</a>', fromName: 'Acme', replyTo: 'hi@acme.example' },
 }))
@@ -11,18 +13,24 @@ vi.mock('@/lib/db', () => ({
   db: {
     select: () => ({
       from: () => ({
-        where: async (keys: string[]) => keys.flatMap((key) => (store.has(key) ? [{ key, value: store.get(key) }] : [])),
+        where: (keys: unknown) => Array.isArray(keys) ? Promise.resolve(keys.flatMap((key) => (store.has(key) ? [{ key, value: store.get(key) }] : []))) : { orderBy: () => ({ limit: async () => [{ id: 'run-1', overview: {} }] }) },
         innerJoin: () => ({ where: async () => [{ email: 'admin@acme.example' }] }),
       }),
     }),
+    update: () => ({ set: (value: unknown) => ({ where: async () => void saved.push(value) }) }),
     insert: () => ({ values: ({ key, value }: { key: string; value: string }) => ({ onConflictDoUpdate: async () => void store.set(key, value) }) }),
   },
 }))
 vi.mock('@/lib/integration-config', () => ({ getEmailConfig: async () => ({ apiKey: 're_test', from: 'Distill <news@acme.example>' }) }))
-vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }) }))
-vi.mock('@/lib/weekly-email', () => ({ buildLetters: vi.fn(), getEmailDesign: async () => ({ newsletter: { name: 'The Weekly' } }) }))
+vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }), publicAbout: () => 'Acme' }))
+vi.mock('@/lib/overview', () => ({ writeNewsletter }))
+vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({}) }))
+vi.mock('@/lib/stream-config', () => ({ getStreams: async () => [] }))
+vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => 'Be direct' }))
+vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => 'British' }))
+vi.mock('@/lib/weekly-email', () => ({ buildLetters: async () => ({ newsletter: { ...letter, subject: 'Rewritten' } }), getEmailDesign: async () => ({ newsletter: { name: 'The Weekly' } }) }))
 
-import { addReaders, approveDraft, chooseList, getReview, prepareNewsletter, removeReader, renameReader } from '@/lib/newsletter'
+import { addReaders, approveDraft, chooseList, getReview, prepareNewsletter, removeReader, renameReader, rewriteLatest } from '@/lib/newsletter'
 import type { Synthesis } from '@/lib/schema'
 
 let resend: ReturnType<typeof fakeResend>
@@ -35,6 +43,8 @@ const version = async () => (await getReview()).draft!.version
 beforeEach(() => {
   resend = fakeResend()
   store.clear()
+  saved.length = 0
+  writeNewsletter.mockReset().mockResolvedValue({ headline: 'New' })
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const { status, json } = resend.handle(init.method ?? 'GET', url, init.body ? JSON.parse(init.body as string) : undefined)
@@ -142,6 +152,42 @@ describe('approving', () => {
     await removeReader('Both@acme.example')
     await expect(approveDraft(await version())).rejects.toThrow('Nobody is on the list')
     expect(resend.state.sent).toEqual([])
+  })
+})
+
+describe('rewriting with a new strategy', () => {
+  const rewrite = () => rewriteLatest('https://distill.example')
+
+  it('replaces the draft that is waiting, and sends nothing', async () => {
+    await addReaders(READERS)
+    await prepare()
+    await rewrite()
+    expect(writeNewsletter.mock.calls[0][2]).toEqual({ strategy: 'Be direct', wording: 'British' })
+    expect(saved).toHaveLength(1)
+    expect(resend.state.broadcasts.map((b) => [b.subject, b.status])).toEqual([['Rewritten', 'draft']])
+    expect(resend.state.sent).toEqual([])
+  })
+
+  it('leaves one that went out as it was', async () => {
+    await addReaders(READERS)
+    await prepare()
+    await approveDraft(await version())
+    await expect(rewrite()).rejects.toThrow('already been sent')
+    expect([writeNewsletter.mock.calls.length, saved.length]).toEqual([0, 0])
+  })
+
+  it('keeps the old one when the AI fails', async () => {
+    await addReaders(READERS)
+    await prepare()
+    writeNewsletter.mockRejectedValue(new Error('down'))
+    await expect(rewrite()).rejects.toThrow('down')
+    expect([saved.length, resend.state.broadcasts[0].subject]).toEqual([0, 'Weekly: H'])
+  })
+
+  it('works for a company that has no list in Resend', async () => {
+    resend.state.calls = []
+    await rewrite()
+    expect([saved.length, resend.state.calls]).toEqual([1, []])
   })
 })
 
