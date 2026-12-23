@@ -102,7 +102,7 @@ function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
               2
             </span>
             <div>
-              <p className="font-medium text-ink">Run a synthesis</p>
+              <p className="font-medium text-ink"><Can role="contentAdmin" fallback="Wait for the weekly synthesis">Run a synthesis</Can></p>
               <p className="mt-0.5">
                 <Can role="contentAdmin" fallback="Distill analyzes everything each week and surfaces patterns.">
                   Hit <span className="font-medium text-ink">Run Synthesis</span> to let

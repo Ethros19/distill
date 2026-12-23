@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { Synthesis } from '@/lib/schema'
 import { narrativeHtml } from '@/lib/narrative-html'
+import { Can } from './can'
 import { TriggerButton } from './trigger-button'
 
 function formatDateRange(start: Date, end: Date): string {
@@ -61,8 +62,8 @@ export function SynthesisHeader({
               Awaiting first synthesis
             </h2>
             <p className="mt-2 text-sm text-dim">
-              Send feedback via email or paste, then run a synthesis to surface
-              signals.
+              Send feedback by email or paste it here. A synthesis runs each week
+              <Can role="contentAdmin" fallback=".">, or you can run one now.</Can>
             </p>
             {(unprocessedCount > 0 || unsynthesizedCount > 0) && (
               <div className="mt-3 flex items-center gap-3 text-sm">

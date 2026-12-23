@@ -209,7 +209,8 @@ export default async function SignalsPage({
             <p className="text-sm text-dim">
               Add feedback from your team using the{' '}
               <span className="font-medium text-ink">+ Add Feedback</span>{' '}
-              button, then run a synthesis to surface the signals that matter.
+              button. The signals that matter show here after{' '}
+              <Can role="contentAdmin" fallback="the next weekly synthesis.">the next weekly synthesis, or sooner if you run one.</Can>
             </p>
             <ol className="space-y-2 text-left text-sm text-muted">
               <li className="flex gap-2">
@@ -218,8 +219,12 @@ export default async function SignalsPage({
               </li>
               <li className="flex gap-2">
                 <span className="font-medium text-accent">2.</span>
-                Click <span className="font-medium text-ink">Run Synthesis</span> to
-                distill patterns
+                <span>
+                  Distill finds the patterns each week
+                  <Can role="contentAdmin">
+                    , or click <span className="font-medium text-ink">Run Synthesis</span> to do it now
+                  </Can>
+                </span>
               </li>
               <li className="flex gap-2">
                 <span className="font-medium text-accent">3.</span>

@@ -71,7 +71,7 @@ export const chatTools: ChatTool[] = [
         .limit(1)
 
       if (!latest) {
-        return JSON.stringify({ message: 'No syntheses found yet. Run a synthesis from the dashboard first.' })
+        return JSON.stringify({ message: 'No syntheses found yet. One runs each week, and an admin can run one from the dashboard.' })
       }
 
       const signalRows = await db
@@ -212,7 +212,7 @@ export const chatTools: ChatTool[] = [
         .limit(1)
 
       if (!latest) {
-        return JSON.stringify({ message: 'No syntheses found yet. Run a synthesis first.' })
+        return JSON.stringify({ message: 'No syntheses found yet. One runs each week, and an admin can run one from the dashboard.' })
       }
 
       const conditions = [eq(signals.synthesisId, latest.id)]
@@ -458,7 +458,7 @@ export async function buildSignalContext(): Promise<string> {
     const base = 'No synthesis has been run yet, so there are no distilled signals to reference.'
     return industryCount > 0
       ? `${base} ${industryCount} industry/market input(s) have been captured — use get_intelligence_briefing or search_inputs(feedback="industry") to explore them.`
-      : `${base} Encourage the user to add feedback and run a synthesis from the dashboard.`
+      : `${base} Encourage the user to add feedback. A synthesis runs each week, and an admin can run one from the dashboard.`
   }
 
   const topSignals = await db

@@ -58,6 +58,7 @@ export function TriggerButton() {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {/* It runs by itself each week. The server refuses everyone else too. */}
       <Can role="contentAdmin">
         <button
           onClick={handleClick}
