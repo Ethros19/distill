@@ -13,12 +13,13 @@ vi.mock('@/lib/linkedin-post', () => linkedIn)
 vi.mock('@/lib/product-picture', () => ({ PICTURE_ID: /^[0-9a-f]{32}$/, savePicture }))
 vi.mock('@/lib/db', () => ({
   db: {
-    select: () => ({ from: () => ({ innerJoin: () => ({ where: () => ({ limit: async () => rows }) }) }) }),
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => rows }), innerJoin: () => ({ where: () => ({ limit: async () => rows }) }) }) }),
     update: () => ({ set: (value: { image: string | null }) => ({ where: async () => void set(value.image) }) }),
   },
 }))
 
 import { PUT } from '@/app/api/me/photo/route'
+import { PUT as putTheirs } from '@/app/api/people/[id]/photo/route'
 import { GET as image, POST as linkedInPost } from '@/app/api/settings/newsletter/linkedin/route'
 import { authorNow, getPerson } from '@/lib/people'
 
@@ -48,6 +49,31 @@ describe('your own headshot', () => {
   it('refuses a file that only claims to be a picture', async () => {
     savePicture.mockResolvedValue(null)
     expect((await send('data:image/png;base64,AAAA')).status).toBe(422)
+    expect(set).not.toHaveBeenCalled()
+  })
+})
+
+describe("someone else's headshot, from the Users page", () => {
+  const theirs = (photo: unknown) =>
+    putTheirs(new NextRequest('https://d.example/x', { method: 'PUT', body: JSON.stringify({ photo }) }), { params: Promise.resolve({ id: 'm' }) })
+
+  it('is for Account Admins', async () => {
+    row()
+    for (const role of ['user', 'contentAdmin']) {
+      getAccess.mockResolvedValue({ userId: 'x', role })
+      expect((await theirs(null)).status).toBe(403)
+    }
+    expect(set).not.toHaveBeenCalled()
+    getAccess.mockResolvedValue({ userId: 'x', role: 'accountAdmin' })
+    expect(await (await theirs('data:image/jpeg;base64,/9j/')).json()).toEqual({ photo: ID })
+    expect(await (await theirs(null)).json()).toEqual({ photo: null })
+    expect(set.mock.calls).toEqual([[ID], [null]])
+  })
+
+  it('refuses anything but a picture, and someone who was removed', async () => {
+    getAccess.mockResolvedValue({ userId: 'x', role: 'accountAdmin' })
+    expect((await theirs('https://evil.example/x.png')).status).toBe(422)
+    expect((await theirs(null)).status).toBe(404)
     expect(set).not.toHaveBeenCalled()
   })
 })

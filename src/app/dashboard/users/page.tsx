@@ -7,6 +7,7 @@ import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
 import { authSessions, authUsers, members } from '@/lib/auth-schema'
 import { db } from '@/lib/db'
+import { photoOf } from '@/lib/people'
 import { hasRole, isRole } from '@/lib/permissions'
 import { listSubscribers } from '@/lib/subscribers'
 import { UsersClient } from './users-client'
@@ -25,6 +26,7 @@ export default async function UsersPage() {
       userId: authUsers.id,
       name: authUsers.name,
       email: authUsers.email,
+      image: authUsers.image,
       role: members.role,
       verified: authUsers.emailVerified,
       lastSignIn: max(authSessions.createdAt),
@@ -43,11 +45,12 @@ export default async function UsersPage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
         <h2 className="font-display text-xl text-ink">Users</h2>
-        <p className="mt-1 text-sm text-dim">Your team in Distill, and who gets the weekly Signals email. Signals is private and includes your calls. Newsletter readers are on the <Link href="/dashboard/publish" className="text-accent hover:text-ink">Publish page</Link>. Users sign in with a code sent to their email, so there are no passwords to manage.</p>
+        <p className="mt-1 text-sm text-dim">Your team in Distill, and who gets the weekly Signals email. Signals is private and includes your calls. Newsletter readers are on the <Link href="/dashboard/publish" className="text-accent hover:text-ink">Publish page</Link>. Users sign in with a code sent to their email, so there are no passwords to manage. Photos are for the newsletter: readers see one beside anything that person writes in it.</p>
       </div>
       <UsersClient
-        people={rows.map(({ userId, role, ...p }) => ({
+        people={rows.map(({ userId, role, image, ...p }) => ({
           ...p,
+          photo: photoOf(image),
           role: isRole(role) ? role : 'user',
           isYou: userId === access.userId,
           signals: signals.has(p.email),

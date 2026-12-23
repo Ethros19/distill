@@ -4,11 +4,13 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ROLES, ROLE_INFO, type Role } from '@/lib/permissions'
 import { formatTimeAgo } from '../components/format-utils'
+import { Avatar, HeadshotButtons } from '../components/headshot'
 
 interface Person {
   id: string
   name: string
   email: string
+  photo: string | null
   role: Role
   verified: boolean
   lastSignIn: Date | null
@@ -188,16 +190,28 @@ function PersonRow({ person }: { person: Person }) {
 
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-ink">
-          {label}
-          {person.isYou && <span className="ml-2 text-xs font-normal text-muted">You</span>}
-        </p>
-        <p className="truncate text-xs text-muted">
-          {person.name && person.name !== person.email ? `${person.email} \u00b7 ` : ''}
-          {person.lastSignIn ? `Signed in ${formatTimeAgo(person.lastSignIn)}` : person.verified ? 'Signed out' : "Hasn't signed in yet"}
-        </p>
-        {error && <p role="alert" className="mt-1 text-xs text-sig-high">{error}</p>}
+      <div className="flex min-w-0 items-center gap-3">
+        <Avatar photo={person.photo} name={label} className="h-12 w-12 text-base" />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-ink">
+            {label}
+            {person.isYou && <span className="ml-2 text-xs font-normal text-muted">You</span>}
+          </p>
+          <p className="truncate text-xs text-muted">
+            {person.name && person.name !== person.email ? `${person.email} \u00b7 ` : ''}
+            {person.lastSignIn ? `Signed in ${formatTimeAgo(person.lastSignIn)}` : person.verified ? 'Signed out' : "Hasn't signed in yet"}
+          </p>
+          <HeadshotButtons
+            photo={person.photo}
+            person={label}
+            disabled={busy}
+            save={async (photo) => {
+              await send(`/api/people/${person.id}/photo`, 'PUT', { photo })
+              router.refresh()
+            }}
+          />
+          {error && <p role="alert" className="mt-1 text-xs text-sig-high">{error}</p>}
+        </div>
       </div>
       {confirming ? (
         <div className="flex shrink-0 items-center gap-3">

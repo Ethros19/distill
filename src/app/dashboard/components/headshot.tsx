@@ -12,10 +12,10 @@ export function Avatar({ photo, name, className }: { photo: string | null; name:
   )
 }
 
-const LINK = 'cursor-pointer text-sm text-accent hover:text-ink focus-within:underline'
+const LINK = 'cursor-pointer text-accent hover:text-ink focus-within:underline'
 
-/** Add, change or remove a headshot. It is saved straight away. */
-export function HeadshotButtons({ photo, disabled, save }: { photo: string | null; disabled?: boolean; save: (photo: string | null) => Promise<void> }) {
+/** Add, change or remove a headshot. It is saved straight away. In a list, `person` says whose it is. */
+export function HeadshotButtons({ photo, person, disabled, save }: { photo: string | null; person?: string; disabled?: boolean; save: (photo: string | null) => Promise<void> }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -33,11 +33,12 @@ export function HeadshotButtons({ photo, disabled, save }: { photo: string | nul
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-4">
+      <div className={`flex flex-wrap items-center gap-x-4 ${person ? 'text-xs' : 'text-sm'}`}>
         <label className={`${LINK} py-1 ${saving || disabled ? 'opacity-50' : ''}`}>
           {saving ? 'Saving\u2026' : photo ? 'Change photo' : 'Add a photo'}
           <input
             type="file"
+            aria-label={person && `${photo ? 'Change' : 'Add a'} photo for ${person}`}
             accept="image/png,image/jpeg"
             disabled={saving || disabled}
             className="sr-only"
@@ -48,7 +49,11 @@ export function HeadshotButtons({ photo, disabled, save }: { photo: string | nul
             }}
           />
         </label>
-        {photo && !saving && <button type="button" disabled={disabled} onClick={() => run(async () => null)} className="py-1 text-sm text-muted hover:text-sig-high disabled:opacity-50">Remove</button>}
+        {photo && !saving && (
+          <button type="button" aria-label={person && `Remove photo of ${person}`} disabled={disabled} onClick={() => run(async () => null)} className="py-1 text-muted hover:text-sig-high disabled:opacity-50">
+            {person ? 'Remove photo' : 'Remove'}
+          </button>
+        )}
       </div>
       {error && <p role="alert" className="text-xs text-sig-high">{error}</p>}
     </div>
