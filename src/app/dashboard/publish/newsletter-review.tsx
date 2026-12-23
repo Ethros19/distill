@@ -108,7 +108,8 @@ export function NewsletterReview({ review, pictures, people: team, you, yourEmai
           {waiting && draft.html === null && <p className="mt-2 text-sm text-dim">Its content can&apos;t be shown here. Open it in Resend to read and send it.</p>}
         </div>
 
-        <div className="space-y-3 lg:max-w-sm">
+        {/* Just above the preview, which is what they send */}
+        <div className="space-y-3 lg:-mb-3 lg:max-w-sm lg:self-end">
           {!draft && <button onClick={() => makeDraft('send')} disabled={busy} className={PRIMARY}>{busy && doing === 'send' ? 'Writing\u2026' : 'Create draft'}</button>}
           {waiting && (step === null || step === 'refresh') && (
             <div className="flex flex-wrap gap-2 lg:justify-end">
