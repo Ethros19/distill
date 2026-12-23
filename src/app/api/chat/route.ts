@@ -8,7 +8,8 @@ export const runtime = 'nodejs'
 export const maxDuration = 60
 
 const MAX_MESSAGES = 50
-const MAX_CONTENT_CHARS = 8000
+// Room to paste a full communication strategy (STRATEGY_MAX) with a question
+const MAX_CONTENT_CHARS = 24_000
 // Our own earlier answers come back as history, and can run up to max_tokens long
 const MAX_ANSWER_CHARS = 60_000
 const MAX_TURNS = 6 // agentic tool-use round trips per request

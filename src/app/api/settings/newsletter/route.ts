@@ -4,6 +4,7 @@ import { getAccess } from '@/lib/auth'
 import { NewsletterError, addReaders, approveDraft, chooseList, draftLatest, removeReader, renameReader, rewriteLatest } from '@/lib/newsletter'
 import { hasRole } from '@/lib/permissions'
 import { STRATEGY_MAX } from '@/lib/strategy'
+import { redraftStrategy } from '@/lib/strategy-redraft'
 import { saveStrategy } from '@/lib/strategy-settings'
 
 export const maxDuration = 120
@@ -14,6 +15,8 @@ const Reader = z.object({ email: z.string().trim().pipe(z.email('Check the email
 const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('draft') }),
   z.object({ action: z.literal('strategy'), strategy: z.string().trim().max(STRATEGY_MAX) }),
+  // Answers with a better version, and saves nothing
+  z.object({ action: z.literal('redraft'), strategy: z.string().trim().min(1).max(STRATEGY_MAX) }),
   z.object({ action: z.literal('rewrite') }),
   // Null makes a new list
   z.object({ action: z.literal('list'), listId: z.string().min(1).max(100).nullable() }),
@@ -41,6 +44,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Choose a time in the future.' }, { status: 422 })
   }
   try {
+    if (body.action === 'redraft') return NextResponse.json(await redraftStrategy(body.strategy))
     if (body.action === 'draft') await draftLatest(request.nextUrl.origin)
     else if (body.action === 'strategy') await saveStrategy(body.strategy)
     else if (body.action === 'rewrite') await rewriteLatest(request.nextUrl.origin)

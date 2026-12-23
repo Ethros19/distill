@@ -37,10 +37,10 @@ export default async function NewsletterPage() {
         <h2 className="font-display text-xl text-ink">Newsletter</h2>
         <p className="mt-1 text-sm text-dim">
           Distill writes a draft each week. Nobody gets it until someone here sends it.{' '}
-          <Link href="/dashboard/settings/email" className="text-accent hover:text-ink">Change how it looks</Link>.
+          <Link href="/dashboard/settings/email" className="text-accent hover:text-ink">Change how it looks</Link>
+          {' '}or <a href="#tone" className="text-accent hover:text-ink">how it sounds</a>.
         </p>
       </div>
-      <StrategyPanel strategy={strategy} canRewrite={linkedIn.synthesisId !== null && (!draft || draft.status === 'draft')} />
       {'review' in result ? (
         <NewsletterReview review={result.review} />
       ) : (
@@ -52,6 +52,7 @@ export default async function NewsletterPage() {
         </div>
       )}
       <LinkedInPost {...linkedIn} />
+      <StrategyPanel strategy={strategy} canRewrite={linkedIn.synthesisId !== null && (!draft || draft.status === 'draft')} />
     </div>
   )
 }
