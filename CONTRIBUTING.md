@@ -130,9 +130,11 @@ Add the required env vars to `.env.example` with comments explaining purpose, de
 
 1. Fork the repo and create a feature branch
 2. Make your changes with tests where applicable
-3. Ensure `npx vitest run` passes
-4. Ensure `npm run build` succeeds
+3. Ensure `npx vitest run` and `npm run lint` pass
+4. Ensure `npm run build` succeeds, then `npx tsc --noEmit`
 5. Open a PR with a clear description of what changed and why
+
+Every PR runs these checks and a security scan. They must pass before it can be merged.
 
 ## License
 

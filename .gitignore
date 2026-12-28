@@ -44,6 +44,9 @@ specs/
 
 .vbw-planning/
 
+# Session logs: they name customers and people, and this repo is public
+Logs/
+
 # Misc
 notepad.md
 cookies.txt

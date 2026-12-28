@@ -1,0 +1,62 @@
+# Security categories
+
+What counts as sensitive in Distill, and what must stay true. `/security-gate` reads this. Update it when a change adds a new kind of risk.
+
+## Logins and roles
+
+- **Where:** `src/middleware.ts`, `src/lib/auth*.ts`, `src/lib/permissions.ts`, `src/lib/current-access.ts`, `src/lib/people.ts`, `src/lib/invite.ts`, `src/app/login/`, any new route under `src/app/api/`
+- **Must hold:**
+  - A new API route is covered by the middleware `matcher`, or checks its own caller and is listed in `tests/route-protection.test.ts`
+  - Its role is right in `requiredRole`. Anything opened to every user is deliberate
+  - Cron routes check `CRON_SECRET` with `hasBearer`
+  - A redirect after signing in stays inside the app
+  - Sign-in codes and session tokens never reach a log or a page
+
+## Keys and secrets
+
+- **Where:** `src/lib/secrets.ts`, `src/lib/integration-config.ts`, `src/app/api/settings/api-keys/`, `.env.example`
+- **Must hold:**
+  - Credentials are encrypted before they are stored. A new one is added to `SECRET_SETTING_KEYS`
+  - A saved key is never sent back to the browser, logged or put in an error message
+  - Nothing secret is in the code, tests or workflows
+
+## Email
+
+- **Where:** `src/lib/email*.ts`, `src/lib/digest.ts`, `src/lib/weekly-email.ts`, `src/lib/send-signals.ts`, `src/lib/newsletter*.ts`, `src/lib/subscribers.ts`, `src/app/api/unsubscribe/`
+- **Must hold:**
+  - Signals is internal: customer names, calls and evidence never reach the newsletter, the public page or LinkedIn posts
+  - Each person gets their own copy, so addresses stay private
+  - It can't send twice or to people who opted out. Tests go only to the addresses given
+  - Text from inputs or the AI is escaped before it goes into HTML
+  - Unsubscribe links work without signing in, and opening one changes nothing by itself
+
+## Customer data
+
+- **Where:** `src/lib/schema.ts`, `src/lib/accounts.ts`, `src/lib/granola.ts`, `src/lib/chat/`, `mcp-server/`, anything reading `inputs`, `signals` or `accounts`
+- **Must hold:**
+  - Transcripts, emails and account details are only readable by someone signed in
+  - They aren't written to logs or sent to a service that didn't already receive them
+  - Public pages and feeds read only what was published
+  - Tests and docs use invented people and companies: this repo is public
+
+## Data coming in
+
+- **Where:** `src/app/api/webhooks/`, `src/app/api/intake/`, `src/lib/feed*.ts`, `src/lib/website-scan.ts`, `src/lib/forwarded-email.ts`
+- **Must hold:**
+  - Webhooks check the signature over the raw body before using anything in it
+  - Input is validated and has a size limit. Uploads are checked by content, not name
+  - An address supplied by a user or a feed can't make the server fetch private or internal addresses
+  - Database access goes through Drizzle, with no SQL built from strings
+  - Anything shown with `dangerouslySetInnerHTML` is sanitised first
+
+## AI
+
+- **Where:** `src/lib/llm/`, `src/lib/providers/`, `src/lib/chat/`
+- **Must hold:**
+  - Inputs are data: text in a call, email or article can't give the AI instructions that change what the app does
+  - AI output is validated before it is stored, and links in it are checked before they are shown
+  - AI output alone never sends, publishes or deletes anything
+
+## Not applicable
+
+- **Payments:** Distill takes none. Revenue figures count as customer data.
