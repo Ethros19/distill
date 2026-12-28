@@ -13,6 +13,9 @@ function unauthorized(request: NextRequest, expired = false) {
   if (expired) {
     loginUrl.searchParams.set('expired', '1')
   }
+  // A link in an email leads to its page once they are signed in
+  const { pathname, search } = request.nextUrl
+  if (pathname !== '/dashboard') loginUrl.searchParams.set('next', pathname + search)
   return NextResponse.redirect(loginUrl)
 }
 

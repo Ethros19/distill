@@ -182,6 +182,13 @@ describe('Middleware roles', () => {
     expect(res.cookies.get('better-auth.session_token')?.value).toBe('')
   })
 
+  it('remembers the page a signed-out link was for', async () => {
+    vi.mocked(getAccess).mockResolvedValue(null)
+    const to = async (path: string) => new URL((await call(path)).headers.get('location')!).searchParams.get('next')
+    expect(await to('/dashboard/signals/1?a=b')).toBe('/dashboard/signals/1?a=b')
+    expect(await to('/dashboard')).toBeNull()
+  })
+
   it('lets a User read and add feedback, but not change content', async () => {
     as('user')
     expect((await call('/dashboard/signals')).status).toBe(200)

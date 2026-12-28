@@ -67,7 +67,9 @@ function LoginForm() {
     run(async () => {
       const res = await post('/sign-in/email-otp', { email: email.trim(), otp: code })
       if (res.ok) {
-        router.push('/dashboard')
+        const next = searchParams.get('next') ?? ''
+        // Only ever a page of this app
+        router.push(/^\/dashboard(?:[/?]|$)/.test(next) ? next : '/dashboard')
         return
       }
       setError(res.status === 429 ? TOO_MANY : "That code didn't work. Check it, or get a new one.")
