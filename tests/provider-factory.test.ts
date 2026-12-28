@@ -133,6 +133,14 @@ describe('getLLMProviderAsync', () => {
     await expect(getLLMProviderAsync()).rejects.toThrow('Anthropic API key not configured')
   })
 
+  it('spells names the way that was set, in what it writes', async () => {
+    mockSettingRows.mockReturnValueOnce([{ key: 'llm_provider', value: 'mock' }]).mockReturnValueOnce([{ key: 'preferred_wording', value: '{"swaps":[{"use":"ProCim","not":"Prosim"}]}' }])
+    const generateText = vi.spyOn(MockProvider.prototype, 'generateText').mockResolvedValue('Replacing ProSim')
+    const provider = await getLLMProviderAsync()
+    expect(await provider.generateText({ system: '', prompt: '', quality: 'fast' })).toBe('Replacing ProCim')
+    generateText.mockRestore()
+  })
+
   it('throws for an unknown stored provider', async () => {
     mockSettingRows.mockReturnValueOnce([{ key: 'llm_provider', value: 'unknown-provider' }])
 

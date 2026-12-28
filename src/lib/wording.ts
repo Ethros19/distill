@@ -29,5 +29,5 @@ export function wordingRules({ spelling, swaps }: Wording): string {
 
 PREFERRED WORDS AND SPELLING. These change only how a word is written, never what you choose, say or conclude:
 ${rules.join('\n')}
-- Fit each word to its sentence, such as its plural. Keep names, direct quotes, ids and JSON keys exactly as they are, and keep the original word where the preferred one would change the meaning.`
+- Fit each word to its sentence, such as its plural. Apart from the words listed here, keep names, direct quotes, ids and JSON keys exactly as they are. Keep the original word where the preferred one would change the meaning.`
 }

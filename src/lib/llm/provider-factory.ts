@@ -7,6 +7,8 @@ import { db } from '../db'
 import { settings } from '../schema'
 import { eq } from 'drizzle-orm'
 import { getSecretSetting } from '../secrets'
+import { withSpelling } from '../respell'
+import { getWording } from '../wording-settings'
 
 /**
  * Synchronous provider factory using only env vars.
@@ -33,9 +35,15 @@ export function getLLMProvider(): LLMProvider {
 
 /**
  * Async provider factory that checks DB-stored keys first, then env vars.
- * Prefer this in route handlers and server components.
+ * Prefer this in route handlers and server components. Names set under
+ * Preferred words are spelled that way in everything it writes.
  */
 export async function getLLMProviderAsync(): Promise<LLMProvider> {
+  const provider = await configuredProvider()
+  return withSpelling(provider, await getWording())
+}
+
+async function configuredProvider(): Promise<LLMProvider> {
   const rows = await db
     .select()
     .from(settings)
