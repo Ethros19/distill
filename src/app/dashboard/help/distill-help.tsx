@@ -1,5 +1,5 @@
 import { ROLES, ROLE_INFO, hasRole, type Role } from '@/lib/permissions'
-import { SEND_WHEN } from '@/lib/send-time'
+import { SEND_WHEN, SIGNALS_WHEN } from '@/lib/send-time'
 import { Steps, Terms, To, type HelpSection } from './article'
 
 /** What each person sees depends on what they can open */
@@ -74,8 +74,8 @@ export function distillHelp(role: Role): HelpSection[] {
         <>
           <Terms
             rows={[
-              ['Signals', `For your team only. It includes calls, customer names and revenue, so please don’t forward it. It goes out by itself on ${SEND_WHEN}.`],
-              ['Newsletter', 'For people outside your company. It is market news, and nobody gets it until an admin approves it. The usual time is the same as for Signals.'],
+              ['Signals', `For your team only. It includes calls, customer names and revenue, so please don’t forward it. It goes out by itself on ${SIGNALS_WHEN}.`],
+              ['Newsletter', `For people outside your company. It is market news, and nobody gets it until an admin approves it. The usual time is ${SEND_WHEN}.`],
             ]}
           />
           <p>To stop or start your own Signals email, open your account menu at the top right. You can add your photo there too.</p>

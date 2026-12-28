@@ -6,11 +6,12 @@ import { syntheses } from '@/lib/schema'
 import { runSynthesis } from '@/lib/synthesis'
 import { prepareNewsletter } from '@/lib/newsletter'
 import { pollAllDueFeeds } from '@/lib/feed-poller'
+import { sendWeeklySignals } from '@/lib/send-signals'
 import { buildLetters } from '@/lib/weekly-email'
 
 export const maxDuration = 300
 
-/** Weekly: synthesize the last 7 days and draft the newsletter. Emails nobody: Signals goes out from ../signals, the newsletter when someone approves it. Failures return a 500 so they show up in Vercel. */
+/** Weekly: synthesize the last 7 days, email Signals to the team and draft the newsletter, which only goes out when someone approves it. Failures return a 500 so they show up in Vercel. */
 export async function GET(request: NextRequest) {
   if (!hasBearer(request, process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -35,8 +36,11 @@ export async function GET(request: NextRequest) {
     const [run] = await db.select().from(syntheses).where(eq(syntheses.id, result.synthesisId))
     const { origin } = request.nextUrl
     const letters = await buildLetters(run, origin)
-    // Only a draft: someone reads it and sends it
-    const newsletter = letters.newsletter ? await prepareNewsletter(run, letters.newsletter, origin) : null
+    // Signals goes out now. The newsletter is only a draft: someone reads it and sends it. Neither can stop the other.
+    const [signals, newsletter] = await Promise.all([
+      sendWeeklySignals(letters.signals, origin),
+      letters.newsletter ? prepareNewsletter(run, letters.newsletter, origin) : null,
+    ])
     // News came in but the newsletter couldn't be written: that is a failure, not a quiet week
     const draftError = [
       newsletter?.error,
@@ -48,9 +52,11 @@ export async function GET(request: NextRequest) {
       synthesisId: result.synthesisId,
       inputCount: result.inputCount,
       signalCount: result.signalCount,
+      signalsSentTo: signals.recipients.length,
       newsletter: newsletter?.status ?? 'none',
+      ...(signals.error ? { signalsError: signals.error } : {}),
       ...(draftError ? { draftError } : {}),
-    }, { status: draftError ? 500 : 200 })
+    }, { status: draftError || signals.error ? 500 : 200 })
   } catch (error) {
     console.error('Weekly cron failed:', error)
     return NextResponse.json({

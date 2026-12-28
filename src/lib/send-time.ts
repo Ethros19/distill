@@ -1,14 +1,16 @@
-/** When the weekly emails go out. Safe to import from client components. */
+/** When the newsletter goes out. Signals goes to the team on Monday, right after the synthesis. Safe to import from client components. */
 
 const ZONE = 'America/New_York'
 const DAY = 'Tuesday'
 const HOUR = 9
 export const SEND_TIME = '9am New York time'
 export const SEND_WHEN = `${DAY} at ${SEND_TIME}`
+/** When Signals goes out */
+export const SIGNALS_WHEN = 'Monday, right after the weekly synthesis'
 
 const HOUR_MS = 60 * 60 * 1000
 
-/** True during the hour the emails go out, in summer and winter time */
+/** True during the hour the newsletter goes out, in summer and winter time */
 export function isSendHour(now: Date): boolean {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: ZONE, weekday: 'long', hour: 'numeric', hourCycle: 'h23' }).formatToParts(now)
   const part = (type: string) => parts.find((p) => p.type === type)?.value
