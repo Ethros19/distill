@@ -1,7 +1,8 @@
 import type { LLMSignal } from '@/lib/llm/types'
 import { formatRevenue } from '@/lib/revenue'
 import { SOCIALS, type EmailDesign } from './email-design'
-import type { Newsletter, Overview } from './overview'
+import type { ExistingWork } from './existing-work'
+import { realStep, type Newsletter, type Overview } from './overview'
 import type { StoryExtras, StoryPicture } from './story-pictures'
 
 /**
@@ -17,8 +18,10 @@ export type DigestSignal = LLMSignal & {
   account_count?: number
   arr_total?: number
   impact_score?: number | null
-  /** Titles of work already in hand */
-  related_work?: string[]
+  /** Work already in hand */
+  related_work?: ExistingWork[]
+  /** For the link to its page */
+  id?: string
 }
 
 export interface SignalsContent {
@@ -27,6 +30,10 @@ export interface SignalsContent {
   inputCount: number
   overview: Overview | null
   signals: DigestSignal[]
+  /** Input id to its public page, for the news in the overview */
+  links?: NewsletterContent['links']
+  /** The documents that next steps in the overview use, by id */
+  documents?: Map<string, ExistingWork>
 }
 
 export interface NewsletterContent {
@@ -230,6 +237,9 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links, ex
   return page(design, brand, set.name || brand.companyName || 'Weekly newsletter', formatDateRange(periodStart, periodEnd), body, footer)
 }
 
+/** "Acme" for "Acme - Event Finance" */
+export const shortName = (companyName?: string) => companyName?.split(/\s+[-\u2013\u2014|:]\s+/)[0].trim() || undefined
+
 /** "3 accounts · $420K ARR" for a weighted signal, or null. */
 function accountLine(signal: DigestSignal): string | null {
   const count = signal.account_count ?? 0
@@ -243,13 +253,20 @@ function accountLine(signal: DigestSignal): string | null {
  * Internal only: the overview with what calls added, then the signals, ordered
  * by impact (strength weighted by the accounts and ARR behind them) when known.
  */
-export function renderSignals({ periodStart, periodEnd, inputCount, overview, signals }: SignalsContent, design: EmailDesign, brand: Brand): string {
+export function renderSignals({ periodStart, periodEnd, inputCount, overview, signals, links, documents }: SignalsContent, design: EmailDesign, brand: Brand): string {
   const set = design.signals
   const k = kit(design)
   const sorted = [...signals].sort(
     (a, b) => (b.impact_score ?? b.strength) - (a.impact_score ?? a.strength) || b.strength - a.strength,
   )
   const shown = set.limit === null ? [] : set.limit === 0 ? sorted : sorted.slice(0, set.limit)
+  const home = brand.base ? `${brand.base}/dashboard` : null
+  const sources = (ids: string[]) => {
+    const found = ids.flatMap((id) => links?.get(id) ?? [])
+    return found.length > 0 ? k.small(`Source: ${found.map(({ url, label }) => k.a(url, label)).join(', ')}`) : ''
+  }
+  const listed = (label: string, work: ExistingWork[]) =>
+    work.length > 0 ? k.small(`<strong>${label}:</strong> ${work.map(({ title, url }) => (url ? k.a(url, title) : esc(title))).join('; ')}`) : ''
 
   const brief =
     set.overview && overview
@@ -261,11 +278,12 @@ export function renderSignals({ periodStart, periodEnd, inputCount, overview, si
                 k.h2(`${i + 1}. ${item.title}`) +
                   k.p(esc(item.what)) +
                   k.labelled('Why it matters', item.why) +
-                  (set.nextSteps && item.action ? k.labelled('Next step', item.action) : ''),
+                  (set.nextSteps && realStep(item.action) ? k.labelled('Next step', item.action) + listed('Already written', (item.documents ?? []).flatMap((id) => documents?.get(id) ?? [])) : '') +
+                  sources(item.market),
               ),
           ),
           set.also && overview.also.length > 0
-            ? k.panel(k.h2('Also worth knowing') + overview.also.map((fact) => k.p(esc(fact.text))).join(k.line))
+            ? k.panel(k.h2('Also worth knowing') + overview.also.map((fact) => k.p(esc(fact.text)) + sources(fact.market)).join(k.line))
             : '',
         ]
       : []
@@ -288,8 +306,14 @@ export function renderSignals({ periodStart, periodEnd, inputCount, overview, si
               set.actions && signal.suggested_action
                 ? `<div style="margin:0 0 14px;padding:14px 16px 2px;background:${k.surface.sheet};border-radius:12px;">${k.labelled('Action', signal.suggested_action)}</div>`
                 : '',
-              set.work && signal.related_work?.length ? k.small(`<strong>Already in Linear:</strong> ${esc(signal.related_work.join('; '))}`) : '',
+              ...(set.work
+                ? [
+                    listed('Already written', (signal.related_work ?? []).filter((w) => w.kind === 'document')),
+                    listed('Already in Linear', (signal.related_work ?? []).filter((w) => w.kind === 'linear')),
+                  ]
+                : []),
               set.themes && signal.themes.length > 0 ? k.small(esc(signal.themes.map((t) => t.replace(/_/g, ' ')).join(' · '))) : '',
+              home && signal.id ? k.small(k.a(`${home}/signals/${signal.id}`, 'See the evidence in Distill')) : '',
             ].join('\n'))
           }),
         ]
@@ -297,11 +321,16 @@ export function renderSignals({ periodStart, periodEnd, inputCount, overview, si
   const body = [
     k.open(
       h1('Weekly Signals') +
-        `<p style="margin:0 0 14px;padding:12px 16px;background:#fbe3c4;border-radius:12px;font-size:15px;line-height:1.5;color:#6b3800;">Internal only. This holds private customer information, so please don&#39;t forward it.</p>` +
+        `<p style="margin:0 0 14px;padding:12px 16px;background:#fbe3c4;border-radius:12px;font-size:15px;line-height:1.5;color:#6b3800;">Internal only. This holds private customer information, so please don&#39;t forward it.${home ? ` <a href="${esc(home)}" style="color:#6b3800;font-weight:bold;text-decoration:underline;">Log in to Distill</a>` : ''}</p>` +
         k.typed(set.note),
     ),
     ...brief,
     ...list,
   ].join('\n')
-  return page(design, brand, brand.companyName || 'Distill', formatDateRange(periodStart, periodEnd), body, k.small(unsubscribe))
+  const product = [shortName(brand.companyName), 'Distill'].filter(Boolean).join(' ')
+  const footer = [
+    home ? k.p(`Read all this and more on ${k.a(home, product)}`, `color:${INK};`) : '',
+    k.small(unsubscribe),
+  ].join('\n')
+  return page(design, brand, brand.companyName || 'Distill', formatDateRange(periodStart, periodEnd), body, footer)
 }

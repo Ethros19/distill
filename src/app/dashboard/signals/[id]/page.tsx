@@ -20,7 +20,7 @@ import { loadBriefContext, renderBriefPayload } from '@/lib/agent-brief'
 import { isLinearConfigured } from '@/lib/linear'
 import { getSignalAccounts } from '@/lib/account-impact'
 import { formatRevenue, validEvidenceIds } from '@/lib/accounts'
-import { workTitle } from '@/lib/related-work'
+import { loadExistingWork } from '@/lib/existing-work'
 import { signalOrderBy } from '@/lib/signal-ranking'
 import type { Metadata } from 'next'
 
@@ -67,7 +67,7 @@ export default async function SignalDetailPage({
   const evidenceIds = validEvidenceIds(signal.evidence)
   const workIds = validEvidenceIds(signal.relatedWork ?? [])
 
-  const [linearConfigured, streams, siblings, evidenceInputs, workRows, accountInfo, briefContext] = await Promise.all([
+  const [linearConfigured, streams, siblings, evidenceInputs, work, accountInfo, briefContext] = await Promise.all([
     isLinearConfigured(),
     getStreams(),
     // Prev/next: same synthesis, in the default impact order, then id
@@ -77,12 +77,7 @@ export default async function SignalDetailPage({
       .where(eq(signals.synthesisId, signal.synthesisId))
       .orderBy(...signalOrderBy('impact'), signals.id),
     evidenceIds.length > 0 ? db.select().from(inputs).where(inArray(inputs.id, evidenceIds)) : [],
-    workIds.length > 0
-      ? db
-          .select({ id: inputs.id, rawContent: inputs.rawContent, summary: inputs.summary })
-          .from(inputs)
-          .where(inArray(inputs.id, workIds))
-      : [],
+    loadExistingWork(workIds),
     // Known accounts behind the evidence (empty until accounts are set up)
     getSignalAccounts(signal),
     loadBriefContext(signal),
@@ -93,7 +88,10 @@ export default async function SignalDetailPage({
   const nextSignalId = currentIdx < siblings.length - 1 ? siblings[currentIdx + 1].id : null
 
   // Work already in hand, in the order it was matched
-  const relatedWork = workIds.flatMap((id) => workRows.find((row) => row.id === id) ?? [])
+  const relatedWork = workIds.flatMap((id) => {
+    const item = work.get(id)
+    return item ? [{ id, ...item }] : []
+  })
 
   const briefPayload = renderBriefPayload(briefContext, signal.agentSpec ?? null, signal.agentSpecGeneratedAt ?? null)
   const reach = accountReach(signal)
@@ -133,8 +131,8 @@ export default async function SignalDetailPage({
     })
   }
   if (relatedWork.length > 0) {
-    contextLines.push('', '## Related work in Linear')
-    relatedWork.forEach((item) => contextLines.push(`- ${workTitle(item.rawContent)}`))
+    contextLines.push('', '## Work already in hand')
+    relatedWork.forEach((item) => contextLines.push(`- ${item.title}${item.url ? ` (${item.url})` : ''}`))
   }
   const contextText = contextLines.join('\n')
 
@@ -253,12 +251,15 @@ export default async function SignalDetailPage({
           style={{ animationDelay: '155ms' }}
         >
           <h2 className="text-sm font-medium uppercase tracking-wider text-dim">
-            Related work in Linear
+            Work already in hand
           </h2>
           <ul className="divide-y divide-edge overflow-hidden rounded-xl border border-edge bg-panel">
             {relatedWork.map((item) => (
               <li key={item.id} className="px-4 py-3">
-                <p className="text-sm font-medium text-ink">{workTitle(item.rawContent)}</p>
+                <p className="text-sm font-medium text-ink">
+                  {item.url ? <a href={item.url} target="_blank" rel="noreferrer" className="text-accent hover:text-ink">{item.title}</a> : item.title}
+                  <span className="ml-2 text-xs font-normal text-muted">{item.kind === 'document' ? 'Document' : 'Linear'}</span>
+                </p>
                 {item.summary && <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-dim">{item.summary}</p>}
               </li>
             ))}

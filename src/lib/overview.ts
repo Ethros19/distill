@@ -25,7 +25,12 @@ export interface OverviewItem {
   /** Input ids */
   market: string[]
   inside: string[]
+  /** Ids of the team's own documents that the next step uses */
+  documents?: string[]
 }
+
+/** The AI sometimes writes "(none)" where it was asked for nothing */
+export const realStep = (action: string) => (/^\W*(?:none|n\/a)\W*$/i.test(action) ? '' : action)
 
 export interface Overview {
   bottomLine: string
@@ -92,7 +97,7 @@ export function parseOverview(text: string, market: SynthesisInput[]): Overview 
   return {
     bottomLine: parsed.bottom_line,
     items: parsed.items
-      .map((item) => ({ ...item, market: keepKnown(item.market, market), inside: [] }))
+      .map((item) => ({ ...item, action: realStep(item.action), market: keepKnown(item.market, market), inside: [] }))
       .filter((item) => item.market.length > 0),
     also: parsed.also
       .map((fact) => ({ ...fact, market: keepKnown(fact.market, market) }))
@@ -108,7 +113,7 @@ export function applyConnections(items: OverviewItem[], text: string, inside: Sy
     const found = connections.find((c) => c.item === i + 1)
     const known = found ? keepKnown(found.inside, inside) : []
     if (!found || known.length === 0) return item
-    return { ...item, why: found.why, action: found.action || item.action, inside: known }
+    return { ...item, why: found.why, action: realStep(found.action) || item.action, inside: known }
   })
 }
 

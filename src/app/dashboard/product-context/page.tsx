@@ -8,6 +8,8 @@ import { db } from '@/lib/db'
 import { hasRole } from '@/lib/permissions'
 import { settings } from '@/lib/schema'
 import { getWebsiteScan } from '@/lib/website-scan'
+import { getDocuments } from '@/lib/existing-work'
+import { DocumentsEditor } from './documents-editor'
 import { ProductContextEditor } from './product-context-editor'
 
 export const metadata: Metadata = { title: 'Product Context | Distill' }
@@ -15,7 +17,7 @@ export const metadata: Metadata = { title: 'Product Context | Distill' }
 export default async function ProductContextPage() {
   const access = await getCurrentAccess()
   if (!access || !hasRole(access.role, 'contentAdmin')) redirect('/dashboard')
-  const [[row], scan] = await Promise.all([db.select().from(settings).where(eq(settings.key, 'product_context')), getWebsiteScan()])
+  const [[row], scan, documents] = await Promise.all([db.select().from(settings).where(eq(settings.key, 'product_context')), getWebsiteScan(), getDocuments()])
 
   return (
     <div className="space-y-6">
@@ -39,6 +41,14 @@ export default async function ProductContextPage() {
           initialLinks={scan.links}
         />
       </div>
+      <section id="documents" aria-labelledby="documents-title" className="scroll-mt-28 rounded-xl border border-edge bg-panel p-6">
+        <h3 id="documents-title" className="text-sm font-semibold text-ink">Documents you already have</h3>
+        <p className="mb-4 mt-1 max-w-3xl text-sm text-dim">
+          One-pagers, prep sheets and answers your team has written. When a signal&apos;s next step calls for one, Distill links to it instead of asking you to write it again.
+          It can&apos;t open these, so say what each one covers. Titles and links show to everyone who gets the Signals email.
+        </p>
+        <DocumentsEditor initial={documents} />
+      </section>
     </div>
   )
 }

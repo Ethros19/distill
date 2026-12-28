@@ -18,7 +18,11 @@ const darkMode: DigestSignal = {
   account_count: 2,
   arr_total: 165_000,
   impact_score: 12.5,
-  related_work: ['ACME-1: Dark mode'],
+  related_work: [
+    { kind: 'linear', title: 'ACME-1: Dark mode', url: 'https://linear.app/acme/issue/ACME-1' },
+    { kind: 'document', title: 'Dark mode <plan>', url: 'https://docs.example/plan' },
+  ],
+  id: 'sig-1',
 }
 const slowLogin: DigestSignal = { statement: 'Login is slow', reasoning: 'Reports.', evidence: ['3'], suggested_action: '', themes: [], strength: 5 }
 const signals: SignalsContent = {
@@ -75,6 +79,37 @@ describe('renderSignals', () => {
   ])('leaves out %s when it is off', (_name, patch, text) => {
     expect(renderSignals(signals, design(), brand)).toContain(text)
     expect(renderSignals(signals, design({ signals: patch }), brand)).not.toContain(text)
+  })
+
+  it('links to Distill, each signal, the news and work already done', () => {
+    const [story] = signals.overview!.items
+    const html = renderSignals(
+      {
+        ...signals,
+        overview: { ...signals.overview!, items: [{ ...story, documents: ['d1', 'gone'] }] },
+        links: new Map([['m', { url: 'https://news.example/a', label: 'news.example' }]]),
+        documents: new Map([['d1', { kind: 'document', title: 'Price answer', url: 'https://docs.example/price' }]]),
+      },
+      design(),
+      { ...brand, companyName: 'Acme - Event Finance' },
+    )
+    for (const text of [
+      'href="https://distill.example/dashboard" style="color:#6b3800;font-weight:bold;text-decoration:underline;">Log in to Distill</a></p>',
+      'href="https://distill.example/dashboard/signals/sig-1"',
+      'href="https://news.example/a"',
+      'href="https://linear.app/acme/issue/ACME-1"',
+      'href="https://docs.example/plan"',
+      'Dark mode &lt;plan&gt;',
+      'href="https://docs.example/price"',
+      'Read all this and more on <a',
+      '>Acme Distill</a>',
+    ]) expect(html).toContain(text)
+    expect(html.match(/Already written:/g)).toHaveLength(2)
+  })
+
+  it('shows no next step where the AI wrote that there is none', () => {
+    const [story] = signals.overview!.items
+    expect(renderSignals({ ...signals, overview: { ...signals.overview!, items: [{ ...story, action: '(none)' }] } }, design(), brand)).not.toContain('Next step')
   })
 
   it('works without an overview', () => {

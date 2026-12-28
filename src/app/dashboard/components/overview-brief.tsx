@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { inputs, signals } from '@/lib/schema'
-import type { Overview } from '@/lib/overview'
+import { loadExistingWork } from '@/lib/existing-work'
+import { realStep, type Overview } from '@/lib/overview'
 import { NEWS_SOURCES } from '@/lib/source-roles'
 import { CARD_GRID } from './card-grid'
 
@@ -57,7 +58,8 @@ export async function OverviewBrief({ overview, synthesisId }: { overview: Overv
   const ids = [
     ...new Set([...overview.items.flatMap((i) => [...i.market, ...i.inside]), ...overview.also.flatMap((f) => f.market)]),
   ]
-  const [sourceRows, signalRows] = await Promise.all([
+  const [work, sourceRows, signalRows] = await Promise.all([
+    loadExistingWork(overview.items.flatMap((i) => i.documents ?? [])),
     ids.length > 0
       ? db
           .select({ id: inputs.id, source: inputs.source, contributor: inputs.contributor, feedUrl: inputs.feedUrl, rawContent: inputs.rawContent, createdAt: inputs.createdAt })
@@ -80,6 +82,7 @@ export async function OverviewBrief({ overview, synthesisId }: { overview: Overv
       <ol className={CARD_GRID}>
         {overview.items.map((item, i) => {
           const signal = signalFor(item.inside)
+          const documents = (item.documents ?? []).flatMap((id) => work.get(id) ?? [])
           return (
             <li key={i} className="rounded-xl border border-edge bg-panel p-5 sm:p-6">
               <h3 className="flex gap-3 font-semibold leading-snug text-ink">
@@ -93,10 +96,21 @@ export async function OverviewBrief({ overview, synthesisId }: { overview: Overv
                   <span className="font-semibold">Why it matters: </span>
                   {item.why}
                 </p>
-                {item.action && (
+                {realStep(item.action) && (
                   <p>
                     <span className="font-semibold text-accent">Next step: </span>
                     {item.action}
+                  </p>
+                )}
+                {documents.length > 0 && (
+                  <p>
+                    <span className="font-semibold">Already written: </span>
+                    {documents.map((d, n) => (
+                      <span key={d.url}>
+                        {n > 0 && '; '}
+                        <a href={d.url} target="_blank" rel="noreferrer" className="text-accent hover:text-ink">{d.title}</a>
+                      </span>
+                    ))}
                   </p>
                 )}
               </div>

@@ -287,7 +287,7 @@ export function EmailSettings({
                   <Check label="Explanation" checked={signals.reasoning} onChange={(reasoning) => setSignals({ reasoning })} />
                   <Check label="Suggested action" checked={signals.actions} onChange={(actions) => setSignals({ actions })} />
                   <Check label="Number of accounts and revenue" checked={signals.accounts} onChange={(accounts) => setSignals({ accounts })} />
-                  <Check label="Matching work in Linear" checked={signals.work} onChange={(work) => setSignals({ work })} />
+                  <Check label="Work already done or in Linear" checked={signals.work} onChange={(work) => setSignals({ work })} />
                   <Check label="Themes" checked={signals.themes} onChange={(themes) => setSignals({ themes })} />
                 </>
               )}

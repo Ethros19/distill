@@ -21,6 +21,7 @@ describe('requiredRole', () => {
     ['PUT', '/api/me/photo', 'user'],
     ['GET', '/dashboard/product-context', 'contentAdmin'],
     ['PUT', '/api/settings/granola', 'contentAdmin'],
+    ['PUT', '/api/settings/documents', 'contentAdmin'],
     ['DELETE', '/api/settings/granola', 'accountAdmin'],
     ['GET', '/api/settings/api-keys', 'accountAdmin'],
     ['DELETE', '/api/people/1', 'accountAdmin'],

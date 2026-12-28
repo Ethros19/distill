@@ -45,6 +45,13 @@ describe('buildLatest', () => {
   })
 })
 
+describe('the Signals email', () => {
+  it('opens its subject with the short company name', async () => {
+    results.push([{ key: 'company_name', value: 'Acme - Event Finance' }], [])
+    expect((await buildLatest('signals', design, 'https://distill.example')).subject).toMatch(/^Acme Weekly Signals: 1 signal \(/)
+  })
+})
+
 describe('getEmailLogo', () => {
   it('serves a PNG but never an SVG', async () => {
     results.push([{ value: `data:image/png;base64,${Buffer.from('png').toString('base64')}` }], [{ value: 'data:image/svg+xml;base64,AAAA' }], [])

@@ -1,15 +1,15 @@
 import { desc, eq, inArray, sql } from 'drizzle-orm'
 import { appUrl } from './app-url'
 import { db } from './db'
-import { formatDateRange, renderNewsletter, renderSignals, type Brand, type NewsletterContent, type SignalsContent } from './digest'
+import { formatDateRange, renderNewsletter, renderSignals, shortName, type Brand, type NewsletterContent, type SignalsContent } from './digest'
 import type { Edition } from './editions'
 import { readDesign, type EmailDesign } from './email-design'
+import { loadExistingWork } from './existing-work'
 import { SAMPLE_NEWSLETTER, SAMPLE_SIGNALS } from './email-samples'
 import { fullName, takeTitle } from './newsletter-page'
 import type { Newsletter } from './overview'
 import { getPage, getSavedIssue } from './page-store'
 import { authorNow } from './people'
-import { workTitle } from './related-work'
 import { inputs, settings, signals, syntheses, type Synthesis } from './schema'
 import { NEWS_SOURCES } from './source-roles'
 import { storyExtras } from './story-pictures'
@@ -63,7 +63,7 @@ export async function getEmailBrand(base: string): Promise<Brand & { logo: 'none
 }
 
 /** Published pages behind the newsletter. Anything without one, such as an email, is left out. */
-export async function publicLinks(newsletter: Pick<Newsletter, 'items' | 'also'>): Promise<NewsletterContent['links']> {
+export async function publicLinks(newsletter: { items: { market: string[] }[]; also: { market: string[] }[] }): Promise<NewsletterContent['links']> {
   const ids = [...new Set([...newsletter.items, ...newsletter.also].flatMap((story) => story.market))]
   if (ids.length === 0) return new Map()
   const rows = await db
@@ -95,26 +95,27 @@ async function fromTheAuthor(synthesisId: string, base: string): Promise<Pick<Ne
 
 async function signalsContent(run: Synthesis): Promise<SignalsContent> {
   const rows = await db.select().from(signals).where(eq(signals.synthesisId, run.id))
-  // Work already in hand, by title
-  const workIds = rows.flatMap((row) => row.relatedWork ?? [])
-  const work =
-    workIds.length > 0
-      ? await db.select({ id: inputs.id, rawContent: inputs.rawContent }).from(inputs).where(inArray(inputs.id, workIds))
-      : []
-  const titles = new Map(work.map((row) => [row.id, workTitle(row.rawContent)]))
+  const { overview } = run
+  const [work, links] = await Promise.all([
+    loadExistingWork([...rows.flatMap((row) => row.relatedWork ?? []), ...(overview?.items ?? []).flatMap((item) => item.documents ?? [])]),
+    overview ? publicLinks(overview) : undefined,
+  ])
   return {
     periodStart: run.periodStart,
     periodEnd: run.periodEnd,
     inputCount: run.inputCount,
-    overview: run.overview,
+    overview,
+    links,
+    documents: work,
     signals: rows.map((row) => ({
+      id: row.id,
       statement: row.statement,
       reasoning: row.reasoning,
       evidence: row.evidence,
       suggested_action: row.suggestedAction ?? '',
       themes: row.themes ?? [],
       strength: row.strength,
-      related_work: (row.relatedWork ?? []).flatMap((id) => titles.get(id) ?? []),
+      related_work: (row.relatedWork ?? []).flatMap((id) => work.get(id) ?? []),
       // Account weighting, only when known accounts are behind the evidence
       ...(row.accountCount > 0 ? { account_count: row.accountCount, arr_total: Number(row.arrTotal), impact_score: row.impactScore } : {}),
     })),
@@ -123,8 +124,9 @@ async function signalsContent(run: Synthesis): Promise<SignalsContent> {
 
 function signalsLetter(content: SignalsContent, design: EmailDesign, brand: Brand): Letter {
   const count = content.signals.length
+  const name = shortName(brand.companyName)
   return {
-    subject: `Weekly Signals: ${count} signal${count === 1 ? '' : 's'} (${formatDateRange(content.periodStart, content.periodEnd)})`,
+    subject: `${name ? `${name} ` : ''}Weekly Signals: ${count} signal${count === 1 ? '' : 's'} (${formatDateRange(content.periodStart, content.periodEnd)})`,
     html: renderSignals(content, design, brand),
   }
 }

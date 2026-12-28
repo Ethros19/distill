@@ -60,6 +60,8 @@ vi.mock('@/lib/account-impact', () => ({
 
 const { mockMatchRelatedWork } = vi.hoisted(() => ({ mockMatchRelatedWork: vi.fn(async (): Promise<string[][]> => []) }))
 vi.mock('@/lib/related-work', () => ({ matchRelatedWork: mockMatchRelatedWork }))
+const { mockCheckDocuments } = vi.hoisted(() => ({ mockCheckDocuments: vi.fn(async (): Promise<unknown> => []) }))
+vi.mock('@/lib/existing-work', () => ({ getDocuments: async () => [], checkDocuments: mockCheckDocuments }))
 
 // Mock schema (pass through real tables as identifiers for mock tracking)
 vi.mock('@/lib/schema', () => ({
@@ -316,6 +318,22 @@ describe('runSynthesis', () => {
       await runSynthesis()
       expect(mockUpdateSet).toHaveBeenCalledWith({ relatedWork: ['work-1'] })
       expect(mockValues.mock.calls[1][0][0].evidence).toEqual(['input-1', 'input-3'])
+    })
+
+    it('links documents already written, and changes only the next steps that use them', async () => {
+      mockReturning.mockResolvedValueOnce([{ id: 'sig-1' }, { id: 'sig-2' }])
+      mockMatchRelatedWork.mockResolvedValueOnce([['work-1'], ['work-2']])
+      mockCheckDocuments.mockResolvedValueOnce([{ documents: ['doc-1'], action: 'Send the plan' }, { documents: [], action: 'x' }])
+      await runSynthesis()
+      expect(mockUpdateSet.mock.calls.map(([set]) => set)).toEqual([{ relatedWork: ['doc-1', 'work-1'], suggestedAction: 'Send the plan' }, { relatedWork: ['work-2'] }])
+    })
+
+    it('keeps Linear matches when checking documents fails', async () => {
+      mockReturning.mockResolvedValueOnce([{ id: 'sig-1' }, { id: 'sig-2' }])
+      mockMatchRelatedWork.mockResolvedValueOnce([['work-1'], []])
+      mockCheckDocuments.mockRejectedValueOnce(new Error('down'))
+      expect((await runSynthesis()).status).toBe('completed')
+      expect(mockUpdateSet).toHaveBeenCalledWith({ relatedWork: ['work-1'] })
     })
 
     it('still completes when matching work fails', async () => {

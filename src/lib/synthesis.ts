@@ -7,6 +7,7 @@ import type { LLMProvider } from '@/lib/llm/provider'
 import { CONVERSATION_SOURCES, NEWS_SOURCES, WORK_SOURCES } from '@/lib/source-roles'
 import { overviewToMarkdown, writeOverview, type Overview } from '@/lib/overview'
 import { getWorkspaceProfile, publicAbout } from '@/lib/company-config'
+import { checkDocuments, getDocuments } from '@/lib/existing-work'
 import { matchRelatedWork } from '@/lib/related-work'
 import { getStreams } from '@/lib/stream-config'
 import { getStrategy } from '@/lib/strategy-settings'
@@ -224,7 +225,7 @@ export async function runSynthesis(options?: {
     }
   }
 
-  await linkRelatedWork(ids, llmSignals, provider)
+  await linkExistingWork(synthesisRecord.id, overview, ids, llmSignals, provider)
 
   return {
     status: 'completed',
@@ -234,19 +235,44 @@ export async function runSynthesis(options?: {
   }
 }
 
-/** Attach work already in hand to the saved signals. A failure does not break the run. */
-async function linkRelatedWork(ids: string[], found: LLMSignal[], provider: LLMProvider) {
+/** An answer that didn't come does not break the run */
+const orNothing = (what: string) => (err: unknown) => {
+  console.error(`[synthesis] ${what} failed:`, err instanceof Error ? err.message : err)
+  return null
+}
+
+/**
+ * Attach work already in hand to what was saved: Linear items, and the team's
+ * own documents, which also change a next step that asked for one of them.
+ */
+async function linkExistingWork(synthesisId: string, overview: Overview | null, ids: string[], found: LLMSignal[], provider: LLMProvider) {
   // Rows come back in insert order, so ids line up with the signals
-  if (ids.length === 0 || ids.length !== found.length) return
+  const saved = ids.length === found.length ? found : []
+  const stories = overview?.items ?? []
+  const steps = [
+    ...saved.map((s) => ({ about: s.statement, action: s.suggested_action })),
+    ...stories.map((s) => ({ about: s.title, action: s.action })),
+  ]
+  const [matches, checked] = await Promise.all([
+    saved.length > 0 ? matchRelatedWork(saved, provider).catch(orNothing('matching work')) : null,
+    getDocuments().then((documents) => checkDocuments(steps, documents, provider)).catch(orNothing('checking documents')),
+  ])
   try {
-    const matches = await matchRelatedWork(found, provider)
     await Promise.all(
-      ids.map((id, i) =>
-        matches[i]?.length ? db.update(signals).set({ relatedWork: matches[i] }).where(eq(signals.id, id)) : null,
-      ),
+      saved.map((_, i) => {
+        const { documents = [], action } = checked?.[i] ?? {}
+        const relatedWork = [...documents, ...(matches?.[i] ?? [])]
+        if (relatedWork.length === 0) return null
+        return db.update(signals).set({ relatedWork, ...(documents.length > 0 ? { suggestedAction: action } : {}) }).where(eq(signals.id, ids[i]))
+      }),
     )
+    const forStories = checked?.slice(saved.length) ?? []
+    if (overview && forStories.some((s) => s.documents.length > 0)) {
+      const next = { ...overview, items: stories.map((item, i) => (forStories[i].documents.length > 0 ? { ...item, ...forStories[i] } : item)) }
+      await db.update(syntheses).set({ overview: next, digestMarkdown: overviewToMarkdown(next) }).where(eq(syntheses.id, synthesisId))
+    }
   } catch (err) {
-    console.error('[synthesis] matching work failed:', err instanceof Error ? err.message : err)
+    orNothing('saving matched work')(err)
   }
 }
 

@@ -90,7 +90,7 @@ export function distillHelp(role: Role): HelpSection[] {
           <p>All of these are in the settings menu, under the gear. If the stories feel off, start with <strong>Product Context</strong>: it decides what counts as important to you.</p>
           <Terms
             rows={[
-              [<To key="pc" href="/dashboard/product-context">Product Context</To>, 'What you make, who it is for, and what is available (✓) or planned (✗). Distill checks your website for changes and suggests updates.'],
+              [<To key="pc" href="/dashboard/product-context">Product Context</To>, 'What you make, who it is for, and what is available (✓) or planned (✗). Distill checks your website for changes and suggests updates. List documents you already have there too, so Distill links to them instead of asking you to write them again.'],
               [<To key="g" href="/dashboard/settings">General</To>, 'Your name and logo, the topics you follow (streams), and words and spelling to use everywhere.'],
               [<To key="e" href="/dashboard/settings/email">Email settings</To>, 'What goes in each weekly email and how it looks.'],
               [<To key="s" href="/dashboard/sources">Sources</To>, 'Where news and calls come from. Distill can recommend new ones, and Source doctor finds and fixes ones that stop working.'],
