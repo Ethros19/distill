@@ -12,7 +12,13 @@ export interface GenerateTextInput {
   quality: 'fast' | 'best' | 'deep'
 }
 
+/** How much news one weekly run may hold, about 250,000 tokens. A guard against a flood, far above a normal week. */
+export const MAX_READ_CHARS = 1_000_000
+
 export interface LLMProvider {
+  /** Set when the models take in less than MAX_READ_CHARS */
+  maxReadChars?: number
+
   /** Plain text in, plain text out, for one-off tasks that own their prompt and parsing */
   generateText(input: GenerateTextInput): Promise<string>
 

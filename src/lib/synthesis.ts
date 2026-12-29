@@ -2,13 +2,14 @@ import { db } from '@/lib/db'
 import { inputs, syntheses, signals, settings } from '@/lib/schema'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import type { SynthesisInput, LLMSignal, PriorSignal } from '@/lib/llm/types'
-import { and, eq, gte, lt, ne, or, inArray, isNotNull, isNull, notInArray, desc, type SQL } from 'drizzle-orm'
+import { and, eq, gte, lt, ne, or, inArray, isNotNull, isNull, notInArray, desc } from 'drizzle-orm'
 import type { LLMProvider } from '@/lib/llm/provider'
 import { CONVERSATION_SOURCES, NEWS_SOURCES, WORK_SOURCES } from '@/lib/source-roles'
 import { overviewToMarkdown, writeOverview, type Overview } from '@/lib/overview'
 import { getWorkspaceProfile, publicAbout } from '@/lib/company-config'
 import { checkDocuments, getDocuments } from '@/lib/existing-work'
 import { matchRelatedWork } from '@/lib/related-work'
+import { fitToRead } from '@/lib/reading-room'
 import { getStreams } from '@/lib/stream-config'
 import { getStrategy } from '@/lib/strategy-settings'
 import { getPage } from '@/lib/page-store'
@@ -36,11 +37,6 @@ export type SynthesisResult =
 // ---------------------------------------------------------------------------
 // Orchestrator
 // ---------------------------------------------------------------------------
-
-/** Wider items read per topic */
-const WIDER_LIMIT = 50
-/** For a stream marked High volume in Settings */
-const BUSY_LIMIT = 80
 
 function toSynthesisInput(row: typeof inputs.$inferSelect): SynthesisInput {
   return {
@@ -70,7 +66,7 @@ export function checkCitations(found: LLMSignal[], known: Set<string>): LLMSigna
 }
 
 /** Everything a run reads. Null when there is nothing. */
-export async function loadSynthesisInputs(periodStart: Date, periodEnd: Date) {
+export async function loadSynthesisInputs(periodStart: Date, periodEnd: Date, maxReadChars?: number) {
   // Query processed inputs within the period
   const inputRows = await db
     .select()
@@ -95,37 +91,31 @@ export async function loadSynthesisInputs(periodStart: Date, periodEnd: Date) {
     content: CONVERSATION_SOURCES.includes(row.source) ? row.rawContent : undefined,
   }))
 
-  // The wider picture: news, newsletters and articles. Each group has its own
-  // limit, so a busy topic can't push the others out.
+  // The wider picture: news, newsletters and articles. All of it is read.
   const streams = await getStreams()
-  const wider = (group: SQL | undefined, limit: number) =>
-    db
-      .select()
-      .from(inputs)
-      .where(
-        and(
-          gte(inputs.createdAt, periodStart),
-          lt(inputs.createdAt, periodEnd),
-          eq(inputs.status, 'processed'),
-          notInArray(inputs.source, [...WORK_SOURCES, ...CONVERSATION_SOURCES]),
-          or(eq(inputs.isFeedback, false), inArray(inputs.source, NEWS_SOURCES)),
-          // Sales pitches and notifications sent to the company are not news
-          or(isNull(inputs.type), ne(inputs.type, 'message'), ne(inputs.source, 'email')),
-          group,
-        ),
-      )
-      .orderBy(desc(inputs.urgency), desc(inputs.createdAt))
-      .limit(limit)
-  const widerRows = await Promise.all([
-    ...streams.filter((s) => s.id !== 'product').map((s) => wider(eq(inputs.stream, s.id), s.highVolume ? BUSY_LIMIT : WIDER_LIMIT)),
-    // Newsletters and articles often match no topic
-    wider(isNull(inputs.stream), WIDER_LIMIT),
-  ])
-  const market: SynthesisInput[] = widerRows.flat().map((row) => ({
-    ...toSynthesisInput(row),
-    contributor: row.contributor,
-    content: NEWS_SOURCES.includes(row.source) ? undefined : row.rawContent,
-  }))
+  const widerRows = await db
+    .select()
+    .from(inputs)
+    .where(
+      and(
+        gte(inputs.createdAt, periodStart),
+        lt(inputs.createdAt, periodEnd),
+        eq(inputs.status, 'processed'),
+        notInArray(inputs.source, [...WORK_SOURCES, ...CONVERSATION_SOURCES]),
+        or(eq(inputs.isFeedback, false), inArray(inputs.source, NEWS_SOURCES)),
+        // Sales pitches and notifications sent to the company are not news
+        or(isNull(inputs.type), ne(inputs.type, 'message'), ne(inputs.source, 'email')),
+      ),
+    )
+    .orderBy(desc(inputs.urgency), desc(inputs.createdAt))
+  const market = fitToRead(
+    widerRows.map((row) => ({
+      ...toSynthesisInput(row),
+      contributor: row.contributor,
+      content: NEWS_SOURCES.includes(row.source) ? undefined : row.rawContent,
+    })),
+    maxReadChars,
+  )
 
   // Nothing to read: no AI call
   if (inputRows.length === 0 && market.length === 0) return null
@@ -176,7 +166,7 @@ export async function runSynthesis(options?: {
   const { periodStart, periodEnd } = calculatePeriod(options?.now)
   const provider = await getLLMProviderAsync()
 
-  const read = await loadSynthesisInputs(periodStart, periodEnd)
+  const read = await loadSynthesisInputs(periodStart, periodEnd, provider.maxReadChars)
   if (!read) return { status: 'skipped', reason: 'no inputs in period', inputCount: 0 }
   const inputCount = read.inside.length + read.market.length
 

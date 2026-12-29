@@ -348,7 +348,6 @@ export const streams: StreamConfig[] = [
     label: 'AI & LLM',          // UI display name
     description: 'AI model releases, API changes, research', // LLM classification prompt
     hex: '#a855f7',             // Color for charts, badges, borders
-    highVolume: true,           // Lower query limit in synthesis
     categories: ['AI News'],    // RSS feed categories that map here
   },
   {

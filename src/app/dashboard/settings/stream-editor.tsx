@@ -263,15 +263,6 @@ export function StreamEditor({
                         />
                         Pin first on Radar
                       </label>
-                      <label className="flex items-center gap-2 text-xs text-dim">
-                        <input
-                          type="checkbox"
-                          checked={stream.highVolume ?? false}
-                          onChange={(e) => updateStream(idx, { highVolume: e.target.checked })}
-                          className="rounded border-edge"
-                        />
-                        High volume: up to 80 stories a week, not 50
-                      </label>
                     </div>
                   </div>
 

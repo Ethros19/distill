@@ -19,6 +19,8 @@ function stripCodeBlock(text: string): string {
 }
 
 export class OllamaProvider implements LLMProvider {
+  /** Leaves room in a 128,000 token model for the instructions and the answer */
+  maxReadChars = 300_000
   private baseUrl: string
 
   constructor() {

@@ -60,6 +60,7 @@ export function withSpelling(provider: LLMProvider, wording: Wording): LLMProvid
   const fix = (text: string) => respell(text, swaps)
   const themes = (list: string[]) => [...new Set(list.map((theme) => inTheme(theme, swaps)))]
   return {
+    maxReadChars: provider.maxReadChars,
     generateText: async (input) => fix(await provider.generateText(input)),
     structure: async (input) => {
       const found = await provider.structure(input)
