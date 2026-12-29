@@ -6,7 +6,7 @@ import { drawCard } from './linkedin-card'
 import { FIGURE_MAX, HEX, LINE_MAX, VOICES, type Voice } from './linkedin-voice'
 import { buildLinkedInPrompt, linkedInSystemPrompt } from './llm/linkedin-prompt'
 import { getLLMProviderAsync } from './llm/provider-factory'
-import type { Newsletter } from './overview'
+import type { Newsletter, NewsletterStory } from './overview'
 import { helpPages } from './product-pages'
 import { settings, syntheses } from './schema'
 import { strategyRules } from './strategy'
@@ -73,8 +73,11 @@ async function save(userId: string, saved: Saved): Promise<void> {
     .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } })
 }
 
+/** A story cut from the email keeps its number, but isn't written about */
+type Numbered = Omit<Newsletter, 'items'> & { items: (NewsletterStory & { cut?: boolean })[] }
+
 /** The stories as they were written, whatever order the email has them in, so a saved post keeps its story. A newsletter that was written again counts as a new one. */
-async function latest(): Promise<{ id: string; newsletter: Newsletter } | null> {
+async function latest(): Promise<{ id: string; newsletter: Numbered } | null> {
   const [run] = await db
     .select({ id: syntheses.id, overview: syntheses.overview })
     .from(syntheses)
@@ -83,14 +86,14 @@ async function latest(): Promise<{ id: string; newsletter: Newsletter } | null> 
     .limit(1)
   const newsletter = run?.overview?.newsletter
   if (!newsletter) return null
-  const items = [...newsletter.items].sort((a, b) => (a.written ?? 0) - (b.written ?? 0))
+  const items = [...newsletter.items, ...(newsletter.cut ?? []).map((item) => ({ ...item, cut: true }))].sort((a, b) => (a.written ?? 0) - (b.written ?? 0))
   return { id: [run.id, newsletter.rewrittenAt].filter(Boolean).join(':'), newsletter: { ...newsletter, items } }
 }
 
 /** In the order the prompt numbers them */
-const storiesOf = ({ items, also }: Newsletter) => [
-  ...items.map(({ title, market }) => ({ title, market })),
-  ...also.map(({ text, market }) => ({ title: text, market })),
+const storiesOf = ({ items, also }: Numbered) => [
+  ...items.map(({ title, market, cut = false }) => ({ title, market, cut })),
+  ...also.map(({ text, market }) => ({ title: text, market, cut: false })),
 ]
 
 export interface LinkedInPosts {
@@ -98,6 +101,8 @@ export interface LinkedInPosts {
   synthesisId: string | null
   /** Titles to choose from. A story's number is its place here, from 1. */
   stories: string[]
+  /** The numbers of those that were cut from the newsletter, so not to choose */
+  cut: number[]
   /** The story Distill would pick, once it has been asked */
   suggested: number | null
   posts: Partial<Record<Voice, Post>>
@@ -115,10 +120,13 @@ export async function getLinkedInPosts(userId: string): Promise<LinkedInPosts> {
   const [run, saved, { companyName }, design] = await Promise.all([latest(), readSaved(userId), getWorkspaceProfile(), getEmailDesign()])
   const current = run && saved?.synthesisId === run.id ? saved : null
   const pages = run ? await helpPages(run.newsletter) : []
+  const stories = run ? storiesOf(run.newsletter) : []
+  const suggested = current?.suggested
   return {
     synthesisId: run?.id ?? null,
-    stories: run ? storiesOf(run.newsletter).map((s) => s.title) : [],
-    suggested: current?.suggested ?? null,
+    stories: stories.map((s) => s.title),
+    cut: stories.flatMap((s, i) => (s.cut ? [i + 1] : [])),
+    suggested: suggested && !stories[suggested - 1]?.cut ? suggested : null,
     posts: current?.posts ?? {},
     comments: run ? storiesOf(run.newsletter).map((_, i) => (pages[i] ? `${run.newsletter.items[i].help}\n\nSee how it works: ${pages[i].url}` : null)) : [],
     brandColor: design.look.color,
@@ -138,6 +146,7 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
   const stories = storiesOf(run.newsletter)
   // Numbers only mean something within one newsletter
   if (choice && (choice.synthesisId !== run.id || !stories[choice.story - 1])) throw new LinkedInPostError('A newer newsletter has been written. Reload the page and choose a story again.')
+  if (choice && stories[choice.story - 1].cut) throw new LinkedInPostError('That story was cut from the newsletter. Choose another one.')
 
   const [{ companyName }, provider, strategy, wording, found] = await Promise.all([
     getWorkspaceProfile(),
@@ -145,13 +154,13 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
     getStrategy(),
     getWordingRules(),
     // The story chosen comes first, in case there are more articles than are looked up
-    findTags([...(choice ? stories[choice.story - 1].market : []), ...stories.flatMap((s) => s.market)]),
+    findTags([...(choice ? stories[choice.story - 1].market : []), ...stories.filter((s) => !s.cut).flatMap((s) => s.market)]),
   ])
   const tagsOf = ({ market }: { market: string[] }) => market.flatMap((id) => found.get(id) ?? [])
   const answer = parsePost(
     await provider.generateText({ system: linkedInSystemPrompt(voice) + strategyRules(strategy) + wording, prompt: buildLinkedInPrompt(run.newsletter, { companyName, story: choice?.story, credits: stories.map((s) => creditLine(tagsOf(s))) }), quality: 'best' }),
   )
-  const used = [...new Set([...(choice ? [choice.story] : []), ...answer.stories])].filter((n) => stories[n - 1])
+  const used = [...new Set([...(choice ? [choice.story] : []), ...answer.stories])].filter((n) => stories[n - 1] && !stories[n - 1].cut)
   if (used.length === 0) throw new Error('The post named no story from the newsletter')
   const links = [...(await publicLinks({ items: [], also: used.map((n) => ({ text: '', market: stories[n - 1].market })) })).values()]
   const saved = await readSaved(userId)

@@ -17,7 +17,7 @@ vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => 
 vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => 'Be direct' }))
 vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => 'British' }))
 
-import { changePicture, getStoryPictures, orderStories, rewriteOpening } from '@/lib/newsletter'
+import { changePicture, cutStory, getStoryPictures, orderStories, rewriteOpening } from '@/lib/newsletter'
 
 const story = (title: string, more = {}) => ({ title, what: 'w', why: 'y', market: [], ...more })
 const email = (...titles: string[]) => titles.map((t) => `<h2>${t}</h2>`).join('')
@@ -87,7 +87,7 @@ describe('the opening', () => {
 
   it('is written for the story that leads, from what the email shows', async () => {
     await rewriteOpening('https://d.example')
-    expect(written()).toEqual({ headline: 'New H', intro: 'New I', openingFor: 3 })
+    expect(written()).toEqual({ headline: 'New H', intro: 'New I', openingFor: 3, openingWithout: [] })
     const { system, prompt } = state.generateText.mock.calls[0][0]
     expect(prompt).toMatch(/1\. C[^]*2\. A[^]*3\. B/)
     expect(prompt).not.toMatch(/Not shown|Extra|turned this one down/)
@@ -113,5 +113,54 @@ describe('the opening', () => {
     expect(state.updates).toEqual([])
     state.lost = true
     await expect(rewriteOpening('https://d.example')).rejects.toThrow('Reload')
+  })
+})
+
+describe('cutting a story', () => {
+  /** What was saved last, as the page would read it next */
+  const apply = () => {
+    const { items, ...rest } = JSON.parse(state.updates.at(-1)!.overview.queryChunks.find((c) => typeof c === 'string' && c.startsWith('{"')) as string)
+    if (items) state.items = items
+    state.newsletter = { ...state.newsletter, ...rest }
+  }
+  const titles = () => state.items.map((s) => s.title)
+
+  it('takes it out of everything that is published, and can put it back where it was', async () => {
+    await cutStory(2, 'B & co', true)
+    apply()
+    expect(titles()).toEqual(['A', 'C', 'Not shown'])
+    expect(await getStoryPictures(email('A', 'B &amp; co', 'C'))).toMatchObject({ cut: [{ id: 2, title: 'B & co' }], stale: true, opening: 'cut' })
+    await cutStory(2, 'B & co', false)
+    apply()
+    expect(titles()).toEqual(['A', 'B & co', 'C', 'Not shown'])
+    expect(state.items[1]).toEqual(story('B & co', { photo: 'b'.repeat(32), written: 2 }))
+    expect(await getStoryPictures(null)).toMatchObject({ cut: [], opening: 'first' })
+  })
+
+  it('keeps it out of the new opening, without showing the AI the old one', async () => {
+    state.newsletter = { openingFor: 1 }
+    await cutStory(2, 'B & co', true)
+    apply()
+    await rewriteOpening('https://d.example')
+    expect(state.generateText.mock.calls[0][0].prompt).not.toMatch(/B & co|turned this one down/)
+    apply()
+    expect(await getStoryPictures(null)).toMatchObject({ opening: 'again' })
+    await cutStory(3, 'C', true)
+    apply()
+    expect(await getStoryPictures(null)).toMatchObject({ opening: 'cut' })
+  })
+
+  it('asks for a new opening when the first story is cut', async () => {
+    await cutStory(1, 'A', true)
+    apply()
+    expect(await getStoryPictures(null)).toMatchObject({ opening: 'other' })
+  })
+
+  it('refuses the last story, and one that is no longer there', async () => {
+    await expect(cutStory(1, 'Another', true)).rejects.toThrow('Reload')
+    await expect(cutStory(1, 'A', false)).rejects.toThrow('Reload')
+    state.items = [story('A')]
+    await expect(cutStory(1, 'A', true)).rejects.toThrow('only story left')
+    expect(state.updates).toEqual([])
   })
 })

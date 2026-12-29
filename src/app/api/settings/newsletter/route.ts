@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
-import { NewsletterError, addReaders, approveDraft, changePicture, chooseList, draftLatest, orderStories, removeReader, renameReader, rewriteLatest, rewriteOpening, saveTake, testDraft } from '@/lib/newsletter'
+import { NewsletterError, addReaders, approveDraft, changePicture, chooseList, cutStory, draftLatest, orderStories, removeReader, renameReader, rewriteLatest, rewriteOpening, saveTake, testDraft } from '@/lib/newsletter'
 import { TAKE_MAX } from '@/lib/newsletter-page'
 import { isPhoto } from '@/lib/page-store'
 import { setHeadshot } from '@/lib/people'
@@ -24,6 +24,7 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('rewrite') }),
   z.object({ action: z.literal('picture'), story: z.number().int().min(0).max(50), title: z.string().min(1).max(1000), change: z.union([z.enum(['draw', 'remove']), z.object({ photo: z.string().regex(PICTURE_ID) })]) }),
   z.object({ action: z.literal('order'), titles: z.array(z.string().min(1).max(1000)).min(1).max(50) }),
+  z.object({ action: z.literal('cut'), story: z.number().int().min(1).max(50), title: z.string().min(1).max(1000), out: z.boolean() }),
   z.object({ action: z.literal('opening') }),
   z.object({ action: z.literal('take'), take: z.string().trim().max(TAKE_MAX), by: z.object({ id: z.string().min(1).max(100), name: Name }).nullable().default(null) }),
   z.object({ action: z.literal('headshot'), id: z.string().min(1).max(100), photo: z.string().refine(isPhoto).nullable() }),
@@ -62,6 +63,7 @@ export async function POST(request: NextRequest) {
     else if (body.action === 'rewrite') await rewriteLatest(request.nextUrl.origin)
     else if (body.action === 'picture') await changePicture(body.story, body.title, body.change)
     else if (body.action === 'order') await orderStories(body.titles)
+    else if (body.action === 'cut') await cutStory(body.story, body.title, body.out)
     else if (body.action === 'opening') await rewriteOpening(request.nextUrl.origin)
     else if (body.action === 'take') await saveTake(body.take, request.nextUrl.origin, body.by)
     else if (body.action === 'headshot') {

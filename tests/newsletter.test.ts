@@ -109,6 +109,14 @@ describe('after the weekly run', () => {
     expect(resend.state.broadcasts[0].subject).toBe(long.subject)
   })
 
+  it('remembers which stories the draft has, also after an update', async () => {
+    const withStories = (...written: number[]) => ({ id: 'run-1', overview: { newsletter: { items: written.map((n) => ({ written: n })) } } }) as unknown as Synthesis
+    await prepareNewsletter(withStories(1, 2, 3), letter, 'https://distill.example')
+    expect(JSON.parse(store.get('newsletter_draft')!).stories).toEqual([1, 2, 3])
+    await prepareNewsletter(withStories(3, 1), letter, 'https://distill.example')
+    expect(JSON.parse(store.get('newsletter_draft')!)).toMatchObject({ broadcastId: resend.state.broadcasts[0].id, stories: [3, 1] })
+  })
+
   it('makes a new draft each week and reuses the list', async () => {
     await prepare()
     await prepare('run-2')

@@ -27,7 +27,7 @@ async function send(body: object): Promise<{ post?: Post; suggested?: number | n
 const edits = ({ text, image: { figure, line, color } }: Post) => ({ text, figure, line, color })
 const same = (a: Post, b: Post | undefined) => b !== undefined && JSON.stringify(edits(a)) === JSON.stringify(edits(b))
 
-export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion, posts: saved, comments, companyName, companyPage, brandColor, asCompany }: LinkedInPosts & { asCompany: boolean }) {
+export function LinkedInPost({ synthesisId, stories, cut, suggested: savedSuggestion, posts: saved, comments, companyName, companyPage, brandColor, asCompany }: LinkedInPosts & { asCompany: boolean }) {
   const router = useRouter()
   const [voice, setVoice] = useState<Voice>('me')
   const [posts, setPosts] = useState(saved)
@@ -182,10 +182,12 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
             className={FIELD}
           >
             {!suggested && !post && <option value="">Suggest the strongest one</option>}
-            {stories.map((title, i) => (
-              <option key={i} value={i + 1}>{suggested === i + 1 ? `Suggested: ${title}` : title}</option>
-            ))}
+            {stories.map((title, i) =>
+              // One that was cut only shows while there is a post about it
+              cut.includes(i + 1) && post?.story !== i + 1 ? null : <option key={i} value={i + 1}>{suggested === i + 1 ? `Suggested: ${title}` : title}</option>,
+            )}
           </select>
+          {post && story === post.story && cut.includes(post.story) && <span className="mt-1 block text-sm font-normal text-ink">This story was cut from the newsletter. Choose another one to write about.</span>}
         </label>
       )}
       {synthesisId && !post && (
@@ -301,7 +303,7 @@ export function LinkedInPost({ synthesisId, stories, suggested: savedSuggestion,
           ) : (
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={copy} disabled={writing || over > 0 || !post.text.trim()} className={PRIMARY}>Copy and open LinkedIn</button>
-              <button type="button" onClick={() => setConfirming(true)} disabled={writing} className={SECONDARY}>{writing ? 'Writing\u2026' : 'Write a new version'}</button>
+              <button type="button" onClick={() => setConfirming(true)} disabled={writing || (story !== null && cut.includes(story))} className={SECONDARY}>{writing ? 'Writing\u2026' : 'Write a new version'}</button>
             </div>
           )}
           <Note note={note} at="post" />
