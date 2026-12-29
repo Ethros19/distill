@@ -97,6 +97,21 @@ describe('LinkedIn post', () => {
     expect(helpPages.mock.lastCall![0].items[0].title).toBe('Flour is up')
   })
 
+  it('leaves out a story that was cut, and the others keep their numbers', async () => {
+    const two = run('run-1')
+    const [flour] = two.overview.newsletter.items
+    runs.splice(0, 1, two)
+    await writeLinkedInPost('ethan', 'me')
+    Object.assign(two.overview.newsletter, { items: [{ ...flour, title: 'Eggs are down', written: 2 }], cut: [{ ...flour, written: 1, at: 0 }] })
+    generateText.mockClear().mockResolvedValue(JSON.stringify({ stories: [1, 3], paragraphs: ['First.'], image }))
+    expect((await getLinkedInPosts('ethan')).cut).toEqual([1])
+    expect((await writeLinkedInPost('ethan', 'me')).post.story).toBe(3)
+    const { prompt } = generateText.mock.calls[0][0]
+    expect(prompt).not.toContain('Flour is up')
+    expect(prompt).toMatch(/2\. Eggs are down[^]*3\. An oven recall/)
+    await expect(writeLinkedInPost('ethan', 'me', choose(1))).rejects.toThrow('was cut')
+  })
+
   it('still opens a post saved before there were tags', async () => {
     await writeLinkedInPost('ethan', 'me')
     const [[key, value]] = store

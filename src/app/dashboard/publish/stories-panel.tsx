@@ -9,7 +9,13 @@ const LINK = 'py-1 text-sm disabled:opacity-50'
 /** Narrower than this looks blurred across the email */
 const MIN_WIDTH = 400
 
-/** The stories in the order of the email. Each can be moved, and has room for one picture: draw it, upload one, or take it out */
+const OPENING = {
+  other: 'The subject line and opening were written with another story first.',
+  cut: 'The subject line and opening may still mention a story you cut.',
+  again: 'The subject line and opening were written again for these stories.',
+}
+
+/** The stories in the order of the email. Each can be moved or cut, and has room for one picture: draw it, upload one, or take it out */
 export function StoriesPanel({ pictures, act, onUpdate }: { pictures: StoryPictures; act: Act; onUpdate: (at: string) => void }) {
   /** The story changed last, where updating the draft is offered */
   const [changed, setChanged] = useState<number | null>(null)
@@ -69,6 +75,10 @@ export function StoriesPanel({ pictures, act, onUpdate }: { pictures: StoryPictu
     move(i, e.key === 'ArrowUp' ? i - 1 : i + 1)
   }
 
+  async function cut(id: number, title: string, out: boolean) {
+    if (await act.run(`cut-${id}`, { action: 'cut', story: id, title, out }, out ? 'Cut, but the opening may still mention it.' : 'Back in the issue.', `story-${id}`)) setChanged(id)
+  }
+
   async function rewriteOpening() {
     // The draft then has every change, so there is nothing left to say beside a story
     if (await act.run('opening', { action: 'opening' }, 'Done. Read the new subject line and opening before you send it.')) setChanged(null)
@@ -114,14 +124,37 @@ export function StoriesPanel({ pictures, act, onUpdate }: { pictures: StoryPictu
         {act.note?.at === at && !act.note.bad && `${act.note.text} `}
         {at === 'stories' ? "Your draft doesn't have your latest changes to the stories yet." : "Your draft doesn't show this yet."} Updating it also replaces any changes made in Resend.
       </p>
-      <button type="button" onClick={() => onUpdate(at)} disabled={busy} className={PRIMARY}>{busy && doing === at ? 'Updating\u2026' : 'Update the draft'}</button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => onUpdate(at)} disabled={busy} className={PRIMARY}>{busy && doing === at ? 'Updating\u2026' : 'Update the draft'}</button>
+        {/* The same offer is at the top, which can be off the screen */}
+        {at !== 'stories' && (pictures.opening === 'cut' || pictures.opening === 'other') && (
+          <button type="button" onClick={rewriteOpening} disabled={busy} className={SECONDARY}>{busy && doing === 'opening' ? 'Writing\u2026' : 'Update and rewrite the opening'}</button>
+        )}
+      </div>
     </div>
+  )
+
+  /** What came of the last thing done to a story, beside it */
+  const outcome = (id: number) => (
+    <>
+      {pictures.stale && changed === id ? (
+        <>
+          <InView when={arrived}>{update(`story-${id}`)}</InView>
+          {act.note?.bad && <Note note={act.note} at={`story-${id}`} />}
+        </>
+      ) : (
+        <Note note={act.note} at={`story-${id}`} />
+      )}
+      {/* When a move or a cut worked, the note above says so */}
+      {act.note?.bad && <Note note={act.note} at={`move-${id}`} />}
+      {act.note?.bad && <Note note={act.note} at={`cut-${id}`} />}
+    </>
   )
 
   return (
     <section aria-labelledby="stories-title" className="p-5">
       <h4 id="stories-title" className="text-sm font-medium text-ink">Stories and pictures</h4>
-      <p className="mt-1 text-sm text-dim">In the order of the email. Drag a story by its handle to move it.</p>
+      <p className="mt-1 text-sm text-dim">In the order of the email. Drag a story by its handle to move it, or cut it with the ×.</p>
       <p className="mt-1 text-sm text-dim">
         {pictures.on ? (
           'Each can have a picture, with three at most in an issue. Distill can draw one, or you can upload your own.'
@@ -132,9 +165,9 @@ export function StoriesPanel({ pictures, act, onUpdate }: { pictures: StoryPictu
       {pictures.opening !== 'first' && (
         <div className="mt-3 space-y-3 rounded-lg bg-panel-alt p-3">
           <p className="text-sm text-ink">
-            {pictures.opening === 'other' ? 'The subject line and opening were written with another story first.' : 'The subject line and opening were written again for the story that leads.'} Rewriting them also updates the draft, and replaces any changes made in Resend.
+            {OPENING[pictures.opening]} Rewriting them also updates the draft, and replaces any changes made in Resend.
           </p>
-          <button type="button" onClick={rewriteOpening} disabled={busy} className={pictures.opening === 'other' ? PRIMARY : SECONDARY}>{busy && doing === 'opening' ? 'Writing\u2026' : pictures.opening === 'other' ? 'Rewrite the opening' : 'Try another opening'}</button>
+          <button type="button" onClick={rewriteOpening} disabled={busy} className={pictures.opening === 'again' ? SECONDARY : PRIMARY}>{busy && doing === 'opening' ? 'Writing\u2026' : pictures.opening === 'again' ? 'Try another opening' : 'Rewrite the opening'}</button>
         </div>
       )}
       <div className="mt-3 empty:hidden"><Note note={act.note} at="opening" /></div>
@@ -208,26 +241,41 @@ export function StoriesPanel({ pictures, act, onUpdate }: { pictures: StoryPictu
                   ) : (
                     <div className="flex flex-wrap gap-x-4">
                       {picture?.kind !== 'photo' && <button type="button" disabled={busy} onClick={() => change(id, title, 'draw')} className={`${LINK} text-accent hover:text-ink`}>{drawing && adding !== id ? 'Working\u2026' : picture ? 'Try another' : 'Draw a picture'}</button>}
-                      {upload(id, title, picture?.kind === 'photo' ? 'Change' : picture ? 'Upload' : 'Upload a picture')}
+                      {upload(id, title, picture?.kind === 'photo' ? 'Change' : 'Upload')}
                       {picture && <button type="button" disabled={busy} onClick={() => change(id, title, 'remove')} className={`${LINK} text-dim hover:text-sig-high`}>Remove</button>}
                     </div>
                   )}
-                  {pictures.stale && changed === id ? (
-                    <>
-                      <InView when={arrived}>{update(at)}</InView>
-                      {act.note?.bad && <Note note={act.note} at={at} />}
-                    </>
-                  ) : (
-                    <Note note={act.note} at={at} />
-                  )}
-                  {/* When a move worked, the note above says so */}
-                  {act.note?.bad && <Note note={act.note} at={`move-${id}`} />}
+                  {outcome(id)}
                 </div>
               </div>
+              {stories.length > 1 && (
+                <button type="button" disabled={busy} onClick={() => cut(id, title, true)} aria-label={`Cut “${title}” from this issue`} title="Cut this story" className="-mr-2 shrink-0 rounded-md p-1.5 text-muted hover:bg-panel-alt hover:text-sig-high focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+                    <path d="M3 3l8 8M11 3l-8 8" />
+                  </svg>
+                </button>
+              )}
             </li>
           )
         })}
       </ol>
+      {pictures.cut.length > 0 && (
+        <div className="border-t border-edge-dim pt-4">
+          <h5 className="text-sm font-medium text-ink">Cut from this issue</h5>
+          <p className="mt-1 text-sm text-dim">These don&apos;t go in the email, on the web page or into new LinkedIn posts.</p>
+          <ul className="mt-2 space-y-3">
+            {pictures.cut.map(({ id, title }) => (
+              <li key={id} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-4">
+                  <p className="min-w-0 text-sm text-dim">{title}</p>
+                  <button type="button" disabled={busy} onClick={() => cut(id, title, false)} aria-label={`Put back “${title}”`} className={`${LINK} shrink-0 text-accent hover:text-ink`}>Put back</button>
+                </div>
+                {outcome(id)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   )
 }

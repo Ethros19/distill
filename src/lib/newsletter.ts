@@ -10,7 +10,7 @@ import { named, sendNotice, sendTestEmail } from './email'
 import { getEmailConfig } from './integration-config'
 import { followBroadcast, publishIssue } from './issues'
 import { getLLMProviderAsync } from './llm/provider-factory'
-import { writeNewsletter, writeOpening, type Newsletter } from './overview'
+import { writeNewsletter, writeOpening, type Newsletter, type NewsletterStory } from './overview'
 import { getPage, getSavedIssue, saveIssue } from './page-store'
 import { getPerson, renamePerson, type TakeAuthor } from './people'
 import { settings, syntheses, type Synthesis } from './schema'
@@ -44,6 +44,8 @@ export class NewsletterError extends Error {}
 interface Draft {
   broadcastId: string
   synthesisId: string
+  /** The stories in it, in order, by where they were written. Missing on a draft from before this was kept. */
+  stories?: number[]
 }
 
 async function read(...keys: string[]): Promise<Record<string, string | undefined>> {
@@ -191,6 +193,9 @@ const FIRST_NAME_TAG = /\{\{\{\s*contact\.first_name\s*(?:\|([^{}]*))?\}\}\}/g
 /** Resend fills in {{{…}}}, so braces in the text itself must not look like that */
 const plain = (text: string) => text.replace(/\{\{/g, '{\u200b{')
 
+/** The stories the email shows, in order, by where they were written */
+const shownIds = (items: NewsletterStory[], limit: number) => items.slice(0, limit).map((item, i) => item.written ?? i + 1)
+
 /** Make this week's draft, or bring the one that is waiting up to date. Sends nothing. */
 async function saveDraft(run: Synthesis, letter: Letter): Promise<{ readers: number }> {
   const { resend, from } = await connect()
@@ -205,14 +210,17 @@ async function saveDraft(run: Synthesis, letter: Letter): Promise<{ readers: num
     replyTo: letter.replyTo ? [letter.replyTo] : [],
   }
 
+  const { newsletter: set } = await getEmailDesign()
+  const stories = shownIds(run.overview?.newsletter?.items ?? [], set.stories)
   const draft = await currentDraft()
   const existing = draft?.synthesisId === run.id ? await find(() => resend.broadcasts.get(draft.broadcastId)) : null
   if (existing && existing.status !== 'draft') throw new NewsletterError("This week's newsletter has already been sent or scheduled.")
   if (existing) {
     await call(() => resend.broadcasts.update(existing.id, content))
+    await save(DRAFT, JSON.stringify({ broadcastId: existing.id, synthesisId: run.id, stories } satisfies Draft))
   } else {
     const made = await call(() => resend.broadcasts.create({ ...content, name: `Newsletter: ${letter.subject}`.slice(0, NAME_MAX) }))
-    await save(DRAFT, JSON.stringify({ broadcastId: made.id, synthesisId: run.id } satisfies Draft))
+    await save(DRAFT, JSON.stringify({ broadcastId: made.id, synthesisId: run.id, stories } satisfies Draft))
   }
   return { readers: contacts.filter((c) => !c.unsubscribed).length }
 }
@@ -302,10 +310,12 @@ export interface StoryPictures {
     /** It has a drawing, but something else is shown or there are enough pictures already */
     spare: boolean
   }[]
-  /** The waiting draft was made before the pictures or the order changed */
+  /** The waiting draft was made before the pictures or the stories changed */
   stale: boolean
-  /** Whether the subject and opening suit the story that leads: as first written, written again for it, or still about another one */
-  opening: 'first' | 'again' | 'other'
+  /** The ones that were cut */
+  cut: { id: number; title: string }[]
+  /** Whether the subject and opening suit the stories: as first written, written again, still led by another story, or perhaps naming one that was cut since */
+  opening: 'first' | 'again' | 'other' | 'cut'
 }
 
 const picturesIn = (html: string) => [...html.matchAll(/\/(?:email-graphic|product-picture)\/[\w.-]+/g)].map(([path]) => path).join(' ')
@@ -313,10 +323,20 @@ const picturesIn = (html: string) => [...html.matchAll(/\/(?:email-graphic|produ
 /** Where the first story was written, from 1 */
 const leadOf = ({ items }: Newsletter) => items[0]?.written ?? 1
 
-/** Whether the email has the stories in this order. A title that was changed in Resend says nothing either way. */
-function inOrder(html: string, titles: string[]): boolean {
-  const places = titles.map((title) => html.indexOf(`${esc(title)}<`)).filter((at) => at >= 0)
-  return places.every((at, i) => i === 0 || at >= places[i - 1])
+const cutIds = ({ cut = [] }: Newsletter) => cut.map((item) => item.written ?? item.at + 1)
+
+function openingOf(newsletter: Newsletter): StoryPictures['opening'] {
+  const { openingFor, openingWithout = [] } = newsletter
+  if (leadOf(newsletter) !== (openingFor ?? 1)) return 'other'
+  if (cutIds(newsletter).some((id) => !openingWithout.includes(id))) return 'cut'
+  return openingFor ? 'again' : 'first'
+}
+
+/** Whether a draft that doesn't say which stories it has could have these. A title that was changed in Resend says nothing either way. */
+function couldHave(html: string, titles: string[], cut: string[]): boolean {
+  const place = (title: string) => html.indexOf(`${esc(title)}<`)
+  const places = titles.map(place).filter((at) => at >= 0)
+  return places.every((at, i) => i === 0 || at >= places[i - 1]) && cut.every((title) => place(title) < 0)
 }
 
 /** The stories in the newest newsletter, with their pictures. Null when there is none. */
@@ -326,11 +346,17 @@ export async function getStoryPictures(draftHtml: string | null): Promise<StoryP
   if (!newsletter) return null
   const extras = await storyExtras(newsletter, design, '')
   const shown = newsletter.items.slice(0, extras.length)
+  const ids = shownIds(newsletter.items, extras.length)
+  const cut = (newsletter.cut ?? []).map(({ title }, i) => ({ id: cutIds(newsletter)[i], title }))
+  const draft = draftHtml === null ? null : await currentDraft()
+  const sameStories = (html: string) =>
+    draft?.synthesisId === run.id && draft.stories ? draft.stories.join() === ids.join() : couldHave(html, shown.map((item) => item.title), cut.map((item) => item.title))
   return {
     on: design.newsletter.pictures,
-    stories: extras.map(({ picture }, i) => ({ id: shown[i].written ?? i + 1, title: newsletter.items[i].title, picture: picture ?? null, spare: Boolean(newsletter.items[i].graphic) && picture?.kind !== 'drawn' })),
-    stale: draftHtml !== null && (picturesIn(draftHtml) !== extras.flatMap(({ picture }) => picture?.src ?? []).join(' ') || !inOrder(draftHtml, shown.map((item) => item.title))),
-    opening: leadOf(newsletter) !== (newsletter.openingFor ?? 1) ? 'other' : newsletter.openingFor ? 'again' : 'first',
+    stories: extras.map(({ picture }, i) => ({ id: ids[i], title: newsletter.items[i].title, picture: picture ?? null, spare: Boolean(newsletter.items[i].graphic) && picture?.kind !== 'drawn' })),
+    stale: draftHtml !== null && (picturesIn(draftHtml) !== extras.flatMap(({ picture }) => picture?.src ?? []).join(' ') || !sameStories(draftHtml)),
+    cut,
+    opening: openingOf(newsletter),
   }
 }
 
@@ -359,20 +385,44 @@ export async function orderStories(titles: string[]): Promise<void> {
   if (saved.length === 0) throw new NewsletterError(REPLACED)
 }
 
+/** Takes a story out of the issue, or puts it back where it was. The draft stays as it is until someone updates it. */
+export async function cutStory(id: number, title: string, out: boolean): Promise<void> {
+  const run = await latestRun()
+  const { items: before, cut: cutBefore = [] } = run.overview!.newsletter!
+  const items: NewsletterStory[] = before.map((item, i) => ({ ...item, written: item.written ?? i + 1 }))
+  const cut = [...cutBefore]
+  const from = out ? items : cut
+  const place = from.findIndex((item) => item.written === id && item.title === title)
+  if (place < 0) throw new NewsletterError(REPLACED)
+  if (out) {
+    if (items.length === 1) throw new NewsletterError('This is the only story left, so it has to stay.')
+    cut.push({ ...items.splice(place, 1)[0], at: place })
+  } else {
+    const [{ at, ...item }] = cut.splice(place, 1)
+    items.splice(at, 0, item)
+  }
+  const saved = await db
+    .update(syntheses)
+    .set({ overview: sql`jsonb_set(${syntheses.overview}, '{newsletter}', (${syntheses.overview} -> 'newsletter') || ${JSON.stringify({ items, cut })}::jsonb)` })
+    .where(unchanged(run, before))
+    .returning({ id: syntheses.id })
+  if (saved.length === 0) throw new NewsletterError(REPLACED)
+}
+
 /** Write the subject and opening again for the story that leads now, and bring the waiting draft up to date. Sends nothing. */
 export async function rewriteOpening(origin: string): Promise<void> {
   const run = await latestRun()
   if (await wentOut(run)) throw new NewsletterError("This week's newsletter has already been sent or scheduled, so it can't be changed.")
   const newsletter = run.overview!.newsletter!
-  const { items, also, headline, intro, openingFor } = newsletter
+  const { items, also, headline, intro } = newsletter
   const [{ newsletter: set }, strategy, wording, provider] = await Promise.all([getEmailDesign(), getStrategy(), getWordingRules(), getLLMProviderAsync()])
   const lead = leadOf(newsletter)
-  const last = openingFor === lead ? { headline, intro } : undefined
+  const last = openingOf(newsletter) === 'again' ? { headline, intro } : undefined
   // Only what the email shows, so the opening doesn't promise a story that isn't there
   const opening = await writeOpening({ items: items.slice(0, set.stories), also: set.also ? also : [] }, { strategy, wording, last }, provider)
   const saved = await db
     .update(syntheses)
-    .set({ overview: sql`jsonb_set(${syntheses.overview}, '{newsletter}', (${syntheses.overview} -> 'newsletter') || ${JSON.stringify({ ...opening, openingFor: lead })}::jsonb)` })
+    .set({ overview: sql`jsonb_set(${syntheses.overview}, '{newsletter}', (${syntheses.overview} -> 'newsletter') || ${JSON.stringify({ ...opening, openingFor: lead, openingWithout: cutIds(newsletter) })}::jsonb)` })
     .where(unchanged(run, items))
     .returning({ id: syntheses.id })
   if (saved.length === 0) throw new NewsletterError(REPLACED)

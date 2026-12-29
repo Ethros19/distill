@@ -1,5 +1,5 @@
 import type { Voice } from '../linkedin-voice'
-import type { Newsletter } from '../overview'
+import type { Newsletter, NewsletterStory } from '../overview'
 
 const VOICES: Record<Voice, string> = {
   me: 'The post is from one person who works at the company, on their own profile. Write as "I". It should sound like someone thinking out loud to peers, not a brand.',
@@ -31,8 +31,8 @@ Write short, plain sentences. No jargon, no hype, and no stock openers such as "
 Respond with ONLY a JSON object in this exact format, where "stories" holds the numbers of the stories you used, main one first:
 {"stories": [1], "paragraphs": ["...", "..."], "image": {"figure": "...", "line": "...", "credit": "...", "photo": "..."}}`
 
-/** Only what the newsletter already says in public. Stories come first, then the shorter ones, counted from 1. */
-export function buildLinkedInPrompt({ headline, intro, items, also }: Newsletter, { companyName, story, credits = [] }: { companyName?: string; story?: number; credits?: string[] } = {}): string {
+/** Only what the newsletter already says in public. Stories come first, then the shorter ones, counted from 1. One that was cut is left out, and the others keep their numbers. */
+export function buildLinkedInPrompt({ headline, intro, items, also }: Omit<Newsletter, 'items'> & { items: (NewsletterStory & { cut?: boolean })[] }, { companyName, story, credits = [] }: { companyName?: string; story?: number; credits?: string[] } = {}): string {
   const stories = [...items.map((s) => `${s.title}\n${s.what}\n${s.why}`), ...also.map((s) => s.text)].map((text, i) => (credits[i] ? `${text}\nReported by: ${credits[i]}` : text))
-  return `${companyName ? `THE COMPANY: ${companyName}\n\n` : ''}THE NEWSLETTER: ${headline}\n${intro}\n\n${stories.map((text, i) => `${i + 1}. ${text}`).join('\n\n')}${story ? `\n\nBUILD THE POST AROUND STORY ${story}.` : ''}`
+  return `${companyName ? `THE COMPANY: ${companyName}\n\n` : ''}THE NEWSLETTER: ${headline}\n${intro}\n\n${stories.flatMap((text, i) => (items[i]?.cut ? [] : [`${i + 1}. ${text}`])).join('\n\n')}${story ? `\n\nBUILD THE POST AROUND STORY ${story}.` : ''}`
 }

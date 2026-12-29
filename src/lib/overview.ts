@@ -44,31 +44,37 @@ export interface Overview {
   newsletter?: Newsletter | null
 }
 
+export interface NewsletterStory {
+  title: string
+  what: string
+  why: string
+  /** How the company's own product does this job. Only where a released feature does. */
+  help?: string
+  /** The released features that help rests on, to find the page that shows them */
+  helpFrom?: string[]
+  /** A drawing that makes the story's point, on the few it suits */
+  graphic?: Graphic
+  /** The id of a picture someone added, which shows in place of any other */
+  photo?: string
+  /** Its place when it was written, from 1. Set once someone changes the order or cuts a story. */
+  written?: number
+  market: string[]
+}
+
 /** Safe to publish: written from the news and released features, never from calls or company plans */
 export interface Newsletter {
   headline: string
   intro: string
-  items: {
-    title: string
-    what: string
-    why: string
-    /** How the company's own product does this job. Only where a released feature does. */
-    help?: string
-    /** The released features that help rests on, to find the page that shows them */
-    helpFrom?: string[]
-    /** A drawing that makes the story's point, on the few it suits */
-    graphic?: Graphic
-    /** The id of a picture someone added, which shows in place of any other */
-    photo?: string
-    /** Its place when it was written, from 1. Set once someone changes the order. */
-    written?: number
-    market: string[]
-  }[]
+  items: NewsletterStory[]
+  /** Stories someone decided against, kept apart so nothing publishes them. at: where each was, to put it back. */
+  cut?: (NewsletterStory & { at: number })[]
   also: { text: string; market: string[] }[]
   /** Set when it was written again after the weekly run */
   rewrittenAt?: string
   /** Where the story that the subject and opening start with was written, from 1. Set once they are written again for another one. */
   openingFor?: number
+  /** The stories, by where they were written, that were already cut when the opening was written again */
+  openingWithout?: number[]
 }
 
 const line = z.string().trim().min(1)
