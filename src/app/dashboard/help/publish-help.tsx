@@ -37,9 +37,9 @@ export function publishHelp(role: Role): HelpSection[] {
           rows={[
             ['Personal take', 'Choose who it is from. Their name and photo show beside it. Save it to the draft before you send.'],
             ['How we help', <>When a story is about a problem you solve, a line says how. It only uses features marked ✓ in <To href="/dashboard/product-context">Product Context</To>, so it never promises something you don’t have yet.</>],
-            ['Order of the stories', 'Drag a story by its handle, or select the handle and press the up or down arrow key. The subject line and opening stay as they were written, so check that they still suit the story that leads. You can change them in Resend once the draft is updated.'],
+            ['Order of the stories', 'Drag a story by its handle, or select the handle and press the up or down arrow key. The subject line and opening stay as they were written. When another story leads, choose Rewrite the opening to match them to it. That also updates the draft.'],
             ['Pictures', 'Up to three in an issue, each inside its own story. Distill draws them in your colour, or you can upload your own: a photo, chart or screenshot that you have the right to use. A tall one is trimmed to a square. If you added a picture to one of your product pages, that shows in place of a drawing.'],
-            ['Update the draft', 'Changes to pictures and to the order of the stories only reach the draft when you update it. Updating or saving a take replaces edits made in Resend.'],
+            ['Update the draft', 'Changes to pictures and to the order of the stories only reach the draft when you update it. Updating, rewriting the opening or saving a take replaces edits made in Resend.'],
             ['Readers', 'Add people here or in Resend. It is the same list. Anyone who has unsubscribed is skipped.'],
             ['Send a test', 'Sends the waiting draft to up to five addresses, and to nobody else. Save your take first, so the test has it.'],
             ['When it goes', <><strong>Approve for Tuesday</strong> is the usual way. <strong>Another time</strong> lets you pick a day and hour, and <strong>Send now</strong> sends it straight away. After Tuesday’s send time, only the last two show until Monday’s new draft.</>],

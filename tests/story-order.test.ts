@@ -1,19 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { state } = vi.hoisted(() => ({
-  state: { items: [] as Record<string, unknown>[], shown: 3, updates: [] as { overview: { queryChunks: unknown[] } }[], lost: false },
+  state: { items: [] as Record<string, unknown>[], shown: 3, updates: [] as { overview: { queryChunks: unknown[] } }[], lost: false, newsletter: {} as object, generateText: vi.fn() },
 }))
 
 vi.mock('@/lib/db', () => ({
   db: {
-    select: () => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [{ id: 'run-1', overview: { newsletter: { headline: 'H', intro: 'I', items: state.items, also: [] } } }] }) }) }) }),
+    select: () => ({ from: () => ({ where: () => Object.assign(Promise.resolve([]), { orderBy: () => ({ limit: async () => [{ id: 'run-1', overview: { newsletter: { headline: 'H', intro: 'I', items: state.items, also: [{ text: 'Extra', market: [] }], ...state.newsletter } } }] }) }) }) }),
     update: () => ({ set: (value: (typeof state.updates)[number]) => ({ where: () => ({ returning: async () => (state.lost ? [] : (state.updates.push(value), [{ id: 'run-1' }])) }) }) }),
   },
 }))
 vi.mock('@/lib/product-pages', () => ({ helpPages: async () => [] }))
-vi.mock('@/lib/weekly-email', () => ({ buildLetters: vi.fn(), getEmailDesign: async () => ({ newsletter: { pictures: true, help: true, stories: state.shown }, look: { color: '#4338ca' } }) }))
+vi.mock('@/lib/weekly-email', () => ({ buildLetters: vi.fn(), getEmailDesign: async () => ({ newsletter: { pictures: true, help: true, stories: state.shown, also: false }, look: { color: '#4338ca' } }) }))
 
-import { changePicture, getStoryPictures, orderStories } from '@/lib/newsletter'
+vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({ generateText: state.generateText }) }))
+vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => 'Be direct' }))
+vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => 'British' }))
+
+import { changePicture, getStoryPictures, orderStories, rewriteOpening } from '@/lib/newsletter'
 
 const story = (title: string, more = {}) => ({ title, what: 'w', why: 'y', market: [], ...more })
 const email = (...titles: string[]) => titles.map((t) => `<h2>${t}</h2>`).join('')
@@ -25,6 +29,8 @@ beforeEach(() => {
   state.shown = 3
   state.updates = []
   state.lost = false
+  state.newsletter = {}
+  state.generateText.mockReset().mockResolvedValue('{"headline": "New H", "intro": "New I"}')
 })
 
 describe('the order of the stories', () => {
@@ -58,9 +64,9 @@ describe('the order of the stories', () => {
 
 describe('what the page is told', () => {
   it('numbers stories the same wherever they are, and knows when another leads', async () => {
-    expect(await getStoryPictures(null)).toMatchObject({ stories: [{ id: 1 }, { id: 2 }, { id: 3 }], newLead: false, stale: false })
+    expect(await getStoryPictures(null)).toMatchObject({ stories: [{ id: 1 }, { id: 2 }, { id: 3 }], opening: 'first', stale: false })
     state.items = [story('C', { written: 3 }), story('A', { written: 1 }), story('B', { written: 2 })]
-    expect(await getStoryPictures(null)).toMatchObject({ stories: [{ id: 3 }, { id: 1 }, { id: 2 }], newLead: true })
+    expect(await getStoryPictures(null)).toMatchObject({ stories: [{ id: 3 }, { id: 1 }, { id: 2 }], opening: 'other' })
   })
 
   it('knows when the draft has another order', async () => {
@@ -70,5 +76,42 @@ describe('what the page is told', () => {
     expect(await stale(email('B &amp; co', 'A', 'C'))).toBe(true)
     // A title changed in Resend
     expect(await stale(email('A', 'Something else', 'C'))).toBe(false)
+  })
+})
+
+describe('the opening', () => {
+  const written = () => JSON.parse(state.updates.at(-1)!.overview.queryChunks.find((c) => typeof c === 'string' && c.includes('openingFor')) as string)
+  beforeEach(() => {
+    state.items = [story('C', { written: 3 }), story('A', { written: 1 }), story('B', { written: 2 }), story('Not shown', { written: 4 })]
+  })
+
+  it('is written for the story that leads, from what the email shows', async () => {
+    await rewriteOpening('https://d.example')
+    expect(written()).toEqual({ headline: 'New H', intro: 'New I', openingFor: 3 })
+    const { system, prompt } = state.generateText.mock.calls[0][0]
+    expect(prompt).toMatch(/1\. C[^]*2\. A[^]*3\. B/)
+    expect(prompt).not.toMatch(/Not shown|Extra|turned this one down/)
+    expect(system).toMatch(/Be direct[^]*British/)
+  })
+
+  it('is written differently when the last one did not suit', async () => {
+    state.newsletter = { openingFor: 3 }
+    expect(await getStoryPictures(null)).toMatchObject({ opening: 'again' })
+    await rewriteOpening('https://d.example')
+    expect(state.generateText.mock.calls[0][0].prompt).toMatch(/turned this one down[^]*"headline":"H"/)
+  })
+
+  it('no longer suits when yet another story leads, also the first one', async () => {
+    state.newsletter = { openingFor: 3 }
+    state.items = [story('A', { written: 1 }), story('C', { written: 3 })]
+    expect(await getStoryPictures(null)).toMatchObject({ opening: 'other' })
+  })
+
+  it('stays as it was when the AI fails or the stories moved meanwhile', async () => {
+    state.generateText.mockResolvedValueOnce('{"headline": ""}')
+    await expect(rewriteOpening('https://d.example')).rejects.toThrow()
+    expect(state.updates).toEqual([])
+    state.lost = true
+    await expect(rewriteOpening('https://d.example')).rejects.toThrow('Reload')
   })
 })

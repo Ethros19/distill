@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { useState, type DragEvent, type KeyboardEvent } from 'react'
 import type { StoryPictures } from '@/lib/newsletter'
 import { uploadPicture } from '../components/upload-picture'
-import { PRIMARY, type Act } from './act'
+import { PRIMARY, SECONDARY, type Act } from './act'
 import { InView, Note } from './note'
 
 const LINK = 'py-1 text-sm disabled:opacity-50'
@@ -69,6 +69,11 @@ export function StoriesPanel({ pictures, act, onUpdate }: { pictures: StoryPictu
     move(i, e.key === 'ArrowUp' ? i - 1 : i + 1)
   }
 
+  async function rewriteOpening() {
+    // The draft then has every change, so there is nothing left to say beside a story
+    if (await act.run('opening', { action: 'opening' }, 'Done. Read the new subject line and opening before you send it.')) setChanged(null)
+  }
+
   async function change(id: number, title: string, change: 'draw' | 'remove' | File) {
     const story = stories.findIndex((s) => s.id === id)
     const file = change instanceof File ? change : null
@@ -124,7 +129,15 @@ export function StoriesPanel({ pictures, act, onUpdate }: { pictures: StoryPictu
           <>Pictures are off. <Link href="/dashboard/settings/email" className="text-accent hover:text-ink">Turn them on in Email settings</Link></>
         )}
       </p>
-      {pictures.newLead && <p className="mt-3 text-sm text-ink">The subject line and opening were written with another story first. You can change them in Resend, after you update the draft here.</p>}
+      {pictures.opening !== 'first' && (
+        <div className="mt-3 space-y-3 rounded-lg bg-panel-alt p-3">
+          <p className="text-sm text-ink">
+            {pictures.opening === 'other' ? 'The subject line and opening were written with another story first.' : 'The subject line and opening were written again for the story that leads.'} Rewriting them also updates the draft, and replaces any changes made in Resend.
+          </p>
+          <button type="button" onClick={rewriteOpening} disabled={busy} className={pictures.opening === 'other' ? PRIMARY : SECONDARY}>{busy && doing === 'opening' ? 'Writing\u2026' : pictures.opening === 'other' ? 'Rewrite the opening' : 'Try another opening'}</button>
+        </div>
+      )}
+      <div className="mt-3 empty:hidden"><Note note={act.note} at="opening" /></div>
       {pictures.stale && changed === null && <div className="mt-3">{update('stories')}</div>}
       <div className="mt-3 empty:hidden"><Note note={act.note} at="stories" /></div>
       <ol className="mt-2 divide-y divide-edge-dim" onDrop={drop}>

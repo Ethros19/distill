@@ -10,7 +10,7 @@ import { named, sendNotice, sendTestEmail } from './email'
 import { getEmailConfig } from './integration-config'
 import { followBroadcast, publishIssue } from './issues'
 import { getLLMProviderAsync } from './llm/provider-factory'
-import { writeNewsletter } from './overview'
+import { writeNewsletter, writeOpening, type Newsletter } from './overview'
 import { getPage, getSavedIssue, saveIssue } from './page-store'
 import { getPerson, renamePerson, type TakeAuthor } from './people'
 import { settings, syntheses, type Synthesis } from './schema'
@@ -304,11 +304,14 @@ export interface StoryPictures {
   }[]
   /** The waiting draft was made before the pictures or the order changed */
   stale: boolean
-  /** The subject and opening were written with another story first */
-  newLead: boolean
+  /** Whether the subject and opening suit the story that leads: as first written, written again for it, or still about another one */
+  opening: 'first' | 'again' | 'other'
 }
 
 const picturesIn = (html: string) => [...html.matchAll(/\/(?:email-graphic|product-picture)\/[\w.-]+/g)].map(([path]) => path).join(' ')
+
+/** Where the first story was written, from 1 */
+const leadOf = ({ items }: Newsletter) => items[0]?.written ?? 1
 
 /** Whether the email has the stories in this order. A title that was changed in Resend says nothing either way. */
 function inOrder(html: string, titles: string[]): boolean {
@@ -327,11 +330,14 @@ export async function getStoryPictures(draftHtml: string | null): Promise<StoryP
     on: design.newsletter.pictures,
     stories: extras.map(({ picture }, i) => ({ id: shown[i].written ?? i + 1, title: newsletter.items[i].title, picture: picture ?? null, spare: Boolean(newsletter.items[i].graphic) && picture?.kind !== 'drawn' })),
     stale: draftHtml !== null && (picturesIn(draftHtml) !== extras.flatMap(({ picture }) => picture?.src ?? []).join(' ') || !inOrder(draftHtml, shown.map((item) => item.title))),
-    newLead: (shown[0]?.written ?? 1) !== 1,
+    opening: leadOf(newsletter) !== (newsletter.openingFor ?? 1) ? 'other' : newsletter.openingFor ? 'again' : 'first',
   }
 }
 
 const REPLACED = 'The stories changed after you opened this page. Reload it and try again.'
+
+/** This run, as long as its stories are still the ones that were read */
+const unchanged = (run: Synthesis, items: Newsletter['items']) => and(eq(syntheses.id, run.id), sql`${syntheses.overview} #> '{newsletter,items}' = ${JSON.stringify(items)}::jsonb`)
 
 /** Puts the stories in this order. titles: every story the email shows. The draft stays as it is until someone updates it. */
 export async function orderStories(titles: string[]): Promise<void> {
@@ -348,9 +354,29 @@ export async function orderStories(titles: string[]): Promise<void> {
   const saved = await db
     .update(syntheses)
     .set({ overview: sql`jsonb_set(${syntheses.overview}, '{newsletter,items}', ${JSON.stringify([...ordered, ...numbered.slice(set.stories)])}::jsonb)` })
-    .where(and(eq(syntheses.id, run.id), sql`${syntheses.overview} #> '{newsletter,items}' = ${JSON.stringify(items)}::jsonb`))
+    .where(unchanged(run, items))
     .returning({ id: syntheses.id })
   if (saved.length === 0) throw new NewsletterError(REPLACED)
+}
+
+/** Write the subject and opening again for the story that leads now, and bring the waiting draft up to date. Sends nothing. */
+export async function rewriteOpening(origin: string): Promise<void> {
+  const run = await latestRun()
+  if (await wentOut(run)) throw new NewsletterError("This week's newsletter has already been sent or scheduled, so it can't be changed.")
+  const newsletter = run.overview!.newsletter!
+  const { items, also, headline, intro, openingFor } = newsletter
+  const [{ newsletter: set }, strategy, wording, provider] = await Promise.all([getEmailDesign(), getStrategy(), getWordingRules(), getLLMProviderAsync()])
+  const lead = leadOf(newsletter)
+  const last = openingFor === lead ? { headline, intro } : undefined
+  // Only what the email shows, so the opening doesn't promise a story that isn't there
+  const opening = await writeOpening({ items: items.slice(0, set.stories), also: set.also ? also : [] }, { strategy, wording, last }, provider)
+  const saved = await db
+    .update(syntheses)
+    .set({ overview: sql`jsonb_set(${syntheses.overview}, '{newsletter}', (${syntheses.overview} -> 'newsletter') || ${JSON.stringify({ ...opening, openingFor: lead })}::jsonb)` })
+    .where(unchanged(run, items))
+    .returning({ id: syntheses.id })
+  if (saved.length === 0) throw new NewsletterError(REPLACED)
+  if ((await currentDraft())?.synthesisId === run.id) await draftLatest(origin)
 }
 
 /** Draw a story, use a picture someone added, or take its picture out. The draft stays as it is until someone updates it. */
