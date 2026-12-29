@@ -1,6 +1,7 @@
 import { TAKE_MAX } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
 import { Avatar, HeadshotButtons } from '../components/headshot'
+import { RichTextEditor } from '../components/rich-text-editor'
 import { FIELD, PRIMARY, type Act } from './act'
 import { Note } from './note'
 
@@ -25,6 +26,7 @@ export function TakePanel({ saved, take, setTake, by, setBy, name, setName, peop
 }) {
   const { busy, doing, run } = act
   const person = people.find((p) => p.id === by)
+  const tooLong = take.trim().length > TAKE_MAX
   const nameless = person !== undefined && !person.name
 
   return (
@@ -33,7 +35,8 @@ export function TakePanel({ saved, take, setTake, by, setBy, name, setName, peop
         <h4 id="take-title" className="text-sm font-medium text-ink">Personal take</h4>
         <p id="take-help" className="mt-1 text-sm text-dim">Two or three sentences on what to make of this week. They go under the opening. Leave it empty to go without.</p>
       </div>
-      <textarea aria-label="Personal take" aria-describedby="take-help" rows={5} maxLength={TAKE_MAX} value={take} onChange={(e) => setTake(e.target.value)} disabled={busy} className={`${FIELD} block w-full leading-relaxed`} />
+      <RichTextEditor compact labelledBy="take-title" describedBy="take-help" value={take} onChange={setTake} disabled={busy} />
+      {tooLong && <p role="alert" className="text-xs text-sig-high">That is {(take.trim().length - TAKE_MAX).toLocaleString('en')} characters too long, counting links and formatting.</p>}
       {/* Signed the way readers see it: a face, then a name */}
       <div className="flex items-center gap-3">
         {person && <Avatar photo={person.photo} name={person.name || person.email} className="h-12 w-12 text-lg" />}
@@ -65,7 +68,7 @@ export function TakePanel({ saved, take, setTake, by, setBy, name, setName, peop
       )}
       {(changed || stale) && (
         <div className="space-y-2">
-          <button onClick={() => run('take', { action: 'take', take, by: by ? { id: by, name } : null }, take.trim() ? 'The take is in the draft.' : 'The take is out of the draft.')} disabled={busy || (nameless && !name.trim() && !!take.trim())} className={PRIMARY}>{busy && doing === 'take' ? 'Saving\u2026' : 'Save to the draft'}</button>
+          <button onClick={() => run('take', { action: 'take', take, by: by ? { id: by, name } : null }, take.trim() ? 'The take is in the draft.' : 'The take is out of the draft.')} disabled={busy || tooLong || (nameless && !name.trim() && !!take.trim())} className={PRIMARY}>{busy && doing === 'take' ? 'Saving\u2026' : 'Save to the draft'}</button>
           <p className="text-xs text-dim">{stale && !changed ? "The draft doesn't have their newest name or photo yet. " : ''}This also replaces any changes made in Resend.</p>
         </div>
       )}

@@ -1,5 +1,6 @@
 import { SURFACES, esc, textOn } from './digest'
 import type { EmailDesign } from './email-design'
+import { formatted } from './formatted'
 import { fullName, pageDefaults, takeTitle, type PageSettings, type PublishedIssue, type Source } from './newsletter-page'
 
 /**
@@ -62,6 +63,7 @@ input[type=email]{flex:1 1 200px;min-height:48px;padding:0 14px;border:1px solid
 article,.message{max-width:740px;margin:auto;padding:clamp(32px,5vw,60px) 18px}article h1{font-size:clamp(32px,4.8vw,52px);line-height:1.05}article .lead{max-width:none}
 .by{display:flex;gap:12px;align-items:center;margin-top:24px;font-size:15px;line-height:1.4}.by img{width:44px;height:44px;border-radius:50%;object-fit:cover}
 .take{background:var(--mark);color:var(--markink);padding:24px 26px;border-radius:6px;margin-top:32px}.take p{margin-top:10px}.who{display:flex;gap:16px;align-items:center}.who img{width:64px;height:64px;border-radius:50%;object-fit:cover}.take .who p{margin-top:2px;font-size:15px}
+.take h4{margin:18px 0 0;font-size:18px;line-height:1.3}.take ul,.take ol{margin:10px 0 0;padding-left:24px}.take ul{list-style:disc}.take li{margin-top:4px}.take blockquote{margin:14px 0 0;padding-left:16px;border-left:3px solid}.take pre,.take code{font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;background:color-mix(in srgb,var(--markink) 10%,transparent);border-radius:4px}.take pre{margin:14px 0 0;padding:12px 14px;white-space:pre-wrap}.take code{padding:1px 5px}.take hr{margin:18px 0 0;border:0;border-top:1px solid}
 .story{padding:28px 0;border-top:1px solid var(--line)}.story:first-of-type{margin-top:32px}.story p{margin-top:10px}.story h2{font-size:25px;line-height:1.18}.story img{display:block;max-width:100%;height:auto;border-radius:6px;margin-block:16px}.src{font-size:15px;color:var(--soft)}
 .fix{border-left:4px solid var(--ink);padding-left:18px;margin-top:28px;font-size:16px}
 .end{border-top:1px solid var(--line);padding-top:28px}.more{margin-top:48px}.more h2{font-size:25px}.more li{padding:12px 0}
@@ -178,7 +180,7 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, others: Publi
     ...(company ? { publisher: { '@type': 'Organization', name: company } } : {}),
   }
   const body = `<article><p class="date">${a(base, name)}, ${date(issue.at)}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}${correctionNote(issue)}
-${issue.take ? `<aside class="take">${takeHead(view, issue)}${typed(issue.take)}</aside>` : ''}
+${issue.take ? `<aside class="take">${takeHead(view, issue)}${formatted(issue.take, { heading: 'h4' })}</aside>` : ''}
 ${stories.join('\n')}
 ${issue.also.length > 0 ? `<section class="story"><h2>Also this week</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
 <div class="end"><h2>Get the next one by email</h2>${signUp(view)}</div>
@@ -205,7 +207,7 @@ export function renderForPasting(view: NewsView, issue: PublishedIssue): string 
   return [
     `<p>${esc(issue.intro)}</p>`,
     correctionNote(issue).replace(' class="fix"', ''),
-    issue.take ? h2(takeTitle(issue.takeBy?.name ?? page.author)) + (issue.takeBy?.photo ? `<p><img src="${esc(`${base}/headshot/${issue.takeBy.photo}`)}" alt="${esc(issue.takeBy.name)}" width="96" height="96"></p>` : '') + typed(issue.take) : '',
+    issue.take ? h2(takeTitle(issue.takeBy?.name ?? page.author)) + (issue.takeBy?.photo ? `<p><img src="${esc(`${base}/headshot/${issue.takeBy.photo}`)}" alt="${esc(issue.takeBy.name)}" width="96" height="96"></p>` : '') + formatted(issue.take, { heading: 'h3' }) : '',
     ...issue.items.map((i) => storyParts(view, i).replace(' class="src"', '').replace(' loading="lazy"', '')),
     issue.also.length > 0 ? h2('Also this week') + issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources).replace(' class="src"', '')}`).join('') : '',
     page.on ? `<p>${a(base, `Get ${name} by email`)}</p>` : '',

@@ -25,7 +25,8 @@ export const PageSettingsSchema = z.object({
 })
 export type PageSettings = z.infer<typeof PageSettingsSchema>
 
-export const TAKE_MAX = 1500
+/** With its formatting and links */
+export const TAKE_MAX = 3000
 
 /** What shows where a company left a box empty */
 export const pageDefaults = ({ author }: Pick<PageSettings, 'author'>) => ({
