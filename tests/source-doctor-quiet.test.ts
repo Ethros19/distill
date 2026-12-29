@@ -1,3 +1,4 @@
+import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ID = '11111111-1111-4111-8111-111111111111'
@@ -24,8 +25,8 @@ vi.mock('@/lib/feed-poller', () => ({ pollAndRecord: vi.fn(), removeFeed: vi.fn(
 const fetchFeed = vi.fn()
 vi.mock('@/lib/feed-fetch', () => ({ FEED_HEADERS: {}, isFeed: async (body: string) => body === '<rss/>', fetchFeed: (...a: unknown[]) => fetchFeed(...a) }))
 
+import { POST } from '@/app/api/sources/doctor/fix/route'
 import { checkFeeds } from '@/lib/source-doctor/checks'
-import { applyFix } from '@/lib/source-doctor/fixes'
 import { rhythmOf } from '@/lib/source-doctor/quiet'
 
 const articles = (days: number[], categories?: string[]) => days.map((d) => ({ isoDate: ago(d).toISOString(), categories }))
@@ -83,7 +84,9 @@ describe('a feed that loads but brings nothing', () => {
   })
 
   it('is left alone after "Keep following", until it has published again', async () => {
-    await applyFix('keep_quiet_feed', { feedId: ID })
+    const press = (action: string) => POST(new NextRequest('http://x.test', { method: 'POST', body: JSON.stringify({ action, params: { feedId: ID } }) }))
+    expect((await press('toString')).status).toBe(422)
+    expect((await press('keep_quiet_feed')).status).toBe(200)
     expect(await checkFeeds()).toEqual([])
     lastSaved = ago(1)
     await checkFeeds()
