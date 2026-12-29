@@ -114,7 +114,7 @@ async function search(provider: LLMProvider, feed: FeedSource, known: Article[],
     if (good.length > 0) return good.find((r) => r.proof === 'same') ?? good[0]
     for (const { url, result } of checked) tried.set(url, String(result))
   }
-  console.warn(`[doctor] no new address for ${feed.name}:`, tried.size > 0 ? [...tried].map(([url, why]) => `${url} ${why}`).join('; ') : 'none suggested')
+  console.warn('[doctor] no new address for %s: %s', feed.name, tried.size > 0 ? [...tried].map(([url, why]) => `${url} ${why}`).join('; ') : 'none suggested')
   return null
 }
 
