@@ -1,12 +1,14 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { Image } from '@tiptap/extension-image'
 import { TableKit } from '@tiptap/extension-table'
 import { Markdown } from '@tiptap/markdown'
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import { FIRST_NAME_WORDS } from '@/lib/newsletter-page'
+import { FIRST_NAME_WORDS, PICTURE_PATH } from '@/lib/newsletter-page'
 import { toLink } from '@/lib/to-link'
+import { uploadPicture } from './upload-picture'
 
 const CONTENT_CLASS =
   'prose prose-sm max-w-none px-4 py-3 leading-relaxed text-ink outline-none prose-headings:text-ink prose-headings:mb-2 prose-headings:mt-5 prose-strong:text-ink prose-a:text-accent prose-p:my-2 prose-li:my-0.5 prose-ul:my-2 prose-ol:my-2 prose-blockquote:text-dim [&_blockquote_p]:before:content-none [&_blockquote_p]:after:content-none [&>:first-child]:mt-0 [&_li>p]:my-0 [&_td]:border [&_td]:border-edge [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_th]:border [&_th]:border-edge [&_th]:bg-panel-alt [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_td>p]:my-0 [&_th>p]:my-0'
@@ -22,7 +24,7 @@ interface Button {
 
 /** Quotes and code as readers will see them */
 const COMPACT_CLASS =
-  'min-h-32 prose-blockquote:font-normal prose-blockquote:not-italic prose-code:rounded prose-code:bg-panel-alt prose-code:px-1 prose-code:font-normal prose-code:text-ink prose-code:before:content-none prose-code:after:content-none prose-pre:whitespace-pre-wrap prose-pre:bg-panel-alt prose-pre:text-ink prose-hr:my-4 prose-hr:border-edge [&_pre_code]:p-0'
+  'min-h-32 prose-blockquote:font-normal prose-blockquote:not-italic prose-code:rounded prose-code:bg-panel-alt prose-code:px-1 prose-code:font-normal prose-code:text-ink prose-code:before:content-none prose-code:after:content-none prose-pre:whitespace-pre-wrap prose-pre:bg-panel-alt prose-pre:text-ink prose-img:my-3 prose-img:rounded-lg [&_img]:cursor-pointer [&_img.ProseMirror-selectednode]:outline-2 [&_img.ProseMirror-selectednode]:outline-accent prose-hr:my-4 prose-hr:border-edge [&_pre_code]:p-0'
 
 const BUTTONS: Button[] = [
   { label: 'Heading', short: 'Heading', active: (e) => e.isActive('heading'), run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run() },
@@ -42,10 +44,21 @@ const MORE: Button[] = [
 ]
 const ALL = [...BUTTONS, ...MORE]
 
+/** Narrower than this looks blurred across the email */
+const MIN_WIDTH = 400
+
+/** Only pictures uploaded here: readers never see one from another site, so pasting doesn't bring it in */
+const Picture = Image.extend({
+  parseHTML: () => [{ tag: 'img[src]', getAttrs: (el) => (PICTURE_PATH.test(el.getAttribute('src') ?? '') ? null : false) }],
+  addInputRules: () => [],
+})
+/** The same in Markdown, where one from another site becomes a link to it */
+const picturesToLinks = (markdown: string) => markdown.replace(/!(?=\[[^\]]*\]\((?!\/product-picture\/))/g, '')
+
 /** Text copied without its formatting, such as a Markdown file */
 const LOOKS_LIKE_MARKDOWN = /^(#{1,6} |[-*] |\d+\. |\|.*\|)|\*\*\S/m
 
-/** Formatted text in and out as Markdown. Pasting keeps headings, lists, tables and bold, and drops colours and fonts. compact: a small box, with links, quotes and code in place of tables. */
+/** Formatted text in and out as Markdown. Pasting keeps headings, lists, tables and bold, and drops colours and fonts. compact: a small box, with links, pictures, quotes and code in place of tables. */
 export function RichTextEditor({ value, onChange, disabled, placeholder = '', labelledBy, describedBy, compact = false, firstName = false }: {
   value: string
   onChange: (markdown: string) => void
@@ -62,7 +75,7 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
   const current = useRef<Editor | null>(null)
   const editor = useEditor({
     // Line breaks count, as they did when this was a plain text box
-    extensions: [StarterKit.configure({ link: { openOnClick: false }, ...(compact ? { underline: false } : {}) }), ...(compact ? [] : [TableKit]), Markdown.configure({ markedOptions: { gfm: true, breaks: true } })],
+    extensions: [StarterKit.configure({ link: { openOnClick: false }, ...(compact ? { underline: false } : {}) }), compact ? Picture : TableKit, Markdown.configure({ markedOptions: { gfm: true, breaks: true } })],
     content: value,
     contentType: 'markdown',
     immediatelyRender: false,
@@ -73,7 +86,7 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
         // Without table support a table would vanish, so it stays as text
         if (compact && /^\|.*\|/m.test(text)) return false
         if (event.clipboardData?.getData('text/html') || !LOOKS_LIKE_MARKDOWN.test(text)) return false
-        return current.current?.commands.insertContent(text, { contentType: 'markdown' }) ?? false
+        return current.current?.commands.insertContent(compact ? picturesToLinks(text) : text, { contentType: 'markdown' }) ?? false
       },
     },
     onCreate: ({ editor }) => {
@@ -101,6 +114,25 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
   /** The address being typed. Null when nobody is adding a link. */
   const [address, setAddress] = useState<string | null>(null)
   const [badLink, setBadLink] = useState(false)
+
+  /** The description of the picture that is selected. Null when none is. */
+  const described = useEditorState({ editor, selector: ({ editor }) => (editor?.isActive('image') ? String(editor.getAttributes('image').alt ?? '') : null) })
+  const [adding, setAdding] = useState(false)
+  const [badPicture, setBadPicture] = useState('')
+
+  async function addPicture(file: File) {
+    setAdding(true)
+    setBadPicture('')
+    try {
+      const id = await uploadPicture(file, { minWidth: MIN_WIDTH, noTaller: true })
+      // The cursor goes on a line of its own under it, or typing would replace the picture
+      if (editor && !editor.isDestroyed) editor.chain().focus().insertContent([{ type: 'image', attrs: { src: `/product-picture/${id}`, alt: '' } }, { type: 'paragraph' }]).run()
+    } catch (e) {
+      setBadPicture(e instanceof Error ? e.message : "The picture wasn't added. Try again.")
+    } finally {
+      setAdding(false)
+    }
+  }
 
   function closeLink() {
     setAddress(null)
@@ -142,6 +174,23 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
           <button type="button" aria-pressed={linked !== null} aria-expanded={address !== null} disabled={disabled || !editor} onMouseDown={(e) => e.preventDefault()} onClick={() => (address === null ? setAddress(linked ?? '') : closeLink())} className={`${tool(linked !== null)} font-medium`}>
             Link
           </button>
+        )}
+        {compact && (
+          <label className={`${tool(described !== null)} font-medium focus-within:outline-2 focus-within:outline-accent ${disabled || adding ? 'opacity-50' : 'cursor-pointer'}`}>
+            {adding ? 'Adding\u2026' : 'Picture'}
+            <input
+              type="file"
+              accept="image/*"
+              aria-label="Add a picture"
+              disabled={disabled || adding || !editor}
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (file) addPicture(file)
+              }}
+            />
+          </label>
         )}
         {firstName && (
           <button type="button" aria-label="Insert the reader's first name" disabled={disabled || !editor} onMouseDown={(e) => e.preventDefault()} onClick={() => editor?.chain().focus().insertContent({ type: 'text', text: FIRST_NAME_WORDS }).run()} className={`${tool(false)} font-medium`}>
@@ -187,6 +236,26 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
             )}
           </div>
           {badLink && <p role="alert" className="text-xs text-sig-high">Enter a web or email address.</p>}
+        </div>
+      )}
+      {badPicture && <p role="alert" className="border-b border-edge px-3 py-2 text-xs text-sig-high">{badPicture}</p>}
+      {described !== null && !disabled && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge px-3 py-2 text-sm">
+          <input
+            aria-label="Describe the picture"
+            placeholder="Describe it, for people who can't see it"
+            maxLength={200}
+            value={described}
+            // Brackets would end the description early in Markdown
+            onChange={(e) => editor?.commands.updateAttributes('image', { alt: e.target.value.replace(/[[\]\\]/g, '') })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.preventDefault()
+            }}
+            className="min-w-0 flex-1 basis-40 rounded-md border border-edge bg-canvas px-2 py-1 text-sm text-ink focus:border-accent focus:outline-none"
+          />
+          <button type="button" onClick={() => editor?.chain().focus().deleteSelection().run()} className="text-dim hover:text-sig-high">
+            Remove picture
+          </button>
         </div>
       )}
       <div className={`relative max-h-[36rem] overflow-auto ${compact ? 'min-h-32' : 'min-h-72'}`}>

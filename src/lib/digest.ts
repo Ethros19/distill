@@ -82,6 +82,10 @@ const INK = '#141414'
 const BODY = '#44443f'
 const QUIET = '#5f5f59'
 
+/** As wide as a panel's text */
+const PICTURE_WIDTH = 544
+const pictureStyle = `display:block;width:100%;max-width:${PICTURE_WIDTH}px;height:auto;margin:14px 0 18px;border:0;border-radius:14px;font-size:14px;color:${QUIET};`
+
 export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
@@ -117,10 +121,12 @@ export function kit({ look }: EmailDesign) {
     /** What someone typed: blank lines make paragraphs */
     typed: (text: string, style = '') => text.split(/\n\s*\n/).filter((part) => part.trim()).map((part) => p(esc(part).replace(/\n/g, '<br>'), style)).join(''),
     /** Formatted text from the editor */
-    formatted: (markdown: string) =>
+    formatted: (markdown: string, base: string) =>
       formatted(markdown, {
         heading: 'h3',
         firstName: FIRST_NAME,
+        base,
+        pictureWidth: PICTURE_WIDTH,
         styles: {
           heading: `margin:16px 0 8px;font-size:18px;line-height:1.35;color:${INK};`,
           p: `margin:0 0 12px;font-size:16px;line-height:1.55;color:${BODY};`,
@@ -131,6 +137,7 @@ export function kit({ look }: EmailDesign) {
           blockquote: `margin:0 0 12px;padding:2px 0 0 16px;border-left:3px solid ${ink};`,
           pre: `margin:0 0 12px;padding:12px 14px;background:${surface.sheet};border-radius:10px;font-family:${MONO};font-size:14px;line-height:1.5;color:${INK};white-space:pre-wrap;`,
           code: `padding:1px 5px;background:${surface.sheet};border-radius:4px;font-family:${MONO};font-size:14px;color:${INK};`,
+          img: pictureStyle,
           hr: 'margin:4px 0 16px;border:0;border-top:1px solid #d3cfc6;',
         },
       }),
@@ -145,7 +152,7 @@ export function kit({ look }: EmailDesign) {
     labelled: (label: string, text: string, after = '') => p(`<strong style="color:${ink};">${label}:</strong> ${esc(text)}${after}`),
     /** As wide as the panel's text. The width is for Outlook, which ignores the style. */
     picture: ({ src, alt }: StoryPicture, url?: string) => {
-      const img = `<img src="${esc(src)}" alt="${esc(alt)}" width="544" style="display:block;width:100%;max-width:544px;height:auto;margin:14px 0 18px;border:0;border-radius:14px;font-size:14px;color:${QUIET};">`
+      const img = `<img src="${esc(src)}" alt="${esc(alt)}" width="${PICTURE_WIDTH}" style="${pictureStyle}">`
       return url ? `<a href="${esc(url)}" style="text-decoration:none;">${img}</a>` : img
     },
     line: `<div style="margin:4px 0 16px;border-top:1px solid #d3cfc6;font-size:0;line-height:0;">&nbsp;</div>`,
@@ -230,7 +237,7 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links, ex
         (set.welcome.trim() ? k.typed(set.welcome, `font-size:18px;color:${INK};`) + k.line : '') +
         k.p(`Hello ${FIRST_NAME}! ${esc(withoutGreeting(newsletter.intro))}`),
     ),
-    take ? k.panel(k.signed(take) + k.formatted(take.text)) : '',
+    take ? k.panel(k.signed(take) + k.formatted(take.text, brand.base ?? '')) : '',
     ...newsletter.items
       .slice(0, set.stories)
       .map((item, i) => {
