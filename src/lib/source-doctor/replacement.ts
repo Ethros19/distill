@@ -7,14 +7,16 @@ import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import { isPublicUrl } from '@/lib/public-url'
 import { feedSources, inputs, settings, type FeedSource } from '@/lib/schema'
 import { rhythmOf } from './quiet'
-import type { Finding } from './types'
+import { redact, type Finding } from './types'
 
 const DAY = 24 * 60 * 60 * 1000
 const KEY = 'feed_replacements'
 /** Web searches a run, to keep its time and cost bounded */
 const MAX_SEARCHES = 3
 const SEARCH_TIMEOUT_MS = 80_000
-/** A search that found nothing is not paid for again before this */
+/** The AI can't open what it finds, so the first answer may hold only dead addresses */
+const ROUNDS = 2
+/** The daily run doesn't pay again for a search that found nothing before this. A person's run does. */
 const SEARCH_AGAIN_DAYS = 14
 
 /** Findings about a feed that won't come back at its address */
@@ -56,9 +58,10 @@ export function samePublication(known: Article[], found: Article[]): Replacement
 
 const articlesOf = (items: { title?: string; link?: string }[]) => items.flatMap((i) => (i.link ? [{ title: i.title?.trim() ?? '', link: i.link }] : []))
 
-/** An address counts only if it can be read now, is still publishing and is the same publication */
-export async function checkReplacement(url: string, known: Article[], taken: string[]): Promise<Replacement | null> {
-  if (!isPublicUrl(url) || taken.some((t) => address(t) === address(url))) return null
+/** An address counts only if it can be read now, is still publishing and is the same publication. Otherwise, why not. */
+async function checkReplacement(url: string, known: Article[], taken: string[]): Promise<Replacement | string> {
+  if (!isPublicUrl(url)) return 'not a public address'
+  if (taken.some((t) => address(t) === address(url))) return 'already followed'
   try {
     const { items } = await fetchFeed(url)
     const dated = items
@@ -67,11 +70,13 @@ export async function checkReplacement(url: string, known: Article[], taken: str
       .sort((a, b) => b.time - a.time)
     const rhythm = rhythmOf(dated.map((i) => new Date(i.time)))
     const proof = samePublication(known, articlesOf(items))
-    if (!rhythm || rhythm.quiet || !proof) return null
+    if (!rhythm) return 'no dated articles'
+    if (rhythm.quiet) return `nothing new since ${rhythm.last.toISOString().slice(0, 10)}`
+    if (!proof) return 'a different publication'
     const ownFeed = items.some((i) => i.link && getDomain(i.link) === getDomain(url))
     return { url, proof, ownFeed, latest: { title: dated[0].title.slice(0, 160), date: new Date(dated[0].time).toISOString() } }
-  } catch {
-    return null
+  } catch (error) {
+    return `could not be read as a feed (${redact(error instanceof Error ? error.message : String(error)).slice(0, 100)})`
   }
 }
 
@@ -99,16 +104,29 @@ async function knownArticles(feed: FeedSource): Promise<Article[]> {
 }
 
 async function search(provider: LLMProvider, feed: FeedSource, known: Article[], taken: string[]): Promise<Replacement | null> {
+  const tried = new Map<string, string>()
+  for (let round = 0; round < ROUNDS; round++) {
+    const urls = await inTime(
+      provider.findFeed!({ name: feed.name, url: feed.url, articles: known, tried: [...tried].map(([url, why]) => ({ url, why })) }),
+    )
+    const checked = await Promise.all(urls.filter((url) => !tried.has(url)).map(async (url) => ({ url, result: await checkReplacement(url, known, taken) })))
+    const good = checked.flatMap(({ result }) => (typeof result === 'string' ? [] : [result]))
+    if (good.length > 0) return good.find((r) => r.proof === 'same') ?? good[0]
+    for (const { url, result } of checked) tried.set(url, String(result))
+  }
+  console.warn(`[doctor] no new address for ${feed.name}:`, tried.size > 0 ? [...tried].map(([url, why]) => `${url} ${why}`).join('; ') : 'none suggested')
+  return null
+}
+
+async function inTime<T>(work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const urls = await Promise.race([
-      provider.findFeed!({ name: feed.name, url: feed.url, articles: known }),
+    return await Promise.race([
+      work,
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('The search took too long')), SEARCH_TIMEOUT_MS)
       }),
     ])
-    const checked = (await Promise.all(urls.map((url) => checkReplacement(url, known, taken)))).filter((r) => r !== null)
-    return checked.find((r) => r.proof === 'same') ?? checked[0] ?? null
   } finally {
     clearTimeout(timer)
   }
@@ -132,8 +150,11 @@ function withReplacement(finding: Finding, feed: FeedSource, { url, proof, ownFe
   }
 }
 
-/** Look on the web for a new address for feeds that died, and offer it. Only a person can accept it. */
-export async function offerReplacements(findings: Finding[], now = Date.now()): Promise<Finding[]> {
+/**
+ * Look on the web for a new address for feeds that died, and offer it. Only a
+ * person can accept it. `again` searches even where a recent search found nothing.
+ */
+export async function offerReplacements(findings: Finding[], { again = false, now = Date.now() } = {}): Promise<Finding[]> {
   const dead = findings.flatMap((f) => (f.fix?.action === 'update_feed_url' ? [] : (f.id.match(DEAD)?.[1] ?? [])))
   if (dead.length === 0) return findings
   try {
@@ -149,7 +170,11 @@ export async function offerReplacements(findings: Finding[], now = Date.now()): 
       return last?.for === feed.url ? last : undefined
     }
     const due = provider.findFeed
-      ? feeds.filter((f) => now - Date.parse(past(f)?.at ?? '1970-01-01') > SEARCH_AGAIN_DAYS * DAY).slice(0, MAX_SEARCHES)
+      ? feeds
+          .filter((f) => again || now - Date.parse(past(f)?.at ?? '1970-01-01') > SEARCH_AGAIN_DAYS * DAY)
+          // Longest ago first, so none is left out for good
+          .sort((a, b) => Date.parse(past(a)?.at ?? '1970-01-01') - Date.parse(past(b)?.at ?? '1970-01-01'))
+          .slice(0, MAX_SEARCHES)
       : []
 
     const offers = new Map<string, Finding>()
@@ -161,7 +186,9 @@ export async function offerReplacements(findings: Finding[], now = Date.now()): 
         if (known.length === 0) return
         // One found earlier is checked again each time, since it may have died too
         const last = past(feed)
-        let found = last?.url ? await checkReplacement(last.url, known, taken) : null
+        const earlier = last?.url ? await checkReplacement(last.url, known, taken) : null
+        let found = typeof earlier === 'string' ? null : earlier
+        const finding = findings.find((f) => f.id.startsWith(`feed:${feed.id}:`))
         if (last) next[feed.id] = last
         if (!found && due.includes(feed)) {
           try {
@@ -169,9 +196,9 @@ export async function offerReplacements(findings: Finding[], now = Date.now()): 
             next[feed.id] = { for: feed.url, at: new Date(now).toISOString(), url: found?.url ?? null }
           } catch (error) {
             console.error('[doctor] looking for a feed failed:', error instanceof Error ? error.message : error)
+            if (finding) offers.set(finding.id, { ...finding, detail: [finding.detail, 'The search for a new address failed this time. Run the checks again to retry it.'].filter(Boolean).join('\n') })
           }
         }
-        const finding = findings.find((f) => f.id.startsWith(`feed:${feed.id}:`))
         if (found && finding) offers.set(finding.id, withReplacement(finding, feed, found))
       }),
     )

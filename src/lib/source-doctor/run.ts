@@ -11,16 +11,17 @@ const REPORT_KEY = 'source_doctor_report'
 /** LLM explanations per run, to keep cost bounded */
 const MAX_EXPLANATIONS = 3
 
-const CHECKS: { name: string; type: SourceType; run: () => Promise<Finding[]> }[] = [
+const CHECKS: { name: string; type: SourceType; run: (again: boolean) => Promise<Finding[]> }[] = [
   { name: 'Processing', type: 'pipeline', run: checkPipeline },
   { name: 'Granola', type: 'calls', run: checkGranola },
   { name: 'Email (Resend)', type: 'email', run: checkEmail },
   { name: 'Linear', type: 'work', run: checkLinear },
-  { name: 'RSS feeds', type: 'feeds', run: async () => offerReplacements(await checkFeeds()) },
+  { name: 'RSS feeds', type: 'feeds', run: async (again) => offerReplacements(await checkFeeds(), { again }) },
 ]
 
-async function runChecks(checks = CHECKS): Promise<Finding[]> {
-  const results = await Promise.allSettled(checks.map((c) => c.run()))
+/** `again`: a person asked, so repeat searches that lately found nothing */
+async function runChecks(checks = CHECKS, again = false): Promise<Finding[]> {
+  const results = await Promise.allSettled(checks.map((c) => c.run(again)))
   return results.flatMap((r, i) => {
     if (r.status === 'fulfilled') return r.value
     // A check that crashed is itself a finding
@@ -68,7 +69,7 @@ const severityRank = { error: 0, warning: 1, info: 2, ok: 3 } as const
  * change configuration are left for a person to click.
  */
 export async function runDoctor({ trigger, autoFix }: { trigger: 'manual' | 'cron'; autoFix: boolean }): Promise<DoctorReport> {
-  let findings = await runChecks()
+  let findings = await runChecks(CHECKS, trigger === 'manual')
 
   if (autoFix) {
     const applied = new Map<string, { ok: boolean; message: string }>()

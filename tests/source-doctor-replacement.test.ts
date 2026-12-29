@@ -47,6 +47,7 @@ beforeEach(() => {
   findFeed.mockReset().mockResolvedValue([NEW])
   fetchFeed.mockReset().mockResolvedValue({ items: live })
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
 describe('samePublication', () => {
@@ -88,13 +89,34 @@ describe('a feed that died', () => {
     fetchFeed.mockRejectedValue(new Error('gone'))
     expect(await offerReplacements([quiet])).toEqual([quiet])
     expect(findFeed).toHaveBeenCalledTimes(1)
-    await offerReplacements([quiet], Date.now() + 15 * DAY)
-    expect(findFeed).toHaveBeenCalledTimes(2)
+    findFeed.mockClear()
+    await offerReplacements([quiet], { now: Date.now() + 15 * DAY })
+    expect(findFeed).toHaveBeenCalled()
+  })
+
+  it('is searched for a second time when the first addresses are no use', async () => {
+    findFeed.mockResolvedValueOnce(['https://dead.com/feed']).mockResolvedValueOnce(['https://dead.com/feed', NEW])
+    fetchFeed.mockImplementation(async (url: string) => {
+      if (url === NEW) return { items: live }
+      throw new Error('Status code 404')
+    })
+    expect((await offerReplacements([quiet]))[0].fix?.params?.url).toBe(NEW)
+    expect(findFeed.mock.calls[1][0].tried).toEqual([{ url: 'https://dead.com/feed', why: expect.stringContaining('404') }])
+    expect(fetchFeed).toHaveBeenCalledTimes(2)
+  })
+
+  it('is searched for again whenever a person asks, if nothing was found', async () => {
+    findFeed.mockResolvedValue([])
+    expect(await offerReplacements([quiet])).toEqual([quiet])
+    findFeed.mockResolvedValue([NEW])
+    expect(await offerReplacements([quiet])).toEqual([quiet])
+    expect((await offerReplacements([quiet], { again: true }))[0].fix?.action).toBe('update_feed_url')
   })
 
   it('is searched for again the next day when the search failed', async () => {
     findFeed.mockRejectedValueOnce(new Error('overloaded'))
-    expect(await offerReplacements([quiet])).toEqual([quiet])
+    const [failed] = await offerReplacements([quiet])
+    expect(failed).toMatchObject({ fix: quiet.fix, detail: expect.stringMatching(/search for a new address failed/) })
     expect((await offerReplacements([quiet]))[0].fix?.action).toBe('update_feed_url')
   })
 

@@ -215,10 +215,10 @@ export class AnthropicProvider implements LLMProvider {
   }
 
   async findFeed(input: FindFeedInput): Promise<string[]> {
-    return parseFoundFeeds(await this.searchWeb(FIND_FEED_SYSTEM_PROMPT, buildFindFeedPrompt(input), 'findFeed'))
+    return parseFoundFeeds(await this.searchWeb(FIND_FEED_SYSTEM_PROMPT, buildFindFeedPrompt(input), 'findFeed', 10))
   }
 
-  private async searchWeb(system: string, prompt: string, operation: 'suggestSources' | 'findFeed'): Promise<string> {
+  private async searchWeb(system: string, prompt: string, operation: 'suggestSources' | 'findFeed', maxSearches = 6): Promise<string> {
     try {
       const messages: Anthropic.MessageParam[] = [{ role: 'user', content: prompt }]
       let text = ''
@@ -230,7 +230,7 @@ export class AnthropicProvider implements LLMProvider {
             max_tokens: 16000,
             output_config: { effort: 'low' },
             system,
-            tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 6 }],
+            tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: maxSearches }],
             messages,
             ...(container ? { container } : {}),
           })
