@@ -1,47 +1,72 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TableKit } from '@tiptap/extension-table'
 import { Markdown } from '@tiptap/markdown'
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import { toLink } from '@/lib/to-link'
 
 const CONTENT_CLASS =
-  'prose prose-sm max-w-none min-h-72 px-4 py-3 leading-relaxed text-ink outline-none prose-headings:text-ink prose-headings:mb-2 prose-headings:mt-5 prose-strong:text-ink prose-a:text-accent prose-p:my-2 prose-li:my-0.5 prose-ul:my-2 prose-ol:my-2 prose-blockquote:text-dim [&_blockquote_p]:before:content-none [&_blockquote_p]:after:content-none [&>:first-child]:mt-0 [&_li>p]:my-0 [&_td]:border [&_td]:border-edge [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_th]:border [&_th]:border-edge [&_th]:bg-panel-alt [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_td>p]:my-0 [&_th>p]:my-0'
+  'prose prose-sm max-w-none px-4 py-3 leading-relaxed text-ink outline-none prose-headings:text-ink prose-headings:mb-2 prose-headings:mt-5 prose-strong:text-ink prose-a:text-accent prose-p:my-2 prose-li:my-0.5 prose-ul:my-2 prose-ol:my-2 prose-blockquote:text-dim [&_blockquote_p]:before:content-none [&_blockquote_p]:after:content-none [&>:first-child]:mt-0 [&_li>p]:my-0 [&_td]:border [&_td]:border-edge [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_th]:border [&_th]:border-edge [&_th]:bg-panel-alt [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_td>p]:my-0 [&_th>p]:my-0'
 
-const BUTTONS: { label: string; short: string; active: (e: Editor) => boolean; run: (e: Editor) => void }[] = [
+interface Button {
+  label: string
+  short: string
+  look?: string
+  active: (e: Editor) => boolean
+  run: (e: Editor) => void
+}
+
+/** Quotes and code as readers will see them */
+const COMPACT_CLASS =
+  'min-h-32 prose-blockquote:font-normal prose-blockquote:not-italic prose-code:rounded prose-code:bg-panel-alt prose-code:px-1 prose-code:font-normal prose-code:text-ink prose-code:before:content-none prose-code:after:content-none prose-pre:whitespace-pre-wrap prose-pre:bg-panel-alt prose-pre:text-ink [&_pre_code]:p-0'
+
+const BUTTONS: Button[] = [
   { label: 'Heading', short: 'Heading', active: (e) => e.isActive('heading'), run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run() },
-  { label: 'Bold', short: 'B', active: (e) => e.isActive('bold'), run: (e) => e.chain().focus().toggleBold().run() },
-  { label: 'Italic', short: 'I', active: (e) => e.isActive('italic'), run: (e) => e.chain().focus().toggleItalic().run() },
+  { label: 'Bold', short: 'B', look: 'font-bold', active: (e) => e.isActive('bold'), run: (e) => e.chain().focus().toggleBold().run() },
+  { label: 'Italic', short: 'I', look: 'italic', active: (e) => e.isActive('italic'), run: (e) => e.chain().focus().toggleItalic().run() },
   { label: 'Bulleted list', short: '\u2022 List', active: (e) => e.isActive('bulletList'), run: (e) => e.chain().focus().toggleBulletList().run() },
   { label: 'Numbered list', short: '1. List', active: (e) => e.isActive('orderedList'), run: (e) => e.chain().focus().toggleOrderedList().run() },
 ]
 
+/** For something short that gets published */
+const MORE: Button[] = [
+  { label: 'Strikethrough', short: 'S', look: 'line-through', active: (e) => e.isActive('strike'), run: (e) => e.chain().focus().toggleStrike().run() },
+  { label: 'Quote', short: 'Quote', active: (e) => e.isActive('blockquote'), run: (e) => e.chain().focus().toggleBlockquote().run() },
+  { label: 'Code', short: 'Code', look: 'font-mono', active: (e) => e.isActive('code'), run: (e) => e.chain().focus().toggleCode().run() },
+  { label: 'Code block', short: 'Code block', active: (e) => e.isActive('codeBlock'), run: (e) => e.chain().focus().toggleCodeBlock().run() },
+]
+const ALL = [...BUTTONS, ...MORE]
+
 /** Text copied without its formatting, such as a Markdown file */
 const LOOKS_LIKE_MARKDOWN = /^(#{1,6} |[-*] |\d+\. |\|.*\|)|\*\*\S/m
 
-/** Formatted text in and out as Markdown. Pasting keeps headings, lists, tables and bold, and drops colours and fonts. */
-export function RichTextEditor({ value, onChange, disabled, placeholder, labelledBy, describedBy }: {
+/** Formatted text in and out as Markdown. Pasting keeps headings, lists, tables and bold, and drops colours and fonts. compact: a small box, with links, quotes and code in place of tables. */
+export function RichTextEditor({ value, onChange, disabled, placeholder = '', labelledBy, describedBy, compact = false }: {
   value: string
   onChange: (markdown: string) => void
   disabled: boolean
-  placeholder: string
+  placeholder?: string
   labelledBy: string
-  describedBy: string
+  describedBy?: string
+  compact?: boolean
 }) {
   /** What the editor holds, to tell someone's typing from a new value */
   const shown = useRef(value)
   const current = useRef<Editor | null>(null)
   const editor = useEditor({
     // Line breaks count, as they did when this was a plain text box
-    extensions: [StarterKit.configure({ link: { openOnClick: false } }), TableKit, Markdown.configure({ markedOptions: { gfm: true, breaks: true } })],
+    extensions: [StarterKit.configure({ link: { openOnClick: false }, ...(compact ? { underline: false } : {}) }), ...(compact ? [] : [TableKit]), Markdown.configure({ markedOptions: { gfm: true, breaks: true } })],
     content: value,
     contentType: 'markdown',
     immediatelyRender: false,
     editorProps: {
-      attributes: { class: CONTENT_CLASS, role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': labelledBy, 'aria-describedby': describedBy },
+      attributes: { class: `${CONTENT_CLASS} ${compact ? COMPACT_CLASS : 'min-h-72'}`, role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': labelledBy, ...(describedBy ? { 'aria-describedby': describedBy } : {}) },
       handlePaste: (_view, event) => {
         const text = event.clipboardData?.getData('text/plain') ?? ''
+        // Without table support a table would vanish, so it stays as text
+        if (compact && /^\|.*\|/m.test(text)) return false
         if (event.clipboardData?.getData('text/html') || !LOOKS_LIKE_MARKDOWN.test(text)) return false
         return current.current?.commands.insertContent(text, { contentType: 'markdown' }) ?? false
       },
@@ -50,7 +75,7 @@ export function RichTextEditor({ value, onChange, disabled, placeholder, labelle
       current.current = editor
     },
     onUpdate: ({ editor }) => {
-      shown.current = editor.isEmpty ? '' : editor.getMarkdown()
+      shown.current = editor.isEmpty ? '' : editor.getMarkdown().trimEnd()
       onChange(shown.current)
     },
   })
@@ -65,12 +90,35 @@ export function RichTextEditor({ value, onChange, disabled, placeholder, labelle
     editor?.setEditable(!disabled, false)
   }, [editor, disabled])
 
-  const active = useEditorState({ editor, selector: ({ editor }) => BUTTONS.map((b) => (editor ? b.active(editor) : false)) })
+  const buttons = compact ? ALL : BUTTONS
+  const active = useEditorState({ editor, selector: ({ editor }) => ALL.map((b) => (editor ? b.active(editor) : false)) })
+  const linked = useEditorState({ editor, selector: ({ editor }) => (editor?.isActive('link') ? String(editor.getAttributes('link').href ?? '') : null) })
+  /** The address being typed. Null when nobody is adding a link. */
+  const [address, setAddress] = useState<string | null>(null)
+  const [badLink, setBadLink] = useState(false)
+
+  function closeLink() {
+    setAddress(null)
+    setBadLink(false)
+  }
+
+  function applyLink() {
+    if (!editor || address === null) return
+    const href = toLink(address)
+    if (!href) return setBadLink(true)
+    // Without any words chosen, the address itself is the link
+    // The space after it keeps what is typed next out of the link
+    if (editor.state.selection.empty && linked === null) editor.chain().focus().insertContent([{ type: 'text', text: address.trim(), marks: [{ type: 'link', attrs: { href } }] }, { type: 'text', text: ' ' }]).run()
+    else editor.chain().focus().extendMarkRange('link').setLink({ href }).run()
+    closeLink()
+  }
+
+  const tool = (on: boolean) => `rounded px-2 py-1 text-xs hover:bg-panel-alt hover:text-ink ${on ? 'bg-panel-alt text-accent' : 'text-dim'}`
 
   return (
     <div className={`rounded-lg border border-edge bg-canvas focus-within:border-accent focus-within:ring-1 focus-within:ring-accent ${disabled ? 'opacity-60' : ''}`}>
       <div role="toolbar" aria-label="Formatting" className="flex flex-wrap gap-1 border-b border-edge px-2 py-1.5">
-        {BUTTONS.map((b, i) => (
+        {buttons.map((b, i) => (
           <button
             key={b.label}
             type="button"
@@ -80,13 +128,58 @@ export function RichTextEditor({ value, onChange, disabled, placeholder, labelle
             // Keeps the selection in the text
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor && b.run(editor)}
-            className={`rounded px-2 py-1 text-xs hover:bg-panel-alt hover:text-ink ${active?.[i] ? 'bg-panel-alt text-accent' : 'text-dim'} ${b.short === 'B' ? 'font-bold' : b.short === 'I' ? 'italic' : 'font-medium'}`}
+            className={`${tool(active?.[i] ?? false)} ${b.look ?? 'font-medium'}`}
           >
             {b.short}
           </button>
         ))}
+        {compact && (
+          <button type="button" aria-pressed={linked !== null} aria-expanded={address !== null} disabled={disabled || !editor} onMouseDown={(e) => e.preventDefault()} onClick={() => (address === null ? setAddress(linked ?? '') : closeLink())} className={`${tool(linked !== null)} font-medium`}>
+            Link
+          </button>
+        )}
       </div>
-      <div className="relative max-h-[36rem] min-h-72 overflow-auto">
+      {address !== null && (
+        <div className="space-y-1 border-b border-edge px-3 py-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+            <input
+              autoFocus
+              aria-label="Link address"
+              aria-invalid={badLink}
+              placeholder="example.com/article"
+              value={address}
+              onChange={(e) => {
+                setAddress(e.target.value)
+                setBadLink(false)
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== 'Escape') return
+                // Enter would send a form that this is in
+                e.preventDefault()
+                if (e.key === 'Enter') return applyLink()
+                closeLink()
+                editor?.commands.focus()
+              }}
+              className="min-w-0 flex-1 basis-40 rounded-md border border-edge bg-canvas px-2 py-1 text-sm text-ink focus:border-accent focus:outline-none"
+            />
+            <button type="button" onClick={applyLink} className="font-medium text-accent hover:text-ink">{linked === null ? 'Add link' : 'Change link'}</button>
+            {linked !== null && (
+              <button
+                type="button"
+                onClick={() => {
+                  editor?.chain().focus().extendMarkRange('link').unsetLink().run()
+                  closeLink()
+                }}
+                className="text-dim hover:text-sig-high"
+              >
+                Remove link
+              </button>
+            )}
+          </div>
+          {badLink && <p role="alert" className="text-xs text-sig-high">Enter a web or email address.</p>}
+        </div>
+      )}
+      <div className={`relative max-h-[36rem] overflow-auto ${compact ? 'min-h-32' : 'min-h-72'}`}>
         {!value && <p aria-hidden="true" className="pointer-events-none absolute left-4 top-3 whitespace-pre-line text-sm leading-relaxed text-muted">{placeholder}</p>}
         <EditorContent editor={editor} />
       </div>

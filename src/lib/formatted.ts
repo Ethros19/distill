@@ -1,0 +1,74 @@
+import { Marked, type Token, type Tokens } from 'marked'
+import { esc } from './digest'
+import { isSafeLink } from './to-link'
+
+/**
+ * Markdown that someone wrote in Distill, as HTML for an email or a public
+ * page. Built from the parsed text and not by cleaning HTML: only what is
+ * listed here can come out, and everything else shows as it was typed.
+ */
+
+// Line breaks count, as in the editor
+const marked = new Marked({ gfm: true, breaks: true })
+
+type Tag = 'p' | 'a' | 'ul' | 'ol' | 'li' | 'blockquote' | 'pre' | 'code' | 'hr'
+export interface Look {
+  /** What headings become, to suit the page around them */
+  heading: 'h3' | 'h4'
+  /** Mail apps need each style on the element itself */
+  styles?: Partial<Record<Tag | 'heading', string>>
+}
+
+/** The editor saves these as entities */
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': '\u00a0' }
+const text = (raw: string) => esc(raw.replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (entity) => ENTITIES[entity]))
+
+export function formatted(markdown: string, { heading, styles = {} }: Look): string {
+  const open = (tag: string, style: string | undefined, more = '') => `<${tag}${more}${style ? ` style="${style}"` : ''}>`
+  const wrap = (tag: Tag, html: string, more = '') => `${open(tag, styles[tag], more)}${html}</${tag}>`
+  const all = (tokens: Token[] = []): string => tokens.map(one).join('')
+
+  function one(token: Token): string {
+    switch (token.type) {
+      case 'space':
+      case 'def':
+        return ''
+      case 'paragraph': {
+        const html = all(token.tokens)
+        return html.replace(/\u00a0|<br>/g, '').trim() ? wrap('p', html) : ''
+      }
+      case 'heading':
+        return `${open(heading, styles.heading)}${all(token.tokens)}</${heading}>`
+      case 'list': {
+        const { ordered, start, items } = token as Tokens.List
+        return wrap(ordered ? 'ol' : 'ul', items.map((item) => wrap('li', all(item.tokens))).join(''), ordered && Number(start) > 1 ? ` start="${Number(start)}"` : '')
+      }
+      case 'blockquote':
+        return wrap('blockquote', all(token.tokens))
+      case 'code':
+        return wrap('pre', esc(token.text))
+      case 'hr':
+        return open('hr', styles.hr)
+      case 'strong':
+      case 'em':
+      case 'del':
+        return `<${token.type}>${all(token.tokens)}</${token.type}>`
+      case 'codespan':
+        return wrap('code', esc(token.text))
+      case 'br':
+        return '<br>'
+      case 'link':
+        return isSafeLink(token.href) ? wrap('a', all(token.tokens), ` href="${esc(token.href)}"`) : all(token.tokens)
+      case 'text':
+        return token.tokens ? all(token.tokens) : text(token.text)
+      case 'escape':
+        return esc(token.text)
+      case 'image':
+        return text(token.text)
+      default:
+        // HTML that was typed, a table and so on
+        return esc(token.raw)
+    }
+  }
+  return all(marked.lexer(markdown))
+}

@@ -1,3 +1,4 @@
+import { formatted } from './formatted'
 import type { LLMSignal } from '@/lib/llm/types'
 import { formatRevenue } from '@/lib/revenue'
 import { SOCIALS, type EmailDesign } from './email-design'
@@ -69,6 +70,8 @@ const FONTS = {
   serif: "Georgia, 'Times New Roman', serif",
 }
 
+const MONO = "Menlo, Consolas, 'Courier New', monospace"
+
 /** The page behind the email, the sheet on it, and the panels on the sheet */
 export const SURFACES = {
   warm: { page: '#ede9e1', sheet: '#f8f6f1', panel: '#ede9e1' },
@@ -113,6 +116,23 @@ export function kit({ look }: EmailDesign) {
     a: (url: string, label: string) => `<a href="${esc(url)}" style="color:${ink};text-decoration:underline;">${esc(label)}</a>`,
     /** What someone typed: blank lines make paragraphs */
     typed: (text: string, style = '') => text.split(/\n\s*\n/).filter((part) => part.trim()).map((part) => p(esc(part).replace(/\n/g, '<br>'), style)).join(''),
+    /** Formatted text from the editor */
+    formatted: (markdown: string) =>
+      formatted(markdown, {
+        heading: 'h3',
+        styles: {
+          heading: `margin:16px 0 8px;font-size:18px;line-height:1.35;color:${INK};`,
+          p: `margin:0 0 12px;font-size:16px;line-height:1.55;color:${BODY};`,
+          a: `color:${ink};text-decoration:underline;`,
+          ul: 'margin:0 0 12px;padding:0 0 0 22px;',
+          ol: 'margin:0 0 12px;padding:0 0 0 22px;',
+          li: `margin:0 0 6px;font-size:16px;line-height:1.55;color:${BODY};`,
+          blockquote: `margin:0 0 12px;padding:2px 0 0 16px;border-left:3px solid ${ink};`,
+          pre: `margin:0 0 12px;padding:12px 14px;background:${surface.sheet};border-radius:10px;font-family:${MONO};font-size:14px;line-height:1.5;color:${INK};white-space:pre-wrap;`,
+          code: `padding:1px 5px;background:${surface.sheet};border-radius:4px;font-family:${MONO};font-size:14px;color:${INK};`,
+          hr: 'margin:4px 0 16px;border:0;border-top:1px solid #d3cfc6;',
+        },
+      }),
     h2: (text: string) => `<h2 style="margin:0 0 10px;font-size:21px;line-height:1.3;color:${INK};">${esc(text)}</h2>`,
     /** A heading with the person's face beside it. Outlook shows the photo square. */
     signed: ({ title, name, photo }: { title: string; name?: string; photo?: string }) => {
@@ -209,7 +229,7 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links, ex
         (set.welcome.trim() ? k.typed(set.welcome, `font-size:18px;color:${INK};`) + k.line : '') +
         k.p(`Hello ${FIRST_NAME}! ${esc(withoutGreeting(newsletter.intro))}`),
     ),
-    take ? k.panel(k.signed(take) + k.typed(take.text)) : '',
+    take ? k.panel(k.signed(take) + k.formatted(take.text)) : '',
     ...newsletter.items
       .slice(0, set.stories)
       .map((item, i) => {

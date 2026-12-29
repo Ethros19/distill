@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import type { PublishedIssue, Source } from '@/lib/newsletter-page'
+import { RichTextEditor } from '../../../components/rich-text-editor'
 import { PRIMARY, SECONDARY } from '../../act'
 import { Note, type NoteState } from '../../note'
 import { useKept } from '../../use-kept'
@@ -154,7 +155,10 @@ export function IssueEditor({ id, issue, address }: { id: string; issue: Publish
               <Box label="Headline" hint="The issue's web address stays the same, so links to it keep working." value={form.headline} onChange={(headline) => change({ headline })} />
               <Box label="Introduction" rows={3} value={form.intro} onChange={(intro) => change({ intro })} />
               <Box label="Correction note, if readers should know" hint="Shown near the top. Leave it empty for a small fix, such as a typo." value={form.correction} onChange={(correction) => change({ correction })} />
-              <Box label="Personal take" hint="Leave a blank line between paragraphs." rows={3} value={form.take} onChange={(take) => change({ take })} />
+              <div>
+                <p id="take-label" className="mb-1 text-xs font-medium text-dim">Personal take</p>
+                <RichTextEditor compact labelledBy="take-label" value={form.take} onChange={(take) => change({ take })} disabled={saving} />
+              </div>
             </Group>
 
             {form.items.map((item, n) => (
