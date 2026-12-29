@@ -5,19 +5,21 @@ import type { FixAction } from '@/lib/source-doctor/types'
 
 export const maxDuration = 300
 
-const ACTIONS: ReadonlySet<FixAction> = new Set<FixAction>([
-  'retry_unprocessed',
-  'repoll_feed',
-  'update_feed_url',
-  'enable_feed',
-  'keep_feed_off',
-  'disable_feed',
-  'remove_feed',
-  'granola_sync',
-  'granola_remove_missing_folders',
-  'resend_enable_webhook',
-  'remove_undecryptable_secret',
-])
+/** A record, so a new action that is missing here doesn't compile */
+const ACTIONS: Record<FixAction, true> = {
+  retry_unprocessed: true,
+  repoll_feed: true,
+  update_feed_url: true,
+  enable_feed: true,
+  keep_feed_off: true,
+  keep_quiet_feed: true,
+  disable_feed: true,
+  remove_feed: true,
+  granola_sync: true,
+  granola_remove_missing_folders: true,
+  resend_enable_webhook: true,
+  remove_undecryptable_secret: true,
+}
 
 export async function POST(request: NextRequest) {
   let body: { action?: unknown; params?: unknown; findingId?: unknown }
@@ -28,7 +30,7 @@ export async function POST(request: NextRequest) {
   }
 
   const { action, params, findingId } = body
-  if (typeof action !== 'string' || !ACTIONS.has(action as FixAction)) {
+  if (typeof action !== 'string' || !Object.hasOwn(ACTIONS, action)) {
     return NextResponse.json({ error: 'Unknown fix' }, { status: 422 })
   }
   if (

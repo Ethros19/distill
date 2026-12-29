@@ -94,6 +94,7 @@ export const config = {
     '/api/inputs/:path*',
     '/api/synthesis/:path*',
     '/api/themes/:path*',
+    '/api/trends/:path*',
     '/api/digests/:path*',
     '/api/admin/feeds/:path*',
     '/api/sources/:path*',

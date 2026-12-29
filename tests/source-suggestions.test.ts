@@ -13,7 +13,8 @@ vi.mock('@/lib/source-doctor/checks', () => ({
   findNearbyFeed: (...a: unknown[]) => findNearbyFeed(...a),
 }))
 
-import { checkSuggestion, isPublicUrl } from '@/lib/source-suggestions'
+import { isPublicUrl } from '@/lib/public-url'
+import { checkSuggestion } from '@/lib/source-suggestions'
 import { parseSuggestions } from '@/lib/llm/suggest-prompt'
 
 const item = (days: number) => ({ title: 'Story', isoDate: new Date(Date.now() - days * 86_400_000).toISOString() })

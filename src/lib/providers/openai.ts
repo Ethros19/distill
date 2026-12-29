@@ -84,6 +84,8 @@ const SYNTHESIS_RESULT_JSON_SCHEMA = {
 } as const
 
 export class OpenAIProvider implements LLMProvider {
+  /** Leaves room in a 128,000 token model for the instructions and the answer */
+  maxReadChars = 300_000
   private client: OpenAI
 
   constructor(apiKey: string) {

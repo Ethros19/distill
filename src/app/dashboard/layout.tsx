@@ -39,6 +39,7 @@ export default async function DashboardLayout({
     { href: '/dashboard/signals', label: 'Signals' },
     { href: '/dashboard/radar', label: 'Radar' },
     { href: '/dashboard/streams', label: 'Streams' },
+    { href: '/dashboard/trends', label: 'Trends' },
     { href: '/dashboard/chat', label: 'Chat' },
     { href: '/dashboard/publish', label: 'Publish' },
   ]

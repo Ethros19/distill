@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getLastReport, runDoctor } from '@/lib/source-doctor/run'
 
-export const maxDuration = 120
+export const maxDuration = 300
 
 /** Latest source doctor report (from the daily run or the last manual run). */
 export async function GET() {

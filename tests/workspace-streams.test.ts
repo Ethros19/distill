@@ -86,7 +86,7 @@ describe('parseProposals', () => {
       'Here you go:\n```json\n' +
         JSON.stringify([
           { label: 'Crop & Grain Prices', description: 'Markets', categories: ['Commodities'] },
-          { label: 'Farm Policy', description: 'Subsidies', categories: ['commodities', 'Policy'], high_volume: true },
+          { label: 'Farm Policy', description: 'Subsidies', categories: ['commodities', 'Policy'] },
           { label: 'Farm Policy', description: 'repeat' },
           { label: '', description: 'no label' },
         ]) +
@@ -94,7 +94,7 @@ describe('parseProposals', () => {
     )
     expect(streams.map((s) => s.id)).toEqual(['product', 'crop-and-grain-prices', 'farm-policy'])
     expect(streams[1].pinFirst).toBe(true)
-    expect(streams[2]).toMatchObject({ highVolume: true, categories: ['Policy'] })
+    expect(streams[2]).toMatchObject({ categories: ['Policy'] })
   })
 
   it('returns nothing for an unusable reply', () => {

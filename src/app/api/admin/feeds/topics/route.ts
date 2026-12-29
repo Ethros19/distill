@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { fetchFeed } from '@/lib/feed-fetch'
 import { countTopics, topicsOf } from '@/lib/feed-topics'
-import { isPublicUrl } from '@/lib/source-suggestions'
+import { isPublicUrl } from '@/lib/public-url'
 
 /** Some feeds tag every story with dozens of names. The most used are the real topics. */
 const MAX_SHOWN = 60

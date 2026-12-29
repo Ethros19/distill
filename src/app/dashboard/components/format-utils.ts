@@ -51,6 +51,8 @@ export function typeLabel(type: string | null): string {
       return 'Complaint'
     case 'observation':
       return 'Observation'
+    case 'message':
+      return 'Message'
     default:
       return 'Unknown'
   }

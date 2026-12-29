@@ -35,6 +35,7 @@ export function distillHelp(role: Role): HelpSection[] {
             [<To key="s" href="/dashboard/signals">Signals</To>, 'Patterns in your own calls and feedback, such as several customers asking for the same thing. Open one to see who said it.'],
             [<To key="r" href="/dashboard/radar">Radar</To>, 'A short brief on each topic you follow. Good for a quick look between weekly syntheses.'],
             [<To key="t" href="/dashboard/streams">Streams</To>, 'The same topics over time: how much is being written, which themes keep coming up, and where the news backs up what customers say.'],
+            [<To key="m" href="/dashboard/trends">Trends</To>, 'The Macro Trend Report, written after each quarter. It puts the weeks side by side to show slow changes that no single week does.'],
             [<To key="c" href="/dashboard/chat">Chat</To>, 'Ask a question in your own words. It answers from your news and signals.'],
             [<To key="p" href="/dashboard/publish">Publish</To>, <>{admin ? 'Turn the week’s news into a newsletter, a web page and LinkedIn posts.' : 'Turn a story from the week’s newsletter into your own LinkedIn post.'} It has <To href="/dashboard/help/publish">its own help</To>.</>],
           ]}
@@ -93,7 +94,7 @@ export function distillHelp(role: Role): HelpSection[] {
               [<To key="pc" href="/dashboard/product-context">Product Context</To>, 'What you make, who it is for, and what is available (✓) or planned (✗). Distill checks your website for changes and suggests updates. List documents you already have there too, so Distill links to them instead of asking you to write them again.'],
               [<To key="g" href="/dashboard/settings">General</To>, 'Your name and logo, the topics you follow (streams), and words and spelling to use everywhere.'],
               [<To key="e" href="/dashboard/settings/email">Email settings</To>, 'What goes in each weekly email and how it looks.'],
-              [<To key="s" href="/dashboard/sources">Sources</To>, 'Where news and calls come from. Distill can recommend new ones, and Source doctor finds and fixes ones that stop working.'],
+              [<To key="s" href="/dashboard/sources">Sources</To>, 'Where news and calls come from. Distill can recommend new ones, and Source doctor finds ones that stop working or go quiet, and looks for a new address for them.'],
               [<To key="a" href="/dashboard/accounts">Accounts</To>, 'Your customers and what they are worth to you. This is how signals are ranked by revenue.'],
               [<To key="i" href="/dashboard/inputs">Inputs</To>, 'Everything that has come in, item by item.'],
               accountAdmin ? [<To key="n" href="/dashboard/integrations">Integrations</To>, 'Connections and keys for your AI provider, email, Linear and Granola.'] : null,

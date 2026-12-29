@@ -332,6 +332,7 @@ Configured in `vercel.json`. Requires `CRON_SECRET` env var.
 | `/api/cron/daily` | 6:30am UTC daily | Retries structuring for failed/unprocessed inputs, cleans expired sessions |
 | `/api/cron/synthesis` | 7:00am UTC Mondays | Polls RSS feeds, runs synthesis on recent inputs, generates narrative, emails Signals to the team, drafts the newsletter and asks admins to review it. An approved newsletter goes out at 9am New York time on Tuesday (`src/lib/send-time.ts`) |
 | `/api/cron/website` | 6:00am UTC Sundays | Reads the company website and, if it changed, proposes a new product description to approve in Settings |
+| `/api/cron/trends` | 8:00am UTC daily | Condenses each finished week into notes, and writes the Macro Trend Report when a quarter ends. Does nothing on most days |
 
 Edit `vercel.json` to change the schedule. Manual synthesis is available via the dashboard button or `POST /api/synthesis`.
 
@@ -348,7 +349,6 @@ export const streams: StreamConfig[] = [
     label: 'AI & LLM',          // UI display name
     description: 'AI model releases, API changes, research', // LLM classification prompt
     hex: '#a855f7',             // Color for charts, badges, borders
-    highVolume: true,           // Lower query limit in synthesis
     categories: ['AI News'],    // RSS feed categories that map here
   },
   {

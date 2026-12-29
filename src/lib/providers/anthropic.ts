@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { EXPLAIN_SYSTEM_PROMPT, buildExplainUserPrompt, type ExplainErrorInput } from '../llm/explain-prompt'
+import { FIND_FEED_SYSTEM_PROMPT, buildFindFeedPrompt, parseFoundFeeds, type FindFeedInput } from '../llm/find-feed-prompt'
 import { SUGGEST_SYSTEM_PROMPT, buildSuggestUserPrompt, parseSuggestions, type SourceSuggestion, type SuggestSourcesInput } from '../llm/suggest-prompt'
 import type { GenerateTextInput, LLMProvider } from '../llm/provider'
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from '../llm/types'
@@ -210,8 +211,16 @@ export class AnthropicProvider implements LLMProvider {
 
   /** Searches the web, so suggestions reflect what is publishing now */
   async suggestSources(input: SuggestSourcesInput): Promise<SourceSuggestion[]> {
+    return parseSuggestions(await this.searchWeb(SUGGEST_SYSTEM_PROMPT, buildSuggestUserPrompt(input), 'suggestSources'))
+  }
+
+  async findFeed(input: FindFeedInput): Promise<string[]> {
+    return parseFoundFeeds(await this.searchWeb(FIND_FEED_SYSTEM_PROMPT, buildFindFeedPrompt(input), 'findFeed'))
+  }
+
+  private async searchWeb(system: string, prompt: string, operation: 'suggestSources' | 'findFeed'): Promise<string> {
     try {
-      const messages: Anthropic.MessageParam[] = [{ role: 'user', content: buildSuggestUserPrompt(input) }]
+      const messages: Anthropic.MessageParam[] = [{ role: 'user', content: prompt }]
       let text = ''
       let container: string | undefined
       for (let turn = 0; turn < MAX_SEARCH_TURNS; turn++) {
@@ -220,27 +229,22 @@ export class AnthropicProvider implements LLMProvider {
             model: SCOPE_MODEL,
             max_tokens: 16000,
             output_config: { effort: 'low' },
-            system: SUGGEST_SYSTEM_PROMPT,
+            system,
             tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 6 }],
             messages,
             ...(container ? { container } : {}),
           })
           .finalMessage()
         text += response.content.map((block) => (block.type === 'text' ? block.text : '')).join('')
-        if (response.stop_reason !== 'pause_turn') return parseSuggestions(text)
+        if (response.stop_reason !== 'pause_turn') return text
         // A long search pauses: send the turn back unchanged to continue it
         messages.push({ role: 'assistant', content: response.content })
         container = response.container?.id ?? container
       }
-      throw new LLMError('The search took too long', 'anthropic', 'suggestSources')
+      throw new LLMError('The search took too long', 'anthropic', operation)
     } catch (error) {
       if (error instanceof LLMError) throw error
-      throw new LLMError(
-        error instanceof Error ? error.message : 'Unknown error suggesting sources',
-        'anthropic',
-        'suggestSources',
-        error,
-      )
+      throw new LLMError(error instanceof Error ? error.message : 'Unknown error searching the web', 'anthropic', operation, error)
     }
   }
 }

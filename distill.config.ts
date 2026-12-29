@@ -17,8 +17,6 @@ export interface StreamConfig {
   hex: string
   /** Pin this stream first on the Intelligence Radar page */
   pinFirst?: boolean
-  /** A stream with a lot of news: the weekly summary reads up to 80 of its stories instead of 50 */
-  highVolume?: boolean
   /** Feed source categories that map to this stream (used by RSS feed ingestion) */
   categories?: string[]
 }
@@ -56,7 +54,6 @@ export const streams: StreamConfig[] = [
     label: 'Technology',
     description: 'Technology changes that affect what we can build or what customers expect',
     hex: '#a855f7',
-    highVolume: true,
     categories: ['Technology', 'AI News'],
   },
   {

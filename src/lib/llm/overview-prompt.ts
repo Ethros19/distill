@@ -104,8 +104,8 @@ export function buildOpeningPrompt(items: { title: string; what: string; why: st
   return parts.join('\n\n')
 }
 
-/** Long enough for a full newsletter once its links are gone */
-const MAX_ARTICLE_CHARS = 6_000
+/** Longer than any newsletter once its links are gone. Stops one pasted book from filling the week. */
+const MAX_ARTICLE_CHARS = 40_000
 const MAX_CONVERSATION_CHARS = 12_000
 
 /** Newsletter text is mostly tracking links and spacing */
@@ -118,6 +118,12 @@ export function readableText(text: string): string {
     .trim()
 }
 
+/** What is read of one item: the whole text where there is one, or its summary */
+export function marketText(i: SynthesisInput): string {
+  const full = i.content ? readableText(i.content) : ''
+  return full.length > i.summary.length ? full.slice(0, MAX_ARTICLE_CHARS) : i.summary
+}
+
 export function buildOverviewPrompt(input: {
   market: SynthesisInput[]
   /** Who the company is and the topics it follows */
@@ -126,11 +132,9 @@ export function buildOverviewPrompt(input: {
   /** Titles from recent overviews */
   alreadyTold?: string[]
 }): string {
-  const market = input.market.map((i) => {
-    const full = i.content ? readableText(i.content) : ''
-    const text = full.length > i.summary.length ? full.slice(0, MAX_ARTICLE_CHARS) : i.summary
-    return `[${i.id}] (${i.source}${i.stream ? `/${i.stream}` : ''}, ${i.contributor ?? 'unknown'}) ${text}`
-  })
+  const market = input.market.map(
+    (i) => `[${i.id}] (${i.source}${i.stream ? `/${i.stream}` : ''}, ${i.contributor ?? 'unknown'}) ${marketText(i)}`,
+  )
   const parts = input.about ? [`THE COMPANY:\n${input.about}`] : []
   parts.push(`MARKET (${market.length} inputs):\n\n${market.join('\n\n')}`)
   if (input.productContext) parts.push(`CURRENT PRODUCT STATE:\n${input.productContext}`)
