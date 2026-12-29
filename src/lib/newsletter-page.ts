@@ -30,6 +30,9 @@ export const FIRST_NAME_WORDS = '{first name}'
 /** Spaces, capitals and extra braces don't matter */
 export const FIRST_NAME_TYPED = /\{+\s*first ?name\s*\}+/gi
 
+/** Where a picture that was uploaded to Distill is, from the first slash. Nothing else can be shown in a take. */
+export const PICTURE_PATH = /^\/product-picture\/[0-9a-f]{32}$/
+
 /** With its formatting and links */
 export const TAKE_MAX = 3000
 

@@ -1,6 +1,6 @@
 import { Marked, type Token, type Tokens } from 'marked'
 import { esc } from './digest'
-import { FIRST_NAME_TYPED } from './newsletter-page'
+import { FIRST_NAME_TYPED, PICTURE_PATH } from './newsletter-page'
 import { isSafeLink } from './to-link'
 
 /**
@@ -18,15 +18,19 @@ export interface Look {
   heading: 'h3' | 'h4'
   /** What to show for the reader's first name */
   firstName: string
+  /** Goes before the address of a picture, without a slash at the end */
+  base: string
   /** Mail apps need each style on the element itself */
-  styles?: Partial<Record<Tag | 'heading', string>>
+  styles?: Partial<Record<Tag | 'heading' | 'img', string>>
+  /** For Outlook, which ignores the style */
+  pictureWidth?: number
 }
 
 /** The editor saves these as entities */
 const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': '\u00a0' }
 const decoded = (raw: string) => raw.replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (entity) => ENTITIES[entity])
 
-export function formatted(markdown: string, { heading, firstName, styles = {} }: Look): string {
+export function formatted(markdown: string, { heading, firstName, base, styles = {}, pictureWidth }: Look): string {
   const text = (raw: string) => esc(decoded(raw).replace(FIRST_NAME_TYPED, () => firstName))
   const open = (tag: string, style: string | undefined, more = '') => `<${tag}${more}${style ? ` style="${style}"` : ''}>`
   const wrap = (tag: Tag, html: string, more = '') => `${open(tag, styles[tag], more)}${html}</${tag}>`
@@ -39,6 +43,8 @@ export function formatted(markdown: string, { heading, firstName, styles = {} }:
         return ''
       case 'paragraph': {
         const html = all(token.tokens)
+        // A picture on its own needs no paragraph around it
+        if (token.tokens?.length === 1 && html.startsWith('<img ')) return html
         return html.replace(/\u00a0|<br>/g, '').trim() ? wrap('p', html) : ''
       }
       case 'heading':
@@ -68,7 +74,8 @@ export function formatted(markdown: string, { heading, firstName, styles = {} }:
       case 'escape':
         return esc(token.text)
       case 'image':
-        return text(token.text)
+        // One from another site shows as its description
+        return PICTURE_PATH.test(token.href) ? open('img', styles.img, ` src="${esc(base + token.href)}" alt="${esc(decoded(token.text))}"${pictureWidth ? ` width="${pictureWidth}"` : ''}`) : text(token.text)
       default:
         // HTML that was typed, a table and so on
         return esc(token.raw)
