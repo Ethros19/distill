@@ -126,6 +126,10 @@ describe('renderNewsletter', () => {
     expect(renderNewsletter({ ...newsletter, take }, design(), brand)).not.toContain('width="64"')
   })
 
+  it("leaves room for each reader's first name in a personal take", () => {
+    expect(renderNewsletter({ ...newsletter, take: { title: 'Our take', text: 'Hi {first name}, thanks.' } }, design(), brand)).toContain(`Hi ${FIRST_NAME}, thanks.`)
+  })
+
   it('links published sources only, and never mentions signals', () => {
     const html = renderNewsletter(newsletter, design(), brand)
     expect(html.match(/Source:/g)).toHaveLength(1)

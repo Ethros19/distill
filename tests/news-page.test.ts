@@ -117,6 +117,10 @@ describe('settings', () => {
     expect(PageSettingsSchema.parse({ address: 'acme.example/news/' }).address).toBe('https://acme.example/news')
     expect(PageSettingsSchema.safeParse({ address: 'javascript:alert(1)' }).success).toBe(false)
   })
+  it('greets nobody by name, since it has no name to use', () => {
+    for (const html of [renderIssue(view(), issue({ take: 'Hi {first name}, thanks.' })), renderForPasting(view(), issue({ take: 'Hi {first name}, thanks.' }))]) expect(html).toContain('Hi there, thanks.')
+  })
+
   it('shows who the take is from, with their photo, in place of the page\'s author', () => {
     const photo = 'a'.repeat(32)
     for (const html of [renderIssue(view(), issue({ take: 'Mine.', takeBy: { name: 'Bo <b>', photo } })), renderForPasting(view(), issue({ take: 'Mine.', takeBy: { name: 'Bo <b>', photo } }))]) {

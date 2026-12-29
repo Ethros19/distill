@@ -120,6 +120,7 @@ export function kit({ look }: EmailDesign) {
     formatted: (markdown: string) =>
       formatted(markdown, {
         heading: 'h3',
+        firstName: FIRST_NAME,
         styles: {
           heading: `margin:16px 0 8px;font-size:18px;line-height:1.35;color:${INK};`,
           p: `margin:0 0 12px;font-size:16px;line-height:1.55;color:${BODY};`,

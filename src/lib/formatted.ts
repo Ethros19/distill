@@ -1,5 +1,6 @@
 import { Marked, type Token, type Tokens } from 'marked'
 import { esc } from './digest'
+import { FIRST_NAME_TYPED } from './newsletter-page'
 import { isSafeLink } from './to-link'
 
 /**
@@ -15,15 +16,18 @@ type Tag = 'p' | 'a' | 'ul' | 'ol' | 'li' | 'blockquote' | 'pre' | 'code' | 'hr'
 export interface Look {
   /** What headings become, to suit the page around them */
   heading: 'h3' | 'h4'
+  /** What to show for the reader's first name */
+  firstName: string
   /** Mail apps need each style on the element itself */
   styles?: Partial<Record<Tag | 'heading', string>>
 }
 
 /** The editor saves these as entities */
 const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': '\u00a0' }
-const text = (raw: string) => esc(raw.replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (entity) => ENTITIES[entity]))
+const decoded = (raw: string) => raw.replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (entity) => ENTITIES[entity])
 
-export function formatted(markdown: string, { heading, styles = {} }: Look): string {
+export function formatted(markdown: string, { heading, firstName, styles = {} }: Look): string {
+  const text = (raw: string) => esc(decoded(raw).replace(FIRST_NAME_TYPED, () => firstName))
   const open = (tag: string, style: string | undefined, more = '') => `<${tag}${more}${style ? ` style="${style}"` : ''}>`
   const wrap = (tag: Tag, html: string, more = '') => `${open(tag, styles[tag], more)}${html}</${tag}>`
   const all = (tokens: Token[] = []): string => tokens.map(one).join('')

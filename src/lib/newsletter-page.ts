@@ -25,6 +25,11 @@ export const PageSettingsSchema = z.object({
 })
 export type PageSettings = z.infer<typeof PageSettingsSchema>
 
+/** Stands in for each reader's first name in a take. People can also type it. */
+export const FIRST_NAME_WORDS = '{first name}'
+/** Spaces, capitals and extra braces don't matter */
+export const FIRST_NAME_TYPED = /\{+\s*first ?name\s*\}+/gi
+
 /** With its formatting and links */
 export const TAKE_MAX = 3000
 
