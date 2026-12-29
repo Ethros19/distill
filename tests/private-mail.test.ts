@@ -26,6 +26,11 @@ describe('mail sent to the company', () => {
     for (let i = 0; i < 3; i++) expect(await sort()).toMatchObject({ type: 'observation', stream: 'industry' })
   })
 
+  it('counts like feedback when it is from a possible customer', async () => {
+    generateText.mockResolvedValue('ENQUIRY')
+    expect(await sort()).toMatchObject({ type: 'observation', is_feedback: true })
+  })
+
   it('is never asked about feedback, or about anything but email', async () => {
     await sort('rss')
     structure.mockResolvedValue({ ...answer, is_feedback: true })
