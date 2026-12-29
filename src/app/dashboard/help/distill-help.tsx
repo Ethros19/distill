@@ -35,6 +35,7 @@ export function distillHelp(role: Role): HelpSection[] {
             [<To key="s" href="/dashboard/signals">Signals</To>, 'Patterns in your own calls and feedback, such as several customers asking for the same thing. Open one to see who said it.'],
             [<To key="r" href="/dashboard/radar">Radar</To>, 'A short brief on each topic you follow. Good for a quick look between weekly syntheses.'],
             [<To key="t" href="/dashboard/streams">Streams</To>, 'The same topics over time: how much is being written, which themes keep coming up, and where the news backs up what customers say.'],
+            [<To key="m" href="/dashboard/trends">Trends</To>, 'The Macro Trend Report, written after each quarter. It puts the weeks side by side to show slow changes that no single week does.'],
             [<To key="c" href="/dashboard/chat">Chat</To>, 'Ask a question in your own words. It answers from your news and signals.'],
             [<To key="p" href="/dashboard/publish">Publish</To>, <>{admin ? 'Turn the week’s news into a newsletter, a web page and LinkedIn posts.' : 'Turn a story from the week’s newsletter into your own LinkedIn post.'} It has <To href="/dashboard/help/publish">its own help</To>.</>],
           ]}

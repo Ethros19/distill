@@ -7,7 +7,7 @@ import { realStep, type Overview } from '@/lib/overview'
 import { NEWS_SOURCES } from '@/lib/source-roles'
 import { CARD_GRID } from './card-grid'
 
-type Source = { id: string; source: string; contributor: string; feedUrl: string | null; rawContent: string; createdAt: Date }
+export type Source = { id: string; source: string; contributor: string; feedUrl: string | null; rawContent: string; createdAt: Date }
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}\u2026` : text)
 
@@ -21,7 +21,7 @@ function publisher(row: Source): string {
 
 const firstLine = (row: Source) => row.rawContent.split('\n')[0].replace(/^Call notes:\s*/, '').trim()
 
-function MarketSources({ ids, rows }: { ids: string[]; rows: Map<string, Source> }) {
+export function MarketSources({ ids, rows }: { ids: string[]; rows: Map<string, Source> }) {
   return (
     <>
       {ids.flatMap((id) => {

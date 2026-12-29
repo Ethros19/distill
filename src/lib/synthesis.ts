@@ -65,6 +65,33 @@ export function checkCitations(found: LLMSignal[], known: Set<string>): LLMSigna
   })
 }
 
+/** News, newsletters and articles, most urgent first. All of it is read. */
+export async function loadMarket(periodStart: Date, periodEnd: Date, maxReadChars?: number): Promise<SynthesisInput[]> {
+  const widerRows = await db
+    .select()
+    .from(inputs)
+    .where(
+      and(
+        gte(inputs.createdAt, periodStart),
+        lt(inputs.createdAt, periodEnd),
+        eq(inputs.status, 'processed'),
+        notInArray(inputs.source, [...WORK_SOURCES, ...CONVERSATION_SOURCES]),
+        or(eq(inputs.isFeedback, false), inArray(inputs.source, NEWS_SOURCES)),
+        // Sales pitches and notifications sent to the company are not news
+        or(isNull(inputs.type), ne(inputs.type, 'message'), ne(inputs.source, 'email')),
+      ),
+    )
+    .orderBy(desc(inputs.urgency), desc(inputs.createdAt))
+  return fitToRead(
+    widerRows.map((row) => ({
+      ...toSynthesisInput(row),
+      contributor: row.contributor,
+      content: NEWS_SOURCES.includes(row.source) ? undefined : row.rawContent,
+    })),
+    maxReadChars,
+  )
+}
+
 /** Everything a run reads. Null when there is nothing. */
 export async function loadSynthesisInputs(periodStart: Date, periodEnd: Date, maxReadChars?: number) {
   // Query processed inputs within the period
@@ -91,31 +118,8 @@ export async function loadSynthesisInputs(periodStart: Date, periodEnd: Date, ma
     content: CONVERSATION_SOURCES.includes(row.source) ? row.rawContent : undefined,
   }))
 
-  // The wider picture: news, newsletters and articles. All of it is read.
-  const streams = await getStreams()
-  const widerRows = await db
-    .select()
-    .from(inputs)
-    .where(
-      and(
-        gte(inputs.createdAt, periodStart),
-        lt(inputs.createdAt, periodEnd),
-        eq(inputs.status, 'processed'),
-        notInArray(inputs.source, [...WORK_SOURCES, ...CONVERSATION_SOURCES]),
-        or(eq(inputs.isFeedback, false), inArray(inputs.source, NEWS_SOURCES)),
-        // Sales pitches and notifications sent to the company are not news
-        or(isNull(inputs.type), ne(inputs.type, 'message'), ne(inputs.source, 'email')),
-      ),
-    )
-    .orderBy(desc(inputs.urgency), desc(inputs.createdAt))
-  const market = fitToRead(
-    widerRows.map((row) => ({
-      ...toSynthesisInput(row),
-      contributor: row.contributor,
-      content: NEWS_SOURCES.includes(row.source) ? undefined : row.rawContent,
-    })),
-    maxReadChars,
-  )
+  // The wider picture
+  const [streams, market] = await Promise.all([getStreams(), loadMarket(periodStart, periodEnd, maxReadChars)])
 
   // Nothing to read: no AI call
   if (inputRows.length === 0 && market.length === 0) return null
