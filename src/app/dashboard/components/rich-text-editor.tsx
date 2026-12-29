@@ -14,13 +14,14 @@ interface Button {
   label: string
   short: string
   look?: string
-  active: (e: Editor) => boolean
+  /** Left out for something that is put in, not turned on and off */
+  active?: (e: Editor) => boolean
   run: (e: Editor) => void
 }
 
 /** Quotes and code as readers will see them */
 const COMPACT_CLASS =
-  'min-h-32 prose-blockquote:font-normal prose-blockquote:not-italic prose-code:rounded prose-code:bg-panel-alt prose-code:px-1 prose-code:font-normal prose-code:text-ink prose-code:before:content-none prose-code:after:content-none prose-pre:whitespace-pre-wrap prose-pre:bg-panel-alt prose-pre:text-ink [&_pre_code]:p-0'
+  'min-h-32 prose-blockquote:font-normal prose-blockquote:not-italic prose-code:rounded prose-code:bg-panel-alt prose-code:px-1 prose-code:font-normal prose-code:text-ink prose-code:before:content-none prose-code:after:content-none prose-pre:whitespace-pre-wrap prose-pre:bg-panel-alt prose-pre:text-ink prose-hr:my-4 prose-hr:border-edge [&_pre_code]:p-0'
 
 const BUTTONS: Button[] = [
   { label: 'Heading', short: 'Heading', active: (e) => e.isActive('heading'), run: (e) => e.chain().focus().toggleHeading({ level: 2 }).run() },
@@ -36,6 +37,7 @@ const MORE: Button[] = [
   { label: 'Quote', short: 'Quote', active: (e) => e.isActive('blockquote'), run: (e) => e.chain().focus().toggleBlockquote().run() },
   { label: 'Code', short: 'Code', look: 'font-mono', active: (e) => e.isActive('code'), run: (e) => e.chain().focus().toggleCode().run() },
   { label: 'Code block', short: 'Code block', active: (e) => e.isActive('codeBlock'), run: (e) => e.chain().focus().toggleCodeBlock().run() },
+  { label: 'Horizontal line', short: '\u2014 Line', run: (e) => e.chain().focus().setHorizontalRule().run() },
 ]
 const ALL = [...BUTTONS, ...MORE]
 
@@ -91,7 +93,7 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
   }, [editor, disabled])
 
   const buttons = compact ? ALL : BUTTONS
-  const active = useEditorState({ editor, selector: ({ editor }) => ALL.map((b) => (editor ? b.active(editor) : false)) })
+  const active = useEditorState({ editor, selector: ({ editor }) => ALL.map((b) => (editor ? (b.active?.(editor) ?? false) : false)) })
   const linked = useEditorState({ editor, selector: ({ editor }) => (editor?.isActive('link') ? String(editor.getAttributes('link').href ?? '') : null) })
   /** The address being typed. Null when nobody is adding a link. */
   const [address, setAddress] = useState<string | null>(null)
@@ -123,7 +125,7 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
             key={b.label}
             type="button"
             aria-label={b.label}
-            aria-pressed={active?.[i] ?? false}
+            aria-pressed={b.active && (active?.[i] ?? false)}
             disabled={disabled || !editor}
             // Keeps the selection in the text
             onMouseDown={(e) => e.preventDefault()}
