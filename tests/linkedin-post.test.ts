@@ -83,6 +83,20 @@ describe('LinkedIn post', () => {
     expect((await getLinkedInPosts('ethan')).posts.me!.tags).toEqual([bakery, oven])
   })
 
+  it('keeps its story when the stories in the email change places', async () => {
+    const both = run('run-1')
+    const [flour] = both.overview.newsletter.items
+    const eggs = { ...flour, title: 'Eggs are down', market: ['c'] }
+    both.overview.newsletter.items = [flour, eggs]
+    runs.splice(0, 1, both)
+    generateText.mockResolvedValue(JSON.stringify({ stories: [1], paragraphs: ['First.'], image }))
+    await writeLinkedInPost('ethan', 'me')
+    both.overview.newsletter.items = [{ ...eggs, written: 2 }, { ...flour, written: 1 }] as unknown as (typeof flour)[]
+    const { stories, posts } = await getLinkedInPosts('ethan')
+    expect(stories[posts.me!.story - 1]).toBe('Flour is up')
+    expect(helpPages.mock.lastCall![0].items[0].title).toBe('Flour is up')
+  })
+
   it('still opens a post saved before there were tags', async () => {
     await writeLinkedInPost('ethan', 'me')
     const [[key, value]] = store

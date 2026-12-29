@@ -73,7 +73,7 @@ async function save(userId: string, saved: Saved): Promise<void> {
     .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } })
 }
 
-/** A newsletter that was written again counts as a new one, since its stories may have moved */
+/** The stories as they were written, whatever order the email has them in, so a saved post keeps its story. A newsletter that was written again counts as a new one. */
 async function latest(): Promise<{ id: string; newsletter: Newsletter } | null> {
   const [run] = await db
     .select({ id: syntheses.id, overview: syntheses.overview })
@@ -81,7 +81,10 @@ async function latest(): Promise<{ id: string; newsletter: Newsletter } | null> 
     .where(sql`jsonb_typeof(${syntheses.overview} -> 'newsletter') = 'object'`)
     .orderBy(desc(syntheses.createdAt))
     .limit(1)
-  return run?.overview?.newsletter ? { id: [run.id, run.overview.newsletter.rewrittenAt].filter(Boolean).join(':'), newsletter: run.overview.newsletter } : null
+  const newsletter = run?.overview?.newsletter
+  if (!newsletter) return null
+  const items = [...newsletter.items].sort((a, b) => (a.written ?? 0) - (b.written ?? 0))
+  return { id: [run.id, newsletter.rewrittenAt].filter(Boolean).join(':'), newsletter: { ...newsletter, items } }
 }
 
 /** In the order the prompt numbers them */

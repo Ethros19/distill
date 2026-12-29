@@ -9,7 +9,7 @@ import type { Person } from '@/lib/people'
 import { SEND_WHEN, nextSend, sendLabel } from '@/lib/send-time'
 import { FIELD, PRIMARY, SECONDARY, people, type Act } from './act'
 import { Note, type NoteState } from './note'
-import { PicturesPanel } from './pictures-panel'
+import { StoriesPanel } from './stories-panel'
 import { ReadersPanel } from './readers-panel'
 import { TakePanel } from './take-panel'
 import { useKept } from './use-kept'
@@ -121,13 +121,13 @@ export function NewsletterReview({ review, pictures, people: team, you, yourEmai
           )}
           {waiting && takeUnsaved && <p className="text-sm text-ink lg:text-right">Save your personal take first.</p>}
           {waiting && step === 'approve' && slot && (
-            <Ask question={<>Send this newsletter to {people(readers)} on {sendLabel(slot)}?{pictures?.stale && ' It goes without the pictures you just changed.'}</>}>
+            <Ask question={<>Send this newsletter to {people(readers)} on {sendLabel(slot)}?{pictures?.stale && ' It goes without your latest changes to the stories.'}</>}>
               <button onClick={() => act.run('send', { action: 'send', version: draft.version, at: slot.toISOString() }, 'Approved.')} disabled={busy || !canSend} className={PRIMARY}>{busy && doing === 'send' ? 'Approving\u2026' : 'Approve'}</button>
               {cancel}
             </Ask>
           )}
           {waiting && step === 'send' && (
-            <Ask question={<>Send this newsletter to {people(readers)} now? You can&apos;t undo it.{pictures?.stale && ' It goes without the pictures you just changed.'}</>}>
+            <Ask question={<>Send this newsletter to {people(readers)} now? You can&apos;t undo it.{pictures?.stale && ' It goes without your latest changes to the stories.'}</>}>
               <button onClick={() => act.run('send', { action: 'send', version: draft.version }, 'Sent.')} disabled={busy || !canSend} className={PRIMARY}>{busy && doing === 'send' ? 'Sending\u2026' : `Send to ${people(readers)}`}</button>
               {cancel}
             </Ask>
@@ -151,7 +151,7 @@ export function NewsletterReview({ review, pictures, people: team, you, yourEmai
                 <label className="block">
                   Send a test to
                   <input value={testTo} onChange={(e) => setTestTo(e.target.value)} className={`${FIELD} mt-1 block w-full`} />
-                  <span className="mt-1 block text-xs text-dim">Only these addresses get it, up to 5. Separate them with commas.{pictures?.stale && " It goes without the pictures you just changed, until you update the draft."}</span>
+                  <span className="mt-1 block text-xs text-dim">Only these addresses get it, up to 5. Separate them with commas.{pictures?.stale && " It goes without your latest changes to the stories, until you update the draft."}</span>
                 </label>
               }
             >
@@ -189,7 +189,7 @@ export function NewsletterReview({ review, pictures, people: team, you, yourEmai
                 act={act}
               />
             )}
-            {pictures && <PicturesPanel pictures={pictures} act={act} onUpdate={makeDraft} />}
+            {pictures && <StoriesPanel pictures={pictures} act={act} onUpdate={makeDraft} />}
           </div>
         )}
 

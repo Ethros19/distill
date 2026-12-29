@@ -5,10 +5,12 @@ import {
   CONNECT_SYSTEM_PROMPT,
   NEWSLETTER_HELP_RULES,
   NEWSLETTER_SYSTEM_PROMPT,
+  OPENING_SYSTEM_PROMPT,
   newsletterFocusRules,
   OVERVIEW_SYSTEM_PROMPT,
   buildConnectPrompt,
   buildNewsletterPrompt,
+  buildOpeningPrompt,
   buildOverviewPrompt,
 } from './llm/overview-prompt'
 import type { SynthesisInput } from './llm/types'
@@ -58,11 +60,15 @@ export interface Newsletter {
     graphic?: Graphic
     /** The id of a picture someone added, which shows in place of any other */
     photo?: string
+    /** Its place when it was written, from 1. Set once someone changes the order. */
+    written?: number
     market: string[]
   }[]
   also: { text: string; market: string[] }[]
   /** Set when it was written again after the weekly run */
   rewrittenAt?: string
+  /** Where the story that the subject and opening start with was written, from 1. Set once they are written again for another one. */
+  openingFor?: number
 }
 
 const line = z.string().trim().min(1)
@@ -133,6 +139,16 @@ export function parseNewsletter(text: string, stories: { market: string[] }[], f
   const newsletter = { headline, intro, items: checked, also: traced(also) }
   if (newsletter.items.length === 0) throw new Error('The newsletter had no stories')
   return newsletter
+}
+
+/** Only the subject and opening, for the stories as they are ordered now. last: one that was turned down. */
+export async function writeOpening({ items, also }: Pick<Newsletter, 'items' | 'also'>, { strategy, wording, last }: { strategy: string; wording: string; last?: { headline: string; intro: string } }, provider: LLMProvider): Promise<{ headline: string; intro: string }> {
+  const answer = await provider.generateText({
+    system: OPENING_SYSTEM_PROMPT + strategyRules(strategy) + wording,
+    prompt: buildOpeningPrompt(items, also.map((fact) => fact.text), last),
+    quality: 'best',
+  })
+  return NewsletterSchema.pick({ headline: true, intro: true }).parse(readJson(answer))
 }
 
 /** Only what happened. Titles, reasons and next steps were written for the company's leader. */

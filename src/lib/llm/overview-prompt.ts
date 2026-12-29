@@ -83,6 +83,27 @@ WHERE THE COMPANY'S PRODUCT ANSWERS A STORY. You also get a numbered list of wha
 So an item with help looks like this, and other items leave "help" out:
 {"item": 1, "title": "...", "what": "...", "why": "...", "help": {"text": "...", "features": [3]}}`
 
+/** For when someone puts another story first: the stories stay as they are */
+export const OPENING_SYSTEM_PROMPT = `You write the subject line and opening of a company's weekly newsletter. Its readers are the company's customers and followers: people in the same industry, outside the company. The stories are finished, and you get them in the order readers will see them.
+
+- headline: a short subject line for the week. It starts with what the first story is about, and may name one or two of the others.
+- intro: one or two sentences that open the newsletter. Start with the first story, then say briefly what else is covered. Don't greet the reader: "Hello" and their name are added in front.
+- Every fact must be in the stories you were given. Add none.
+- This will be published. Never mention the company's plans, product, customers, sales or strategy, and never sell. Speak to the reader as "you".
+
+Write short, plain, friendly sentences. No jargon, no hype, no markdown.
+
+Respond with ONLY a JSON object in this exact format:
+{"headline": "...", "intro": "..."}`
+
+/** last: an opening for the same first story that someone didn't want */
+export function buildOpeningPrompt(items: { title: string; what: string; why: string }[], also: string[], last?: { headline: string; intro: string }): string {
+  const parts = [`THIS WEEK'S STORIES, IN ORDER:\n\n${items.map(({ title, what, why }, i) => `${i + 1}. ${title}\n${what}\n${why}`).join('\n\n')}`]
+  if (also.length > 0) parts.push(`ALSO THIS WEEK:\n${also.map((text) => `- ${text}`).join('\n')}`)
+  if (last) parts.push(`They turned this one down, so write it differently:\n${JSON.stringify(last)}`)
+  return parts.join('\n\n')
+}
+
 /** Long enough for a full newsletter once its links are gone */
 const MAX_ARTICLE_CHARS = 6_000
 const MAX_CONVERSATION_CHARS = 12_000
