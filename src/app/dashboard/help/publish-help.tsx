@@ -35,7 +35,7 @@ export function publishHelp(role: Role): HelpSection[] {
       body: (
         <Terms
           rows={[
-            ['Personal take', 'Choose who it is from. Their name and photo show beside it. You can add links, quotes, lists, code and other formatting, and readers see it the same way in the email and on the web page. Save it to the draft before you send.'],
+            ['Personal take', 'Choose who it is from. Their name and photo show beside it. You can add links, quotes, lists, code, horizontal lines and other formatting, and readers see it the same way in the email and on the web page. Save it to the draft before you send.'],
             ['How we help', <>When a story is about a problem you solve, a line says how. It only uses features marked ✓ in <To href="/dashboard/product-context">Product Context</To>, so it never promises something you don’t have yet.</>],
             ['Order of the stories', 'Drag a story by its handle, or select the handle and press the up or down arrow key. The subject line and opening stay as they were written. When another story leads, choose Rewrite the opening to match them to it. That also updates the draft.'],
             ['Cutting a story', 'Select the × beside a story to leave it out of the email, the web page and new LinkedIn posts. It waits under the others in case you want to put it back. The subject line and opening may still mention it, so choose Rewrite the opening too.'],

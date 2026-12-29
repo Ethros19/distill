@@ -12,6 +12,11 @@ describe('formatted text', () => {
     expect(html('[site](https://a.example/?a=1&b=2)')).toBe('<p><a href="https://a.example/?a=1&amp;b=2">site</a></p>')
   })
 
+  it('shows a horizontal line, and not a heading made of the text above it', () => {
+    expect(html('a\n\n---\n\nb')).toBe('<p>a</p><hr><p>b</p>')
+    expect(formatted('---', { heading: 'h3', styles: { hr: 'x:1;' } })).toBe('<hr style="x:1;">')
+  })
+
   it('reads a take from before there was formatting the same way as then', () => {
     expect(html("It's 5% up.\nMore & better.\n\nNext.")).toBe('<p>It&#39;s 5% up.<br>More &amp; better.</p><p>Next.</p>')
   })
