@@ -314,7 +314,7 @@ async function checkQuiet(feed: FeedSource, taken: string[]): Promise<Finding | 
     if (!feed.topics || (wanted && Date.now() - wanted.last.getTime() < QUIET_DAYS * DAY)) return null
     return {
       ...base,
-      id: `feed:${feed.id}:quiet`,
+      id: `feed:${feed.id}:quiet-topics`,
       title: 'It still publishes, but nothing on the topics you chose',
       detail: `Its latest article is from ${onDay(rhythm.last)}. Open the source and choose other topics, or take every story.`,
       fix: keep,
@@ -341,7 +341,7 @@ async function checkQuiet(feed: FeedSource, taken: string[]): Promise<Finding | 
     detail: [
       feed.url,
       `The feed loads, but nothing is being added to it.${rhythm.usualGap === null ? '' : ` It used to publish about ${everyDays(rhythm.usualGap)}.`}`,
-      'Look at the website: if it has newer articles, this feed was abandoned and needs a new address. If not, the publication has stopped.',
+      'The publication may have stopped, or moved to an address that could not be found. Its website will tell.',
     ].join('\n'),
     fix: keep,
     moreFixes: others,

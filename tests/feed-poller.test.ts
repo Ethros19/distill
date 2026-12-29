@@ -23,7 +23,7 @@ vi.mock('@/lib/feed-fetch', () => ({
   },
 }))
 
-import { pollAllDueFeeds, storiesToTake, storyText } from '@/lib/feed-poller'
+import { pollAllDueFeeds, storiesToTake, storyText, withoutBacklog } from '@/lib/feed-poller'
 
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}))
 
@@ -55,6 +55,12 @@ describe('storiesToTake', () => {
     const items = [...Array.from({ length: 50 }, (_, i) => story(i, 'Politics', 1)), { title: 'x', categories: ['Tech'] }, { title: 'y', categories: ['Tech'], isoDate: 'soon' }]
     expect(storiesToTake(items, only, now)).toEqual([])
   })
+})
+
+it('leaves out articles from before the last month, but keeps ones without a clear date', () => {
+  const now = Date.parse('2026-12-29')
+  const items = [{ isoDate: '2026-12-20' }, { isoDate: '2026-10-01' }, { isoDate: 'soon' }, {}]
+  expect(withoutBacklog(items, now)).toEqual([items[0], items[2], items[3]])
 })
 
 describe('storyText', () => {

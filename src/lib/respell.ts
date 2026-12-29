@@ -73,5 +73,6 @@ export function withSpelling(provider: LLMProvider, wording: Wording): LLMProvid
     explainError: (input) => provider.explainError(input),
     // Names of publications, to be looked up as they are
     suggestSources: (input) => provider.suggestSources(input),
+    findFeed: provider.findFeed && ((input) => provider.findFeed!(input)),
   }
 }

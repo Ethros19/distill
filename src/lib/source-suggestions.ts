@@ -1,9 +1,9 @@
-import { parse } from 'tldts'
 import { db } from '@/lib/db'
 import { feedSources } from '@/lib/schema'
 import { getWorkspaceProfile } from '@/lib/company-config'
 import { fetchFeed } from '@/lib/feed-fetch'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
+import { isPublicUrl } from '@/lib/public-url'
 import type { SourceSuggestion } from '@/lib/llm/suggest-prompt'
 import { findNearbyFeed, probeFeed } from '@/lib/source-doctor/checks'
 import { getStreams } from '@/lib/stream-config'
@@ -19,13 +19,6 @@ export interface CheckedSource {
   category: string | null
   reason: string
   latest: { title: string; date: string }
-}
-
-/** Suggestions are model output shaped by web pages, so never let one point the server inward */
-export function isPublicUrl(url: string): boolean {
-  if (!/^https?:\/\//i.test(url)) return false
-  const { isIp, isIcann, domain } = parse(url)
-  return !isIp && Boolean(isIcann && domain)
 }
 
 const key = (url: string) => url.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '')

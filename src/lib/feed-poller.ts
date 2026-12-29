@@ -13,6 +13,8 @@ const MAX_ITEMS_PER_POLL = 50
 const FEEDS_AT_ONCE = 5
 /** Longer than nearly every article, and short enough for the AI to read quickly */
 const MAX_STORY_CHARS = 20_000
+/** In a feed followed for a while, anything older that is new to us is backlog, such as after a new address */
+const BACKLOG_MS = 30 * 24 * 60 * 60 * 1000
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
 interface FeedItem {
@@ -36,6 +38,10 @@ export function storiesToTake<T extends FeedItem>(items: T[], topics: FeedTopics
     .filter((item) => wantsStory(topics, topicsOf(item)))
     .slice(0, MAX_ITEMS_PER_POLL)
 }
+
+/** So a new address for a feed doesn't bring in months of old articles as this week's news */
+export const withoutBacklog = <T extends FeedItem>(items: T[], now = Date.now()): T[] =>
+  items.filter((item) => !item.isoDate || !(now - Date.parse(item.isoDate) >= BACKLOG_MS))
 
 /** The headline, then the whole article when the feed carries it, or else its teaser */
 export function storyText(item: FeedItem): string {
@@ -62,7 +68,8 @@ export async function pollFeed(feedSource: FeedSource): Promise<number> {
     ),
   ])
 
-  const items = storiesToTake(feed.items, feedSource.topics)
+  const taken = storiesToTake(feed.items, feedSource.topics)
+  const items = feedSource.lastPolledAt ? withoutBacklog(taken) : taken
 
   // Pre-compute hashes for all items with links
   const candidates = items

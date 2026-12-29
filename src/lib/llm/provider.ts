@@ -1,4 +1,5 @@
 import type { ExplainErrorInput } from './explain-prompt'
+import type { FindFeedInput } from './find-feed-prompt'
 import type { SourceSuggestion, SuggestSourcesInput } from './suggest-prompt'
 import type { RawInput, StructuredInput, SynthesisInput, LLMSignal, PriorSignal, AgentSpec, ScopeSignalInput } from './types'
 
@@ -36,4 +37,10 @@ export interface LLMProvider {
 
   /** Suggest new sources to follow. Unverified: callers must check each one */
   suggestSources(input: SuggestSourcesInput): Promise<SourceSuggestion[]>
+
+  /**
+   * Search the web for where a dead feed's publication can be read now.
+   * Unverified: callers must check each address. Only for providers that can search.
+   */
+  findFeed?(input: FindFeedInput): Promise<string[]>
 }

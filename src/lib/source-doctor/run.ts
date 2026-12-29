@@ -4,6 +4,7 @@ import { settings } from '@/lib/schema'
 import { getLLMProviderAsync } from '@/lib/llm/provider-factory'
 import { checkEmail, checkFeeds, checkGranola, checkLinear, checkPipeline } from './checks'
 import { applyFix } from './fixes'
+import { offerReplacements } from './replacement'
 import { SAFE_FIXES, redact, type DoctorReport, type Finding, type SourceType } from './types'
 
 const REPORT_KEY = 'source_doctor_report'
@@ -15,7 +16,7 @@ const CHECKS: { name: string; type: SourceType; run: () => Promise<Finding[]> }[
   { name: 'Granola', type: 'calls', run: checkGranola },
   { name: 'Email (Resend)', type: 'email', run: checkEmail },
   { name: 'Linear', type: 'work', run: checkLinear },
-  { name: 'RSS feeds', type: 'feeds', run: checkFeeds },
+  { name: 'RSS feeds', type: 'feeds', run: async () => offerReplacements(await checkFeeds()) },
 ]
 
 async function runChecks(checks = CHECKS): Promise<Finding[]> {
