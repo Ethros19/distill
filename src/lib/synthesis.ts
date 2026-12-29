@@ -109,6 +109,8 @@ export async function loadSynthesisInputs(periodStart: Date, periodEnd: Date) {
           eq(inputs.status, 'processed'),
           notInArray(inputs.source, [...WORK_SOURCES, ...CONVERSATION_SOURCES]),
           or(eq(inputs.isFeedback, false), inArray(inputs.source, NEWS_SOURCES)),
+          // Sales pitches and notifications sent to the company are not news
+          or(isNull(inputs.type), ne(inputs.type, 'message'), ne(inputs.source, 'email')),
           group,
         ),
       )
