@@ -58,6 +58,8 @@ export interface Newsletter {
     graphic?: Graphic
     /** The id of a picture someone added, which shows in place of any other */
     photo?: string
+    /** Its place when it was written, from 1. Set once someone changes the order. */
+    written?: number
     market: string[]
   }[]
   also: { text: string; market: string[] }[]
