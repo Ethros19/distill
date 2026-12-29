@@ -12,7 +12,7 @@ import {
   syncGranolaNotes,
 } from '@/lib/granola'
 import { SECRET_SETTING_KEYS, deleteSecretSetting, type SecretSettingKey } from '@/lib/secrets'
-import { getLeftOff, saveLeftOff } from './left-off'
+import { getKeptQuiet, getLeftOff, saveKeptQuiet, saveLeftOff } from './left-off'
 import { disableFeedFix, redact, removeFeedFix, type FixAction, type FixResult } from './types'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -103,6 +103,12 @@ async function keepFeedOff(feedId: string): Promise<FixResult> {
   return { ok: true, message: "Left off. You won't be asked about it again." }
 }
 
+async function keepQuietFeed(feedId: string): Promise<FixResult> {
+  await loadFeed(feedId)
+  await saveKeptQuiet([...(await getKeptQuiet()), feedId])
+  return { ok: true, message: "Kept. You won't be asked again unless it publishes and then goes quiet once more." }
+}
+
 async function disableFeed(feedId: string): Promise<FixResult> {
   await loadFeed(feedId)
   await db.update(feedSources).set({ enabled: false }).where(eq(feedSources.id, feedId))
@@ -171,6 +177,8 @@ export async function applyFix(action: FixAction, params?: Record<string, string
       return enableFeed(need(params, 'feedId', UUID))
     case 'keep_feed_off':
       return keepFeedOff(need(params, 'feedId', UUID))
+    case 'keep_quiet_feed':
+      return keepQuietFeed(need(params, 'feedId', UUID))
     case 'disable_feed':
       return disableFeed(need(params, 'feedId', UUID))
     case 'remove_feed':

@@ -14,8 +14,10 @@ import {
 } from '@/lib/granola'
 import { SECRET_SETTING_KEYS, decryptSecret, isEncrypted, isSecretsConfigured } from '@/lib/secrets'
 import { FEED_HEADERS, fetchFeed, isFeed } from '@/lib/feed-fetch'
+import { topicsOf, wantsStory } from '@/lib/feed-topics'
 import { describeFeedError } from '@/lib/feed-errors'
-import { getLeftOff, saveLeftOff } from './left-off'
+import { getKeptQuiet, getLeftOff, saveKeptQuiet, saveLeftOff } from './left-off'
+import { QUIET_DAYS, everyDays, rhythmOf } from './quiet'
 import { disableFeedFix, redact, removeFeedFix, type Finding } from './types'
 
 const HOUR = 60 * 60 * 1000
@@ -291,6 +293,81 @@ async function diagnoseFeed(feed: FeedSource, taken: string[]): Promise<Finding>
   return feedFinding(feed, probe)
 }
 
+const datesOf = (items: { isoDate?: string }[]) => items.flatMap((i) => (i.isoDate ? [new Date(i.isoDate)] : [])).filter((d) => !isNaN(d.getTime()))
+const onDay = (date: Date) => date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+
+/** A feed can load without a problem and still bring nothing, because nobody updates it any more */
+async function checkQuiet(feed: FeedSource, taken: string[]): Promise<Finding | null> {
+  // One that stopped loading since its last poll is reported once that poll fails
+  const feedNow = await fetchFeed(feed.url).catch(() => null)
+  if (!feedNow) return null
+  const base = { sourceType: 'feeds' as const, sourceName: `RSS: ${feed.name}`, href: feedHref(feed), severity: 'warning' as const }
+  const keep = { action: 'keep_quiet_feed' as const, label: 'Keep following', params: { feedId: feed.id } }
+  const others = [disableFeedFix(feed.id), removeFeedFix(feed.id, feed.name)]
+
+  const rhythm = rhythmOf(datesOf(feedNow.items))
+  // A feed without dates can't be judged
+  if (!rhythm) return null
+
+  if (!rhythm.quiet) {
+    const wanted = rhythmOf(datesOf(feedNow.items.filter((item) => wantsStory(feed.topics, topicsOf(item)))))
+    if (!feed.topics || (wanted && Date.now() - wanted.last.getTime() < QUIET_DAYS * DAY)) return null
+    return {
+      ...base,
+      id: `feed:${feed.id}:quiet`,
+      title: 'It still publishes, but nothing on the topics you chose',
+      detail: `Its latest article is from ${onDay(rhythm.last)}. Open the source and choose other topics, or take every story.`,
+      fix: keep,
+      moreFixes: others,
+    }
+  }
+
+  const nearby = await findNearbyFeed(feed.url, taken)
+  const newer = nearby && rhythmOf(datesOf((await fetchFeed(nearby).catch(() => ({ items: [] }))).items))
+  if (nearby && newer && !newer.quiet) {
+    return {
+      ...base,
+      id: `feed:${feed.id}:quiet`,
+      title: `Nothing new since ${onDay(rhythm.last)}, but the site has a newer feed`,
+      detail: `Current: ${feed.url}\nNewer feed: ${nearby}\nOpen it first: it may cover different content.`,
+      fix: { action: 'update_feed_url', label: 'Use the new address', params: { feedId: feed.id, url: nearby } },
+      moreFixes: [keep, ...others],
+    }
+  }
+  return {
+    ...base,
+    id: `feed:${feed.id}:quiet`,
+    title: `Nothing new since ${onDay(rhythm.last)}`,
+    detail: [
+      feed.url,
+      `The feed loads, but nothing is being added to it.${rhythm.usualGap === null ? '' : ` It used to publish about ${everyDays(rhythm.usualGap)}.`}`,
+      'Look at the website: if it has newer articles, this feed was abandoned and needs a new address. If not, the publication has stopped.',
+    ].join('\n'),
+    fix: keep,
+    moreFixes: others,
+  }
+}
+
+/** Feeds that work but have stopped bringing anything */
+async function checkQuietFeeds(feeds: FeedSource[], taken: string[]): Promise<Finding[]> {
+  if (feeds.length === 0) return []
+  const rows = await db
+    .select({ feedId: inputs.feedSourceId, last: max(inputs.createdAt) })
+    .from(inputs)
+    .where(inArray(inputs.feedSourceId, feeds.map((f) => f.id)))
+    .groupBy(inputs.feedSourceId)
+  const lastSaved = new Map(rows.map((r) => [r.feedId, r.last]))
+  // Most brought something this month, so only the rest are fetched
+  const idle = feeds.filter((f) => Date.now() - new Date(lastSaved.get(f.id) ?? f.createdAt).getTime() > QUIET_DAYS * DAY)
+
+  const kept = await getKeptQuiet()
+  const stillQuiet = kept.filter((id) => idle.some((f) => f.id === id))
+  if (stillQuiet.length < kept.length) await saveKeptQuiet(stillQuiet)
+
+  const found = await Promise.all(idle.filter((f) => !stillQuiet.includes(f.id)).slice(0, MAX_FEED_PROBES).map((f) => checkQuiet(f, taken)))
+  return found.filter((f) => f !== null)
+}
+
 export async function checkFeeds(): Promise<Finding[]> {
   const all = await db.select().from(feedSources)
   const feeds = all.filter((f) => f.enabled)
@@ -365,7 +442,8 @@ export async function checkFeeds(): Promise<Finding[]> {
     })
   }
 
-  return findings
+  const polled = feeds.filter((f) => !f.lastError && f.lastPolledAt && !stale.includes(f))
+  return [...findings, ...(await checkQuietFeeds(polled, addresses))]
 }
 
 // ---------------------------------------------------------------------------

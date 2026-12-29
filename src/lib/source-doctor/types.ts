@@ -11,6 +11,7 @@ export type FixAction =
   | 'update_feed_url'
   | 'enable_feed'
   | 'keep_feed_off'
+  | 'keep_quiet_feed'
   | 'disable_feed'
   | 'remove_feed'
   | 'granola_sync'

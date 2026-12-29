@@ -77,7 +77,7 @@ function FindingRow({ finding, onFixed }: { finding: Finding; onFixed: (id: stri
         )}
         {resolved && (
           <p className={`text-xs ${resolved.ok ? 'text-sig-low' : 'text-sig-high'}`}>
-            {resolved.by === 'auto' ? (resolved.ok ? 'Fixed automatically: ' : 'Automatic fix failed: ') : finding.id.endsWith(':works-off') ? '' : 'Fixed: '}
+            {resolved.by === 'auto' ? (resolved.ok ? 'Fixed automatically: ' : 'Automatic fix failed: ') : /:(works-off|quiet)$/.test(finding.id) ? '' : 'Fixed: '}
             {resolved.message}
           </p>
         )}

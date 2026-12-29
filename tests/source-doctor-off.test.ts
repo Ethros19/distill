@@ -8,7 +8,8 @@ const updates: unknown[] = []
 
 vi.mock('@/lib/db', () => ({
   db: {
-    select: () => ({ from: async () => [row] }),
+    // The second kind of read asks when each feed last brought something
+    select: () => ({ from: () => Object.assign(Promise.resolve([row]), { where: () => ({ groupBy: async () => [{ feedId: ID, last: new Date() }] }) }) }),
     query: {
       feedSources: { findFirst: async () => row },
       settings: { findFirst: async () => (saved === undefined ? undefined : { value: saved }) },
