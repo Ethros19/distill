@@ -1,4 +1,4 @@
-import { TAKE_MAX } from '@/lib/newsletter-page'
+import { FIRST_NAME_TYPED, TAKE_MAX } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
 import { Avatar, HeadshotButtons } from '../components/headshot'
 import { RichTextEditor } from '../components/rich-text-editor'
@@ -35,7 +35,8 @@ export function TakePanel({ saved, take, setTake, by, setBy, name, setName, peop
         <h4 id="take-title" className="text-sm font-medium text-ink">Personal take</h4>
         <p id="take-help" className="mt-1 text-sm text-dim">Two or three sentences on what to make of this week. They go under the opening. Leave it empty to go without.</p>
       </div>
-      <RichTextEditor compact labelledBy="take-title" describedBy="take-help" value={take} onChange={setTake} disabled={busy} />
+      <RichTextEditor compact firstName labelledBy="take-title" describedBy="take-help" value={take} onChange={setTake} disabled={busy} />
+      {take.search(FIRST_NAME_TYPED) >= 0 && <p className="text-xs text-dim">Each reader sees their own first name. Without one, and on the web page, it says &ldquo;there&rdquo;, as in &ldquo;Hi there&rdquo;.</p>}
       {tooLong && <p role="alert" className="text-xs text-sig-high">That is {(take.trim().length - TAKE_MAX).toLocaleString('en')} characters too long, counting links and formatting.</p>}
       {/* Signed the way readers see it: a face, then a name */}
       <div className="flex items-center gap-3">

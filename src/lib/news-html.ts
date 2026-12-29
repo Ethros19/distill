@@ -1,4 +1,4 @@
-import { SURFACES, esc, textOn } from './digest'
+import { NO_NAME, SURFACES, esc, textOn } from './digest'
 import type { EmailDesign } from './email-design'
 import { formatted } from './formatted'
 import { fullName, pageDefaults, takeTitle, type PageSettings, type PublishedIssue, type Source } from './newsletter-page'
@@ -180,7 +180,7 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, others: Publi
     ...(company ? { publisher: { '@type': 'Organization', name: company } } : {}),
   }
   const body = `<article><p class="date">${a(base, name)}, ${date(issue.at)}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}${correctionNote(issue)}
-${issue.take ? `<aside class="take">${takeHead(view, issue)}${formatted(issue.take, { heading: 'h4' })}</aside>` : ''}
+${issue.take ? `<aside class="take">${takeHead(view, issue)}${formatted(issue.take, { heading: 'h4', firstName: NO_NAME })}</aside>` : ''}
 ${stories.join('\n')}
 ${issue.also.length > 0 ? `<section class="story"><h2>Also this week</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
 <div class="end"><h2>Get the next one by email</h2>${signUp(view)}</div>
@@ -207,7 +207,7 @@ export function renderForPasting(view: NewsView, issue: PublishedIssue): string 
   return [
     `<p>${esc(issue.intro)}</p>`,
     correctionNote(issue).replace(' class="fix"', ''),
-    issue.take ? h2(takeTitle(issue.takeBy?.name ?? page.author)) + (issue.takeBy?.photo ? `<p><img src="${esc(`${base}/headshot/${issue.takeBy.photo}`)}" alt="${esc(issue.takeBy.name)}" width="96" height="96"></p>` : '') + formatted(issue.take, { heading: 'h3' }) : '',
+    issue.take ? h2(takeTitle(issue.takeBy?.name ?? page.author)) + (issue.takeBy?.photo ? `<p><img src="${esc(`${base}/headshot/${issue.takeBy.photo}`)}" alt="${esc(issue.takeBy.name)}" width="96" height="96"></p>` : '') + formatted(issue.take, { heading: 'h3', firstName: NO_NAME }) : '',
     ...issue.items.map((i) => storyParts(view, i).replace(' class="src"', '').replace(' loading="lazy"', '')),
     issue.also.length > 0 ? h2('Also this week') + issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources).replace(' class="src"', '')}`).join('') : '',
     page.on ? `<p>${a(base, `Get ${name} by email`)}</p>` : '',

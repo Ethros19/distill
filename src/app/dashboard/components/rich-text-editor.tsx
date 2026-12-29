@@ -5,6 +5,7 @@ import { TableKit } from '@tiptap/extension-table'
 import { Markdown } from '@tiptap/markdown'
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import { FIRST_NAME_WORDS } from '@/lib/newsletter-page'
 import { toLink } from '@/lib/to-link'
 
 const CONTENT_CLASS =
@@ -45,7 +46,7 @@ const ALL = [...BUTTONS, ...MORE]
 const LOOKS_LIKE_MARKDOWN = /^(#{1,6} |[-*] |\d+\. |\|.*\|)|\*\*\S/m
 
 /** Formatted text in and out as Markdown. Pasting keeps headings, lists, tables and bold, and drops colours and fonts. compact: a small box, with links, quotes and code in place of tables. */
-export function RichTextEditor({ value, onChange, disabled, placeholder = '', labelledBy, describedBy, compact = false }: {
+export function RichTextEditor({ value, onChange, disabled, placeholder = '', labelledBy, describedBy, compact = false, firstName = false }: {
   value: string
   onChange: (markdown: string) => void
   disabled: boolean
@@ -53,6 +54,8 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
   labelledBy: string
   describedBy?: string
   compact?: boolean
+  /** Offers the reader's first name, for text that goes out by email */
+  firstName?: boolean
 }) {
   /** What the editor holds, to tell someone's typing from a new value */
   const shown = useRef(value)
@@ -138,6 +141,11 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
         {compact && (
           <button type="button" aria-pressed={linked !== null} aria-expanded={address !== null} disabled={disabled || !editor} onMouseDown={(e) => e.preventDefault()} onClick={() => (address === null ? setAddress(linked ?? '') : closeLink())} className={`${tool(linked !== null)} font-medium`}>
             Link
+          </button>
+        )}
+        {firstName && (
+          <button type="button" aria-label="Insert the reader's first name" disabled={disabled || !editor} onMouseDown={(e) => e.preventDefault()} onClick={() => editor?.chain().focus().insertContent({ type: 'text', text: FIRST_NAME_WORDS }).run()} className={`${tool(false)} font-medium`}>
+            First name
           </button>
         )}
       </div>

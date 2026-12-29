@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { formatted } from '@/lib/formatted'
 import { toLink } from '@/lib/to-link'
 
-const html = (markdown: string) => formatted(markdown, { heading: 'h3' })
+const html = (markdown: string) => formatted(markdown, { heading: 'h3', firstName: 'Lucy' })
 
 describe('formatted text', () => {
   it('shows what the editor can make', () => {
@@ -14,7 +14,13 @@ describe('formatted text', () => {
 
   it('shows a horizontal line, and not a heading made of the text above it', () => {
     expect(html('a\n\n---\n\nb')).toBe('<p>a</p><hr><p>b</p>')
-    expect(formatted('---', { heading: 'h3', styles: { hr: 'x:1;' } })).toBe('<hr style="x:1;">')
+    expect(formatted('---', { heading: 'h3', firstName: 'Lucy', styles: { hr: 'x:1;' } })).toBe('<hr style="x:1;">')
+  })
+
+  it("puts in the reader's first name, however it was typed", () => {
+    expect(html('Hi {first name}, **{First Name}** {{firstname}} { first name }')).toBe('<p>Hi Lucy, <strong>Lucy</strong> Lucy Lucy</p>')
+    expect(html('`{first name}` {last name}')).toBe('<p><code>{first name}</code> {last name}</p>')
+    expect(formatted('{first name}', { heading: 'h3', firstName: '$& <b>' })).toBe('<p>$&amp; &lt;b&gt;</p>')
   })
 
   it('reads a take from before there was formatting the same way as then', () => {
@@ -33,7 +39,7 @@ describe('formatted text', () => {
   })
 
   it('puts styles on each element for mail apps', () => {
-    expect(formatted('> [a](https://a.example)', { heading: 'h3', styles: { blockquote: 'x:1;', a: 'y:2;' } })).toBe('<blockquote style="x:1;"><p><a href="https://a.example" style="y:2;">a</a></p></blockquote>')
+    expect(formatted('> [a](https://a.example)', { heading: 'h3', firstName: 'Lucy', styles: { blockquote: 'x:1;', a: 'y:2;' } })).toBe('<blockquote style="x:1;"><p><a href="https://a.example" style="y:2;">a</a></p></blockquote>')
   })
 })
 
