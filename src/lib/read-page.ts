@@ -72,16 +72,16 @@ function withoutAround(html: string): string {
 }
 
 /** From where this first opens to where it last closes */
-function within(html: string, tag: string): string | null {
+function within(html: string, opens: RegExp, closes: string): string | null {
   const lower = lowered(html)
-  const start = lower.search(new RegExp(`<${tag}\\b`))
-  const end = lower.lastIndexOf(`</${tag}>`)
+  const start = lower.search(opens)
+  const end = lower.lastIndexOf(closes)
   return start >= 0 && end > start ? html.slice(start, end) : null
 }
 
 /** The article on a page, as text. Empty when it can't be told from the rest. */
 export function articleText(html: string): string {
-  const inside = within(html, 'article') ?? within(html, 'main') ?? html
+  const inside = within(html, /<article\b/, '</article>') ?? within(html, /<main\b/, '</main>') ?? html
   const lines = htmlToText(withoutAround(inside)).replace(/ ?<(?:https?:|mailto:|\/|#)[^<>\n]*>/g, '').split('\n')
   // Menus and buttons are short lines on their own. A heading is too, so one is kept when a paragraph follows it.
   const prose = (line = '') => line.length > 60 || /[.!?:;\u201d"]$/.test(line)
