@@ -8,10 +8,10 @@ import { db } from './db'
 import { FIRST_NAME, NO_NAME, UNSUBSCRIBE, esc } from './digest'
 import { named, sendNotice, sendTestEmail } from './email'
 import { getEmailConfig } from './integration-config'
-import { followBroadcast, publishIssue } from './issues'
+import { followBroadcast, publishIssue, rebuildPage } from './issues'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import { writeNewsletter, writeOpening, type Newsletter, type NewsletterStory } from './overview'
-import { getPage, getSavedIssue, saveIssue } from './page-store'
+import { DRAFT, getPage, getSavedIssue, saveIssue } from './page-store'
 import { getPerson, renamePerson, type TakeAuthor } from './people'
 import { settings, syntheses, type Synthesis } from './schema'
 import { getStreams } from './stream-config'
@@ -32,7 +32,6 @@ import { buildLetters, getEmailDesign, type Letter } from './weekly-email'
 
 const SEGMENT = 'newsletter_segment_id'
 const TOPIC = 'newsletter_topic_id'
-const DRAFT = 'newsletter_draft'
 
 export const LIST_NAME = 'Distill Newsletter'
 /** Resend's limit for a broadcast's name */
@@ -542,13 +541,25 @@ async function updatePage(change: () => Promise<unknown>): Promise<void> {
   }
 }
 
-/** Puts an issue that was sent, scheduled or cancelled in Resend itself on the page, or takes it off (called daily) */
-export async function syncPage(): Promise<void> {
+/** The email was made, but Resend no longer has it. It may have been sent, so it counts as settled. */
+export const GONE = 'gone'
+
+/** Puts an issue that was sent, scheduled or cancelled in Resend itself on the page, or takes it off (called daily). Answers with how the email stands, or null before there is one. */
+export async function syncPage(): Promise<string | null> {
   const draft = await currentDraft()
-  if (!draft) return
+  if (!draft) return null
   const { resend } = await connect()
   const broadcast = await find(() => resend.broadcasts.get(draft.broadcastId))
   if (broadcast) await followBroadcast(draft.synthesisId, broadcast)
+  return broadcast?.status ?? GONE
+}
+
+/** Sent, on its way or scheduled: its content is settled */
+export const isSettled = (status: string | null | undefined) => status != null && status !== 'draft' && status !== 'canceled'
+
+/** Makes the web page match the newsletter as it is now */
+export async function matchPage(): Promise<void> {
+  await rebuildPage(isSettled(await syncPage()))
 }
 
 /** Everything the review page shows. Changes nothing in Resend. */

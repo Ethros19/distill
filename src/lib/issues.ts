@@ -4,7 +4,7 @@ import { db } from './db'
 import type { EmailDesign } from './email-design'
 import type { NewsView } from './news-html'
 import { applyEdit, sharedTopics, topicsOf, type Headline, type IssueEdit, type PageSettings, type Picture, type PublishedIssue } from './newsletter-page'
-import { allSavedIssues, getPage, getSavedIssue, photoVersion, saveIssue, type SavedIssue } from './page-store'
+import { allSavedIssues, draftRun, getPage, getSavedIssue, photoVersion, saveIssue, type SavedIssue } from './page-store'
 import { storyExtras, type StoryExtras } from './story-pictures'
 import { authorNow } from './people'
 import { inputs, syntheses, type Synthesis } from './schema'
@@ -168,7 +168,8 @@ export async function publishIssue(id: string, at = new Date().toISOString(), sc
   if (!run) return false
   // Someone put this one on the page and corrected it before the email went out
   if (saved.page?.editedAt) return true
-  const page = await freeze(run, design, at, saved)
+  // Its corrections were kept when it came off
+  const page = saved.edited ? { ...saved.edited, at } : await freeze(run, design, at, saved)
   await saveIssue(id, { ...written(saved), page: { ...page, ...(scheduled ? { scheduled } : {}) } })
   return true
 }
@@ -183,11 +184,11 @@ export async function publishByHand(id: string): Promise<boolean> {
   return run ? publishIssue(id, run.createdAt.toISOString()) : false
 }
 
-/** Takes an issue off the page. By hand, it stays off. */
+/** Takes an issue off the page. By hand, it stays off. Its corrections are kept either way. */
 export async function unpublishIssue(id: string, byHand: boolean): Promise<void> {
   const saved = await getSavedIssue(id)
   const { page = saved.edited } = saved
-  await saveIssue(id, { ...written(saved), ...(byHand ? { off: true, ...(page?.editedAt ? { edited: page } : {}) } : {}) })
+  await saveIssue(id, { ...written(saved), ...(byHand ? { off: true } : {}), ...(page?.editedAt ? { edited: page } : {}) })
 }
 
 const isLive = (page: PublishedIssue | undefined, now = Date.now()): page is PublishedIssue => page !== undefined && Date.parse(page.at) <= now
@@ -243,7 +244,7 @@ export interface IssueRow {
 /** Recent newsletters, and every one on the page */
 export async function listIssues(now = Date.now()): Promise<IssueRow[]> {
   const [runs, saved] = await Promise.all([
-    db.select({ id: syntheses.id, createdAt: syntheses.createdAt, headline: sql<string>`${syntheses.overview} -> 'newsletter' ->> 'headline'` }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(12),
+    recentRuns(),
     allSavedIssues(),
   ])
   const rows = new Map<string, IssueRow>(runs.map((r) => [r.id, { id: r.id, headline: r.headline, date: r.createdAt.toISOString(), state: 'off' }]))
@@ -254,11 +255,65 @@ export async function listIssues(now = Date.now()): Promise<IssueRow[]> {
   return [...rows.values()].sort((a, b) => b.date.localeCompare(a.date))
 }
 
-/** An issue as it is, or as it would be, on the page. The newest one when no id is given. */
+/** Newsletters written lately, newest first */
+const recentRuns = () => db.select({ id: syntheses.id, createdAt: syntheses.createdAt, headline: sql<string>`${syntheses.overview} -> 'newsletter' ->> 'headline'` }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(12)
+
+/** What readers would notice. The rest, such as its address and how much was read, may differ. */
+const contentOf = ({ headline, intro, take, takeBy, items, also }: PublishedIssue) => JSON.stringify([headline, intro, take, takeBy, items, also])
+
+export interface PageBehind {
+  /** The newsletter the page should lead with */
+  headline: string
+  /** The copy on the page is from before the newsletter changed */
+  changed: boolean
+  /** It is on the page. When it isn't, it goes on once it is sent. */
+  onPage: boolean
+  /** Newer ones on the page that were never the newsletter, and come off */
+  extra: { id: string; headline: string }[]
+}
+
+async function compare(sent: boolean): Promise<(PageBehind & { id: string }) | null> {
+  const [runs, saved, draft] = await Promise.all([recentRuns(), allSavedIssues(), draftRun()])
+  const at = draft ? runs.findIndex((r) => r.id === draft) : 0
+  if (at < 0 || !runs[at]) return null
+  const { id, headline } = runs[at]
+  // The draft only ever moves to a newer week, so nothing after it has been sent
+  const extra = runs.slice(0, at).flatMap((r) => (saved.get(r.id)?.page ? [{ id: r.id, headline: saved.get(r.id)!.page!.headline }] : []))
+  const own = saved.get(id) ?? {}
+  // Someone chose to have the others instead
+  if (own.off) return null
+  let changed = false
+  // Once it is sent, the page keeps what readers got. One corrected by hand is meant to differ.
+  if (own.page && !own.page.editedAt && !sent) {
+    const [run, design] = await Promise.all([getRun(id), getEmailDesign()])
+    changed = run !== null && contentOf(JSON.parse(JSON.stringify(await freeze(run, design, own.page.at, own)))) !== contentOf(own.page)
+  }
+  return changed || extra.length > 0 ? { id, headline: own.page?.headline ?? headline, changed, onPage: Boolean(own.page), extra } : null
+}
+
+/** How the page differs from the newsletter, or null when they match. sent: it went out or is scheduled, so it can't change any more. */
+export async function pageBehind(sent: boolean): Promise<PageBehind | null> {
+  const found = await compare(sent)
+  if (!found) return null
+  const { headline, changed, onPage, extra } = found
+  return { headline, changed, onPage, extra }
+}
+
+/** Makes the page match the newsletter. Its address and date stay. Never puts on one that hasn't been sent. */
+export async function rebuildPage(sent: boolean): Promise<void> {
+  const found = await compare(sent)
+  if (!found) return
+  const { page } = await getSavedIssue(found.id)
+  if (found.changed && page) await publishIssue(found.id, page.at, page.scheduled)
+  // Not "by hand", so they still go on if they are sent one day
+  for (const { id } of found.extra) await unpublishIssue(id, false)
+}
+
+/** An issue as it is, or as it would be, on the page. The current newsletter when no id is given. */
 export async function draftIssue(id?: string): Promise<PublishedIssue | null> {
-  const [newest] = id ? [{ id }] : await db.select({ id: syntheses.id }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(1)
-  if (!newest) return null
-  const [run, saved, design] = await Promise.all([getRun(newest.id), getSavedIssue(newest.id), getEmailDesign()])
+  const wanted = id ?? (await draftRun()) ?? (await recentRuns())[0]?.id
+  if (!wanted) return null
+  const [run, saved, design] = await Promise.all([getRun(wanted), getSavedIssue(wanted), getEmailDesign()])
   return saved.page ?? saved.edited ?? (run ? freeze(run, design, new Date().toISOString(), saved) : null)
 }
 

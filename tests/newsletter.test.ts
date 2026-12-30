@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeResend } from './helpers/fake-resend'
 
-const { getPerson, renamePerson, store, letter, saved, writeNewsletter, issue, publishIssue, followBroadcast } = vi.hoisted(() => ({
+const { getPerson, renamePerson, store, letter, saved, writeNewsletter, issue, publishIssue, followBroadcast, rebuildPage } = vi.hoisted(() => ({
   issue: { saved: {} as { take?: string; by?: object; off?: boolean } },
   getPerson: vi.fn(),
   renamePerson: vi.fn(),
   publishIssue: vi.fn(),
   followBroadcast: vi.fn(),
+  rebuildPage: vi.fn(),
   saved: [] as unknown[],
   writeNewsletter: vi.fn(),
   store: new Map<string, string>(),
@@ -28,8 +29,8 @@ vi.mock('@/lib/db', () => ({
 }))
 vi.mock('@/lib/integration-config', () => ({ getEmailConfig: async () => ({ apiKey: 're_test', from: 'Distill <news@acme.example>' }) }))
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }), publicAbout: () => 'Acme' }))
-vi.mock('@/lib/issues', () => ({ publishIssue, followBroadcast }))
-vi.mock('@/lib/page-store', () => ({ getPage: async () => ({ covers: 'gardens' }), getSavedIssue: async () => issue.saved, saveIssue: async (_id: string, next: object) => void (issue.saved = next) }))
+vi.mock('@/lib/issues', () => ({ publishIssue, followBroadcast, rebuildPage }))
+vi.mock('@/lib/page-store', () => ({ DRAFT: 'newsletter_draft', getPage: async () => ({ covers: 'gardens' }), getSavedIssue: async () => issue.saved, saveIssue: async (_id: string, next: object) => void (issue.saved = next) }))
 vi.mock('@/lib/people', () => ({ getPerson, renamePerson }))
 vi.mock('@/lib/overview', () => ({ writeNewsletter }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({}) }))
@@ -38,7 +39,7 @@ vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => 'Be direct'
 vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => 'British' }))
 vi.mock('@/lib/weekly-email', () => ({ buildLetters: async () => ({ newsletter: { ...letter, subject: 'Rewritten' } }), getEmailDesign: async () => ({ newsletter: { name: 'The Weekly' } }) }))
 
-import { addReaders, approveDraft, canRewriteLatest, chooseList, getReview, joinList, prepareNewsletter, removeReader, renameReader, rewriteLatest, saveTake, syncPage, testDraft } from '@/lib/newsletter'
+import { addReaders, approveDraft, canRewriteLatest, chooseList, getReview, joinList, matchPage, prepareNewsletter, removeReader, renameReader, rewriteLatest, saveTake, syncPage, testDraft } from '@/lib/newsletter'
 import type { Synthesis } from '@/lib/schema'
 
 let resend: ReturnType<typeof fakeResend>
@@ -228,6 +229,17 @@ describe('the public page', () => {
     Object.assign(resend.state.broadcasts[0], { status: 'sent' })
     await syncPage()
     expect(followBroadcast).toHaveBeenCalledWith('run-1', expect.objectContaining({ status: 'sent' }))
+  })
+
+  it('treats an email that Resend no longer has as sent, so a rebuild cannot change it', async () => {
+    await matchPage()
+    expect(rebuildPage).toHaveBeenLastCalledWith(false)
+    await prepare()
+    await matchPage()
+    expect(rebuildPage).toHaveBeenLastCalledWith(false)
+    resend.state.broadcasts.length = 0
+    await matchPage()
+    expect(rebuildPage).toHaveBeenLastCalledWith(true)
   })
 })
 
