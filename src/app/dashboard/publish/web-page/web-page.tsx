@@ -13,6 +13,8 @@ const FIELD = 'w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm 
 const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
 const SECONDARY = 'rounded-lg border border-edge px-4 py-2 text-sm font-medium text-dim hover:border-accent/40 hover:text-accent disabled:opacity-50'
 const LINK = 'py-1 text-sm text-accent hover:text-ink disabled:opacity-50'
+/** Older issues wait behind a button */
+const SHOWN = 10
 
 /** What to call a field when the server says it is wrong */
 const FIELD_NAMES: Record<string, string> = { address: 'Address', homepage: 'Your website', privacyUrl: 'Privacy policy', color: 'Colour' }
@@ -59,6 +61,7 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
   const [saved, setSaved] = useState(initial)
   const [settings, setSettings] = useKept('web-page', saved)
   const [show, setShow] = useState<'page' | 'issue'>('page')
+  const [allIssues, setAllIssues] = useState(false)
   const [html, setHtml] = useState('')
   const [previewError, setPreviewError] = useState('')
   const [redraw, setRedraw] = useState(0)
@@ -268,7 +271,7 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
           <p className="text-sm text-dim">There isn&apos;t a newsletter yet. One is written with each weekly synthesis that finds market news.</p>
         ) : (
           <ul className="divide-y divide-edge-dim">
-            {issues.map((issue) => (
+            {(allIssues ? issues : issues.slice(0, SHOWN)).map((issue) => (
               <li key={issue.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3">
                 <div className="min-w-0 flex-1 basis-64">
                   <p className="text-sm text-ink">{issue.headline}</p>
@@ -288,6 +291,7 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
             ))}
           </ul>
         )}
+        {!allIssues && issues.length > SHOWN && <button onClick={() => setAllIssues(true)} className={LINK}>Show all {issues.length} issues</button>}
       </section>
     </div>
   )

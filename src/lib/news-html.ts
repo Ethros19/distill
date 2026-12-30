@@ -58,8 +58,13 @@ input[type=email]{flex:1 1 200px;min-height:48px;padding:0 14px;border:1px solid
 .how{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(24px,5vw,64px);padding-block:clamp(40px,6vw,76px);align-items:start}
 .how.one{grid-template-columns:minmax(0,1fr)}.how img{width:200px;height:200px;object-fit:cover;border-radius:6px;display:block}
 .how p{margin-top:16px;max-width:64ch;color:var(--soft)}.how strong{color:var(--ink)}
-.past{padding-bottom:64px}.past h2{margin-bottom:22px}.past a{display:grid;grid-template-columns:170px minmax(0,1fr);gap:20px;padding:20px 0;border-top:1px solid var(--line);text-decoration:none}
+.past{padding-bottom:64px}.past h2{margin-bottom:22px}.past a:not(.go){display:grid;grid-template-columns:170px minmax(0,1fr);gap:20px;padding:20px 0;border-top:1px solid var(--line);text-decoration:none}
 .past a:hover h3{text-decoration:underline}.past span{color:var(--soft);font-size:15px}
+.archive{padding-block:clamp(32px,5vw,60px) 64px}.archive .btn{margin-top:28px}
+.month{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(16px,3vw,40px);margin-top:44px;border-top:2px solid var(--ink);padding-top:20px}.month h2{font-size:22px;line-height:1.3}
+.archive li.issue{display:grid;grid-template-columns:110px minmax(0,1fr);gap:20px;padding:20px 0;border-top:1px solid var(--line)}.archive li.issue:first-child{border-top:0;padding-top:0}.archive li.issue>span{color:var(--soft);font-size:15px;line-height:1.75}
+.archive li li{padding:4px 0;font-size:16px;line-height:1.4;color:var(--soft)}.archive li ul{margin-top:6px}
+.archive li a{text-decoration:none;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background .15s,color .15s,box-shadow .15s}.archive li a:hover{background:var(--ink);color:var(--bg);box-shadow:0 0 0 4px var(--ink)}
 .foot{border-top:1px solid var(--line);font-size:15px;color:var(--soft)}.foot .w{display:flex;flex-wrap:wrap;gap:8px 28px;padding-block:28px}
 article,.message{max-width:740px;margin:auto;padding:clamp(32px,5vw,60px) 18px}article h1{font-size:clamp(32px,4.8vw,52px);line-height:1.05}article .lead{max-width:none}
 .by{display:flex;gap:12px;align-items:center;margin-top:24px;font-size:15px;line-height:1.4}.by img{width:44px;height:44px;border-radius:50%;object-fit:cover}
@@ -68,7 +73,7 @@ article,.message{max-width:740px;margin:auto;padding:clamp(32px,5vw,60px) 18px}a
 .story{padding:28px 0;border-top:1px solid var(--line)}.story:first-of-type{margin-top:32px}.story p{margin-top:10px}.story h2{font-size:25px;line-height:1.18}.story img{display:block;max-width:100%;height:auto;border-radius:6px;margin-block:16px}.src{font-size:15px;color:var(--soft)}
 .fix{border-left:4px solid var(--ink);padding-left:18px;margin-top:28px;font-size:16px}
 .end{border-top:1px solid var(--line);padding-top:28px}.more{margin-top:48px}.more h2{font-size:25px}.more li{padding:12px 0}
-@media(max-width:800px){.hero,.latest .w,.how{grid-template-columns:minmax(0,1fr)}.how img{width:120px;height:120px}.past a{grid-template-columns:minmax(0,1fr);gap:4px}}`
+@media(max-width:800px){.hero,.latest .w,.how{grid-template-columns:minmax(0,1fr)}.how img{width:120px;height:120px}.past a:not(.go),.archive li.issue{grid-template-columns:minmax(0,1fr);gap:4px}.month{grid-template-columns:minmax(0,1fr);gap:8px}}`
 
 function shell(view: NewsView, { title, description, path = '', head = '', index = true }: { title: string; description: string; path?: string; head?: string; index?: boolean }, body: string): string {
   const { look, base, company, page, logo } = view
@@ -136,6 +141,13 @@ function readList({ base, company }: NewsView, issue: PublishedIssue, now: numbe
 <a class="go" href="${esc(`${base}/${slug}`)}">Read ${thisWeek ? "this week's" : 'the latest'} issue</a></div>`
 }
 
+/** How many past issues the front page lists before it leads to the rest */
+const RECENT = 6
+
+/** Too many for the front page, so there is a page with all of them to lead to */
+const hasArchive = (issues: PublishedIssue[]) => issues.length > RECENT + 1
+const archiveLink = ({ base }: NewsView) => `<a class="go" href="${esc(`${base}/issues`)}">All issues</a>`
+
 /** The front page: what it is, the newest issue, who makes it, and past issues */
 export function renderPage(view: NewsView, issues: PublishedIssue[], now = Date.now()): string {
   const { page, base, name, photo } = view
@@ -151,10 +163,27 @@ export function renderPage(view: NewsView, issues: PublishedIssue[], now = Date.
       : '',
     `<section class="w how${photo ? '' : ' one'}">${photo ? `<img src="${esc(`${base}/${photo}`)}" alt="${esc(page.author)}" width="200" height="200">` : ''}<div><h2>Who picks the stories</h2>${who}${typed(page.how || defaults.how)}</div></section>`,
     past.length > 0
-      ? `<section class="w past"><h2>Past issues</h2>${past.map((i) => `<a href="${esc(`${base}/${i.slug}`)}"><span>${date(i.at)}</span><h3>${esc(i.headline)}</h3></a>`).join('')}</section>`
+      ? `<section class="w past"><h2>Past issues</h2>${past.slice(0, RECENT).map((i) => `<a href="${esc(`${base}/${i.slug}`)}"><span>${date(i.at)}</span><h3>${esc(i.headline)}</h3></a>`).join('')}${hasArchive(issues) ? archiveLink(view) : ''}</section>`
       : '',
   ].join('\n')
   return shell(view, { title: name, description: intro }, body)
+}
+
+/** Every issue, newest first, under its month. Each names its stories, which say more than its date does. */
+export function renderArchive(view: NewsView, issues: PublishedIssue[]): string {
+  const { base, name } = view
+  const months = new Map<string, PublishedIssue[]>()
+  for (const issue of issues) {
+    const month = new Date(issue.at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    months.set(month, [...(months.get(month) ?? []), issue])
+  }
+  const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+  const row = ({ slug, at, headline, items }: PublishedIssue) =>
+    `<li class="issue"><span>${day(at)}</span><div><h3>${a(`${base}/${slug}`, headline)}</h3><ul>${items.map((i, n) => `<li>${a(`${base}/${slug}#${storyId(n)}`, i.title)}</li>`).join('')}</ul></div></li>`
+  const body = `<section class="w archive"><p class="date">${a(base, name)}</p><h1>All issues</h1>
+${issues.length === 0 ? '<p class="lead">There are no issues yet.</p>' : [...months].map(([month, list]) => `<div class="month"><h2>${month}</h2><ul>${list.map(row).join('')}</ul></div>`).join('\n')}
+<a class="btn" href="${esc(base)}">Get the next one by email</a></section>`
+  return shell(view, { title: `All issues | ${name}`, description: `Every issue of ${name}, newest first.`, path: '/issues' }, body)
 }
 
 type Story = PublishedIssue['items'][number]
@@ -177,8 +206,12 @@ function takeHead({ base, page }: NewsView, { takeBy }: PublishedIssue): string 
 
 const correctionNote = ({ correction }: PublishedIssue) => (correction ? `<div class="fix"><p><strong>Correction</strong></p>${typed(correction)}</div>` : '')
 
-/** One issue in full */
-export function renderIssue(view: NewsView, issue: PublishedIssue, others: PublishedIssue[] = []): string {
+/** How many other issues one leads to */
+const MORE = 3
+
+/** One issue in full. issues: every one on the page, to lead to a few others. */
+export function renderIssue(view: NewsView, issue: PublishedIssue, issues: PublishedIssue[] = []): string {
+  const others = issues.filter((i) => i !== issue).slice(0, MORE)
   const { page, base, name, company, photo } = view
   const path = `/${issue.slug}`
   const by = page.author
@@ -201,7 +234,7 @@ ${issue.take ? `<aside class="take">${takeHead(view, issue)}${formatted(issue.ta
 ${stories.join('\n')}
 ${issue.also.length > 0 ? `<section class="story" id="${ALSO}"><h2>Also this week</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
 <div class="end"><h2>Get the next one by email</h2>${signUp(view)}</div>
-${others.length > 0 ? `<nav class="more" aria-label="More issues"><h2>More issues</h2><ul>${others.map((o) => `<li>${a(`${base}/${o.slug}`, o.headline)}</li>`).join('')}</ul></nav>` : ''}</article>`
+${others.length > 0 ? `<nav class="more" aria-label="More issues"><h2>More issues</h2><ul>${others.map((o) => `<li>${a(`${base}/${o.slug}`, o.headline)}</li>`).join('')}</ul>${hasArchive(issues) ? archiveLink(view) : ''}</nav>` : ''}</article>`
   return shell(
     view,
     { title: `${issue.headline} | ${name}`, description: issue.intro, path, head: `<meta property="og:type" content="article"><script type="application/ld+json">${json(article)}</script>\n` },
@@ -233,5 +266,5 @@ export function renderForPasting(view: NewsView, issue: PublishedIssue): string 
 
 export function renderSitemap({ base }: NewsView, issues: PublishedIssue[]): string {
   const url = (loc: string, at?: string) => `<url><loc>${esc(loc)}</loc>${at ? `<lastmod>${at.slice(0, 10)}</lastmod>` : ''}</url>`
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${url(base, issues[0]?.at)}${issues.map((i) => url(`${base}/${i.slug}`, i.editedAt ?? i.at)).join('')}</urlset>`
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${url(base, issues[0]?.at)}${hasArchive(issues) ? url(`${base}/issues`, issues[0].at) : ''}${issues.map((i) => url(`${base}/${i.slug}`, i.editedAt ?? i.at)).join('')}</urlset>`
 }
