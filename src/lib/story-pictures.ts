@@ -4,6 +4,7 @@ import type { EmailDesign } from './email-design'
 import type { Newsletter } from './overview'
 import { helpPages } from './product-pages'
 import { GraphicSchema, describeGraphic, type Graphic } from './story-graphic'
+import type { TopicIssue } from './topic-issue'
 
 /** More than this, and none of them stands out */
 export const MAX_PICTURES = 3
@@ -50,6 +51,13 @@ export interface StoryExtras {
   /** Where the reader can see how the product helps */
   page?: string
   picture?: StoryPicture
+}
+
+/** The picture under the opening of an issue about one story: the one someone added, or a drawing */
+export function topicPicture({ graphic, photo, photoAlt, headline }: TopicIssue, { newsletter: set, look }: EmailDesign, base: string): StoryPicture | undefined {
+  if (photo) return { kind: 'photo', src: `${base}/product-picture/${photo}`, alt: photoAlt || `Picture: ${headline}` }
+  const path = set.pictures && graphic ? graphicPath(graphic, look.color) : null
+  return path && graphic ? { kind: 'drawn', src: `${base}${path}`, alt: describeGraphic(graphic) } : undefined
 }
 
 /** What goes with each story, in order. One that someone added comes first, then a picture of the product, then a drawing. A story has one at most. */

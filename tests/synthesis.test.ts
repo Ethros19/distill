@@ -57,6 +57,10 @@ vi.mock('@/lib/account-impact', () => ({
   refreshSignalImpact: mockRefreshSignalImpact,
 }))
 
+const { mockFormat, mockSuggestTopics } = vi.hoisted(() => ({ mockFormat: vi.fn(() => 'survey'), mockSuggestTopics: vi.fn(async (): Promise<unknown> => []) }))
+vi.mock('@/lib/weekly-email', () => ({ getEmailDesign: async () => ({ newsletter: { format: mockFormat() } }) }))
+vi.mock('@/lib/topic-writer', () => ({ suggestTopics: mockSuggestTopics }))
+
 const { mockMatchRelatedWork } = vi.hoisted(() => ({ mockMatchRelatedWork: vi.fn(async (): Promise<string[][]> => []) }))
 vi.mock('@/lib/related-work', () => ({ matchRelatedWork: mockMatchRelatedWork }))
 const { mockCheckDocuments } = vi.hoisted(() => ({ mockCheckDocuments: vi.fn(async (): Promise<unknown> => []) }))

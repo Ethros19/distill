@@ -15,7 +15,13 @@ const mockBuildLetters = vi.fn()
 vi.mock('@/lib/weekly-email', () => ({ buildLetters: (...args: unknown[]) => mockBuildLetters(...args) }))
 
 const mockPrepareNewsletter = vi.fn()
-vi.mock('@/lib/newsletter', () => ({ prepareNewsletter: (...args: unknown[]) => mockPrepareNewsletter(...args) }))
+const mockStartWeek = vi.fn()
+const mockAskForTopic = vi.fn()
+vi.mock('@/lib/newsletter', () => ({
+  prepareNewsletter: (...args: unknown[]) => mockPrepareNewsletter(...args),
+  startWeek: (...args: unknown[]) => mockStartWeek(...args),
+  askForTopic: (...args: unknown[]) => mockAskForTopic(...args),
+}))
 
 const mockSendSignals = vi.fn()
 vi.mock('@/lib/send-signals', () => ({ sendWeeklySignals: (...args: unknown[]) => mockSendSignals(...args) }))
@@ -78,6 +84,8 @@ describe('Synthesis cron route', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks()
+    mockStartWeek.mockImplementation(async (run: unknown) => run)
+    mockAskForTopic.mockResolvedValue({ status: 'waiting' })
     process.env.CRON_SECRET = 'test-secret'
     mockPollAllDueFeeds.mockResolvedValue({ newItems: 0, feedsPolled: 0 })
 
@@ -221,6 +229,28 @@ describe('Synthesis cron route', () => {
       const response = await GET(makeRequest('Bearer test-secret'))
       expect(response.status).toBe(500)
       expect(await response.json()).toMatchObject({ newsletter: 'failed', draftError: 'no access' })
+    })
+
+    it('asks for a topic when the week starts as one, and drafts nothing', async () => {
+      const waiting = { ...run, overview: { newsletter: { format: 'topic' } } }
+      mockDbSelectWhere.mockResolvedValue([waiting])
+      const response = await GET(makeRequest('Bearer test-secret'))
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({ newsletter: 'waiting' })
+      expect(mockAskForTopic).toHaveBeenCalledExactlyOnceWith(waiting, 'http://localhost')
+      expect(mockPrepareNewsletter).not.toHaveBeenCalled()
+      expect(mockSendSignals).toHaveBeenCalled()
+    })
+
+    it('drafts the issue that was ready, and still sends Signals when it could not be put in', async () => {
+      const started = { ...run, overview: { newsletter: { format: 'topic', issue: {} } } }
+      mockStartWeek.mockResolvedValueOnce(started).mockRejectedValueOnce(new Error('database'))
+      await GET(makeRequest('Bearer test-secret'))
+      expect(mockBuildLetters).toHaveBeenLastCalledWith(started, 'http://localhost')
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      expect((await GET(makeRequest('Bearer test-secret'))).status).toBe(200)
+      expect(mockBuildLetters).toHaveBeenLastCalledWith(run, 'http://localhost')
+      expect(mockSendSignals).toHaveBeenCalledTimes(2)
     })
 
     it('still drafts the newsletter when Signals fails, and reports it', async () => {

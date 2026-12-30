@@ -17,7 +17,7 @@ vi.mock('@/lib/db', () => ({
       from: () => ({
         where: (key: unknown) =>
           typeof key === 'string'
-            ? Promise.resolve(store.has(key) ? [{ value: store.get(key) }] : [])
+            ? Object.assign(Promise.resolve(store.has(key) ? [{ value: store.get(key) }] : []), { limit: async () => runs.filter((r) => r.id === key) })
             : { orderBy: () => ({ limit: async () => runs.slice(0, 1) }) },
       }),
     }),
@@ -29,6 +29,9 @@ vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => 
 vi.mock('@/lib/product-pages', () => ({ helpPages }))
 vi.mock('@/lib/weekly-email', () => ({ publicLinks, getEmailLogo, getEmailDesign: async () => ({ look: { color: '#4f46e5', logo: true }, newsletter: { socials: { linkedin: '' } } }) }))
 vi.mock('@/lib/who-to-tag', async (original) => ({ ...(await original<object>()), findTags }))
+
+const draftOf = vi.hoisted(() => ({ run: null as string | null }))
+vi.mock('@/lib/page-store', () => ({ draftRun: async () => draftOf.run }))
 
 import { drawLinkedInImage, editLinkedInPost, getLinkedInPosts, writeLinkedInPost } from '@/lib/linkedin-post'
 
@@ -110,6 +113,26 @@ describe('LinkedIn post', () => {
     expect(prompt).not.toContain('Flour is up')
     expect(prompt).toMatch(/2\. Eggs are down[^]*3\. An oven recall/)
     await expect(writeLinkedInPost('ethan', 'me', choose(1))).rejects.toThrow('was cut')
+  })
+
+  it('leads with the story of a single-topic issue, without the opinion or notes kept with it', async () => {
+    const week = run('run-1')
+    Object.assign(week.overview.newsletter, { format: 'topic', issue: { headline: 'Why not build it?', intro: 'A question.', story: '## Day one\n\nIt took [a day](https://a.example).', moment: 'PRIVATE PLAY', questions: ['PRIVATE QUESTION'], check: ['PRIVATE CHECK'], market: ['b'], writtenAt: 'w1' } })
+    runs.splice(0, 1, week)
+    generateText.mockResolvedValue(JSON.stringify({ stories: [1], paragraphs: ['First.'], image }))
+    expect((await writeLinkedInPost('ethan', 'me')).post).toMatchObject({ story: 1, sources: [{ url: 'https://news.example/oven' }] })
+    const { prompt } = generateText.mock.calls[0][0]
+    expect(prompt).toMatch(/1\. Why not build it\?\nDay one\n\nIt took a day\.[^]*2\. Flour is up/)
+    expect(prompt).not.toMatch(/PRIVATE/)
+    // Also after a synthesis that was run by hand
+    runs.unshift({ ...run('run-2'), trigger: 'manual' } as (typeof runs)[number])
+    draftOf.run = 'run-1'
+    expect((await getLinkedInPosts('ethan')).posts.me).toMatchObject({ story: 1 })
+    draftOf.run = null
+    runs.shift()
+    // As a survey its stories have other numbers, so the post starts again
+    Object.assign(week.overview.newsletter, { format: 'survey' })
+    expect((await getLinkedInPosts('ethan')).posts.me ?? null).toBeNull()
   })
 
   it('still opens a post saved before there were tags', async () => {

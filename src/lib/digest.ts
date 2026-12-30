@@ -5,6 +5,7 @@ import { SOCIALS, type EmailDesign } from './email-design'
 import type { ExistingWork } from './existing-work'
 import { realStep, type Newsletter, type Overview } from './overview'
 import type { StoryExtras, StoryPicture } from './story-pictures'
+import { blocksOf, isTopicWeek } from './topic-issue'
 
 /**
  * The weekly emails as HTML. Styles are inline and the layout is a table,
@@ -45,6 +46,8 @@ export interface NewsletterContent {
   links: Map<string, { url: string; label: string }>
   /** For each story in order, its picture and the page that shows how the product helps */
   extras?: StoryExtras[]
+  /** For an issue about one story, the picture under its opening */
+  picture?: StoryPicture
   /** The author's own few sentences */
   take?: { title: string; text: string; name?: string; photo?: string }
   /** Where past issues are, when they are public */
@@ -164,7 +167,8 @@ export function kit({ look }: EmailDesign) {
   }
 }
 
-export function page(design: EmailDesign, brand: Brand, name: string, dates: string, body: string, footer: string): string {
+/** preview: what an inbox shows after the subject */
+export function page(design: EmailDesign, brand: Brand, name: string, dates: string, body: string, footer: string, preview = ''): string {
   const { font, logo, background } = design.look
   const { page: behind, sheet } = SURFACES[background]
   const image =
@@ -189,7 +193,7 @@ export function page(design: EmailDesign, brand: Brand, name: string, dates: str
 </style>
 </head>
 <body style="margin:0;padding:0;background:${behind};-webkit-text-size-adjust:100%;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${behind}" style="background:${behind};"><tr><td class="outer" align="center" style="padding:16px 12px;">
+${preview ? `<div style="display:none;max-height:0;overflow:hidden;">${esc(preview)}</div>\n` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${behind}" style="background:${behind};"><tr><td class="outer" align="center" style="padding:16px 12px;">
 <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;border-collapse:separate;font-family:${FONTS[font]};word-break:break-word;overflow-wrap:anywhere;">
 <tr><td class="top" style="padding:12px 48px 18px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
 ${image}<td style="font-size:17px;line-height:1.3;font-weight:bold;color:${INK};">${esc(name)}<br><span style="font-size:14px;font-weight:normal;color:${QUIET};">${dates}</span></td>
@@ -216,7 +220,7 @@ export const h1 = (text: string) => `<h1 class="title" style="margin:0 0 14px;fo
 const unsubscribe = `<a href="${UNSUBSCRIBE}" style="color:${QUIET};text-decoration:underline;">Unsubscribe</a> from this weekly email.`
 
 /** For anyone: takes nothing but the newsletter, links to published sources, and what the company typed in */
-export function renderNewsletter({ newsletter, periodStart, periodEnd, links, extras = [], take, archive }: NewsletterContent, design: EmailDesign, brand: Brand): string {
+export function renderNewsletter({ newsletter, periodStart, periodEnd, links, extras = [], take, archive, picture: topicPicture }: NewsletterContent, design: EmailDesign, brand: Brand): string {
   const set = design.newsletter
   const k = kit(design)
   const sources = (ids: string[]) => {
@@ -230,14 +234,32 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links, ex
       : ''
   const closing = k.typed(set.closing, `font-size:17px;color:${k.onColor};`)
 
-  const body = [
+  // The same words every week, kept apart from what is new
+  const welcome = set.welcome.trim() ? k.typed(set.welcome, `font-size:18px;color:${INK};`) + k.line : ''
+  const takePanel = take ? k.panel(k.signed(take) + k.formatted(take.text, brand.base ?? '')) : ''
+  const base = brand.base ?? ''
+  const topic = isTopicWeek(newsletter) ? newsletter.issue : null
+  const blocks = (markdown: string) => blocksOf(markdown).map(({ title, text }) => k.panel((title ? k.h2(title) : '') + k.formatted(text, base)))
+
+  const body = topic ? [
+    k.open(
+      h1(topic.headline) +
+        welcome +
+        k.typed(`Hello ${FIRST_NAME}! ${withoutGreeting(topic.intro)}`.trim()) +
+        (topicPicture ? k.picture(topicPicture) : ''),
+    ),
+    ...blocks(topic.story),
+    takePanel,
+    ...[topic.nearby, topic.moment, topic.links].flatMap(blocks),
+    topic.signoff.trim() ? k.open(k.formatted(topic.signoff, base)) : '',
+    button || closing ? k.bold(button + closing) : '',
+  ].join('\n') : [
     k.open(
       h1(newsletter.headline) +
-        // The same words every week, kept apart from what is new
-        (set.welcome.trim() ? k.typed(set.welcome, `font-size:18px;color:${INK};`) + k.line : '') +
+        welcome +
         k.p(`Hello ${FIRST_NAME}! ${esc(withoutGreeting(newsletter.intro))}`),
     ),
-    take ? k.panel(k.signed(take) + k.formatted(take.text, brand.base ?? '')) : '',
+    takePanel,
     ...newsletter.items
       .slice(0, set.stories)
       .map((item, i) => {
@@ -262,7 +284,7 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links, ex
     archive ? k.small(k.a(archive, 'Read past issues')) : '',
     k.small(unsubscribe),
   ].join('\n')
-  return page(design, brand, set.name || brand.companyName || 'Weekly newsletter', formatDateRange(periodStart, periodEnd), body, footer)
+  return page(design, brand, set.name || brand.companyName || 'Weekly newsletter', formatDateRange(periodStart, periodEnd), body, footer, topic?.preview)
 }
 
 /** "Acme" for "Acme - Event Finance" */
@@ -297,7 +319,7 @@ export function renderSignals({ periodStart, periodEnd, inputCount, overview, si
     work.length > 0 ? k.small(`<strong>${label}:</strong> ${work.map(({ title, url }) => (url ? k.a(url, title) : esc(title))).join('; ')}`) : ''
 
   const brief =
-    set.overview && overview
+    set.overview && overview?.bottomLine
       ? [
           k.bold(k.p(esc(overview.bottomLine), `font-size:19px;line-height:1.45;color:${k.onColor};`)),
           ...overview.items.map(

@@ -12,7 +12,8 @@ import { getPage, getSavedIssue } from './page-store'
 import { authorNow } from './people'
 import { inputs, settings, signals, syntheses, type Synthesis } from './schema'
 import { ARTICLE_SOURCES } from './source-roles'
-import { storyExtras } from './story-pictures'
+import { storyExtras, topicPicture } from './story-pictures'
+import { isTopicWeek, needsTopic } from './topic-issue'
 
 const DESIGN_KEY = 'email_design'
 
@@ -78,17 +79,19 @@ export async function publicLinks(newsletter: { items: { market: string[] }[]; a
   )
 }
 
-async function linksFor(newsletter: Newsletter, design: EmailDesign, base: string): Promise<Pick<NewsletterContent, 'links' | 'extras'>> {
+async function linksFor(newsletter: Newsletter, design: EmailDesign, base: string): Promise<Pick<NewsletterContent, 'links' | 'extras' | 'picture'>> {
+  // Its links are in the text
+  if (isTopicWeek(newsletter)) return { links: new Map(), picture: topicPicture(newsletter.issue, design, base) }
   const [links, extras] = await Promise.all([publicLinks(newsletter), storyExtras(newsletter, design, base)])
   return { links, extras }
 }
 
 /** What the author added, and the way to past issues */
 async function fromTheAuthor(synthesisId: string, base: string): Promise<Pick<NewsletterContent, 'take' | 'archive'>> {
-  const [page, { take, by }] = await Promise.all([getPage(), getSavedIssue(synthesisId)])
+  const [page, { take, takeHeading, by }] = await Promise.all([getPage(), getSavedIssue(synthesisId)])
   const author = take && by ? await authorNow(by) : null
   return {
-    ...(take ? { take: { title: takeTitle(author?.name ?? page.author), text: take, ...(author ? { name: fullName(author.name) } : {}), ...(author?.photo ? { photo: `${base}/headshot/${author.photo}` } : {}) } } : {}),
+    ...(take ? { take: { title: takeHeading || takeTitle(author?.name ?? page.author), text: take, ...(author ? { name: takeHeading ? author.name : fullName(author.name) } : {}), ...(author?.photo ? { photo: `${base}/headshot/${author.photo}` } : {}) } } : {}),
     ...(page.on ? { archive: page.address || `${base}/news` } : {}),
   }
 }
@@ -133,21 +136,22 @@ function signalsLetter(content: SignalsContent, design: EmailDesign, brand: Bran
 
 function newsletterLetter(content: NewsletterContent, design: EmailDesign, brand: Brand): Letter {
   const { name, senderName, replyTo } = design.newsletter
+  const headline = isTopicWeek(content.newsletter) ? content.newsletter.issue.headline : content.newsletter.headline
   return {
-    subject: name ? `${name}: ${content.newsletter.headline}` : content.newsletter.headline,
+    subject: name ? `${name}: ${headline}` : headline,
     html: renderNewsletter(content, design, brand),
     fromName: senderName || brand.companyName,
     ...(replyTo ? { replyTo } : {}),
   }
 }
 
-/** Both emails for one weekly run. A week without market news has no newsletter. */
+/** Both emails for one weekly run. A week without market news has no newsletter, and neither has one that waits for someone to choose its topic. */
 export async function buildLetters(run: Synthesis, origin: string): Promise<{ signals: Letter; newsletter: Letter | null }> {
   const [design, brand, content] = await Promise.all([getEmailDesign(), getEmailBrand(appUrl() ?? origin), signalsContent(run)])
   const newsletter = run.overview?.newsletter
   return {
     signals: signalsLetter(content, design, brand),
-    newsletter: newsletter
+    newsletter: newsletter && !needsTopic(newsletter)
       ? newsletterLetter({ newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, ...(await linksFor(newsletter, design, appUrl() ?? origin)), ...(await fromTheAuthor(run.id, appUrl() ?? origin)) }, design, brand)
       : null,
   }

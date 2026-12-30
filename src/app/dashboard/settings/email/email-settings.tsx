@@ -213,7 +213,15 @@ export function EmailSettings({
                 <input type="email" value={newsletter.replyTo} onChange={(e) => setNewsletter({ replyTo: e.target.value })} placeholder="hello@yourcompany.com" className={FIELD} />
               </Field>
             </Card>
-            <Card title="What to include">
+            <Card title="Format">
+              <Field label="Each week starts as" hint="You can change it for any issue on the Publish page.">
+                <select value={newsletter.format} onChange={(e) => setNewsletter({ format: e.target.value as EmailDesign['newsletter']['format'] })} className={FIELD}>
+                  <option value="topic">A single topic, told in depth</option>
+                  <option value="survey">A survey of the week</option>
+                </select>
+              </Field>
+            </Card>
+            <Card title="What a survey includes">
               <Field label="Main stories, at most">
                 <select value={newsletter.stories} onChange={(e) => setNewsletter({ stories: Number(e.target.value) })} className={FIELD}>
                   {[1, 2, 3, 4, 5, 6].map((n) => <option key={n}>{n}</option>)}

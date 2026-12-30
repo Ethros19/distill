@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
-import { NewsletterError, addReaders, approveDraft, changePicture, chooseList, cutStory, draftLatest, orderStories, removeReader, renameReader, rewriteLatest, rewriteOpening, saveTake, testDraft } from '@/lib/newsletter'
+import { LoadedIssueSchema } from '@/lib/issue-file'
+import { NewsletterError, addReaders, approveDraft, changePicture, changeTopicPicture, chooseFormat, chooseList, cutStory, draftLatest, dropNext, findTopics, loadIssue, orderStories, removeReader, renameReader, rewriteLatest, rewriteOpening, saveTake, saveTopicWords, testDraft, writeTopic } from '@/lib/newsletter'
 import { TAKE_MAX } from '@/lib/newsletter-page'
 import { isPhoto } from '@/lib/page-store'
 import { setHeadshot } from '@/lib/people'
@@ -10,10 +11,14 @@ import { PICTURE_ID } from '@/lib/product-picture'
 import { STRATEGY_MAX } from '@/lib/strategy'
 import { redraftStrategy } from '@/lib/strategy-redraft'
 import { saveStrategy } from '@/lib/strategy-settings'
+import { FORMATS, TOPIC_MAX, TopicWordsSchema } from '@/lib/topic-issue'
 
-export const maxDuration = 120
+/** Writing about one story in depth takes a few minutes */
+export const maxDuration = 300
 
 const Name = z.string().trim().max(100).default('')
+/** The version of the issue that was changed */
+const Was = z.string().min(1).max(40)
 const Reader = z.object({ email: z.string().trim().pipe(z.email('Check the email address.')), firstName: Name, lastName: Name })
 
 const Schema = z.discriminatedUnion('action', [
@@ -26,7 +31,14 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('order'), titles: z.array(z.string().min(1).max(1000)).min(1).max(50) }),
   z.object({ action: z.literal('cut'), story: z.number().int().min(1).max(50), title: z.string().min(1).max(1000), out: z.boolean() }),
   z.object({ action: z.literal('opening') }),
-  z.object({ action: z.literal('take'), take: z.string().trim().max(TAKE_MAX), by: z.object({ id: z.string().min(1).max(100), name: Name }).nullable().default(null) }),
+  z.object({ action: z.literal('format'), format: z.enum(FORMATS) }),
+  z.object({ action: z.literal('topics') }),
+  z.object({ action: z.literal('write'), topic: z.string().trim().min(3).max(TOPIC_MAX), articles: z.array(z.uuid()).max(10).default([]) }),
+  z.object({ action: z.literal('words'), words: TopicWordsSchema, was: Was }),
+  z.object({ action: z.literal('topic-picture'), change: z.union([z.enum(['draw', 'remove']), z.object({ photo: z.string().regex(PICTURE_ID), alt: z.string().trim().max(300).default('') })]), was: Was }),
+  z.object({ action: z.literal('load'), issue: LoadedIssueSchema }),
+  z.object({ action: z.literal('drop-next') }),
+  z.object({ action: z.literal('take'), heading: z.string().trim().max(120).default(''), take: z.string().trim().max(TAKE_MAX), by: z.object({ id: z.string().min(1).max(100), name: Name }).nullable().default(null) }),
   z.object({ action: z.literal('headshot'), id: z.string().min(1).max(100), photo: z.string().refine(isPhoto).nullable() }),
   // Null makes a new list
   z.object({ action: z.literal('list'), listId: z.string().min(1).max(100).nullable() }),
@@ -48,7 +60,7 @@ export async function POST(request: NextRequest) {
   const parsed = Schema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {
     const [issue] = parsed.error.issues
-    if (issue.path[0] === 'to') return NextResponse.json({ error: issue.message }, { status: 422 })
+    if (issue.path[0] === 'to' || issue.path[0] === 'words' || issue.path[0] === 'issue') return NextResponse.json({ error: issue.message }, { status: 422 })
     return NextResponse.json({ error: issue.path[0] === 'readers' && issue.path.at(-1) !== 'firstName' && issue.path.at(-1) !== 'lastName' ? issue.message : 'Reload the page and try again.' }, { status: 422 })
   }
   const body = parsed.data
@@ -58,6 +70,7 @@ export async function POST(request: NextRequest) {
   try {
     if (body.action === 'redraft') return NextResponse.json(await redraftStrategy(body.strategy))
     if (body.action === 'test') return NextResponse.json({ sent: await testDraft(body.to, request.nextUrl.origin) })
+    if (body.action === 'load') return NextResponse.json({ when: await loadIssue(body.issue, access.userId, request.nextUrl.origin) })
     if (body.action === 'draft') await draftLatest(request.nextUrl.origin)
     else if (body.action === 'strategy') await saveStrategy(body.strategy)
     else if (body.action === 'rewrite') await rewriteLatest(request.nextUrl.origin)
@@ -65,7 +78,13 @@ export async function POST(request: NextRequest) {
     else if (body.action === 'order') await orderStories(body.titles)
     else if (body.action === 'cut') await cutStory(body.story, body.title, body.out)
     else if (body.action === 'opening') await rewriteOpening(request.nextUrl.origin)
-    else if (body.action === 'take') await saveTake(body.take, request.nextUrl.origin, body.by)
+    else if (body.action === 'take') await saveTake(body.take, request.nextUrl.origin, body.by, body.heading)
+    else if (body.action === 'format') await chooseFormat(body.format, request.nextUrl.origin)
+    else if (body.action === 'topics') await findTopics()
+    else if (body.action === 'write') await writeTopic(body.topic, body.articles, request.nextUrl.origin)
+    else if (body.action === 'words') await saveTopicWords(body.words, body.was, request.nextUrl.origin)
+    else if (body.action === 'topic-picture') await changeTopicPicture(body.change, body.was, request.nextUrl.origin)
+    else if (body.action === 'drop-next') await dropNext()
     else if (body.action === 'headshot') {
       const id = await setHeadshot(body.id, body.photo)
       if (body.photo && !id) return NextResponse.json({ error: 'Use a JPG or PNG picture.' }, { status: 422 })

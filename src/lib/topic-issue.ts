@@ -1,0 +1,134 @@
+import { z } from 'zod'
+import type { Graphic } from './story-graphic'
+
+/** An issue that tells one story in depth. Safe to import from client components. */
+
+export const FORMATS = ['topic', 'survey'] as const
+export type Format = (typeof FORMATS)[number]
+
+/** A story from the week's news that could carry an issue by itself */
+export interface TopicIdea {
+  /** As a reader would say it, often a question */
+  topic: string
+  /** Why it is worth a whole issue */
+  why: string
+  /** Input ids, the main article first */
+  market: string[]
+}
+
+/**
+ * The words of an issue, in the order of the email. Your take comes after the
+ * story and is kept apart, with who signed it. Formatted text is Markdown, and
+ * each second-level heading starts a new block. An empty part is left out.
+ */
+export interface TopicWords {
+  headline: string
+  /** What an inbox shows after the subject */
+  preview: string
+  intro: string
+  story: string
+  /** A second story, from the readers' own industry */
+  nearby: string
+  /** Something that has nothing to do with the news. Only ever written by a person. */
+  moment: string
+  links: string
+  signoff: string
+}
+export const MARKDOWN_PARTS = ['story', 'nearby', 'moment', 'links', 'signoff'] as const satisfies (keyof TopicWords)[]
+
+/** An article behind the issue */
+export interface TopicSource {
+  id: string
+  url: string
+  /** Its publication */
+  label: string
+  title: string
+  /** False when only a short summary could be read */
+  full: boolean
+  /** Only one of the links at the end, for which a summary is enough */
+  link?: boolean
+}
+
+export interface TopicIssue extends TopicWords {
+  /** What was asked for */
+  topic: string
+  /** Drawn from the story. Shows under the opening, like photo, which comes first. */
+  graphic?: Graphic
+  /** The id of a picture someone added */
+  photo?: string
+  photoAlt?: string
+  /** For the person to answer in their own words. Readers never see them. */
+  questions: string[]
+  /** Input ids */
+  market: string[]
+  sources: TopicSource[]
+  /** Figures and quotes that aren't in the articles Distill read */
+  check: string[]
+  /** 'person' when it was written outside Distill */
+  by: 'distill' | 'person'
+  writtenAt: string
+  /** Changes with every save, so a draft that is behind can be told apart */
+  savedAt: string
+}
+
+const PART_MAX = 12_000
+const markdown = z.string().trim().max(PART_MAX, 'That part is too long. Shorten it and try again.').default('')
+
+/** What a person can change */
+export const TopicWordsSchema = z.object({
+  headline: z.string().trim().min(1, 'Enter a subject line.').max(200),
+  preview: z.string().trim().max(200).default(''),
+  intro: z.string().trim().max(2000).default(''),
+  story: markdown.pipe(z.string().min(1, 'The story is empty.')),
+  nearby: markdown,
+  moment: markdown,
+  links: markdown,
+  signoff: markdown,
+})
+
+/** What is asked for. Long enough for a sentence or two. */
+export const TOPIC_MAX = 300
+
+export interface Block {
+  /** Empty for what comes before the first heading */
+  title: string
+  text: string
+}
+
+const FENCE = /^\s*(```|~~~)/
+
+/** Each second-level heading starts a new block */
+export function blocksOf(markdownText: string): Block[] {
+  const blocks: { title: string; lines: string[] }[] = [{ title: '', lines: [] }]
+  let fenced = false
+  for (const row of markdownText.split('\n')) {
+    if (FENCE.test(row)) fenced = !fenced
+    const title = fenced ? undefined : row.match(/^##(?!#)\s+(.*?)\s*#*\s*$/)?.[1]
+    if (title) blocks.push({ title: plainWords(title), lines: [] })
+    else blocks.at(-1)!.lines.push(row)
+  }
+  return blocks.map(({ title, lines }) => ({ title, text: lines.join('\n').trim() })).filter(({ title, text }) => title || text)
+}
+
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
+
+/** Markdown as the words a reader sees, for a heading, a LinkedIn prompt or a check */
+export function plainWords(text: string): string {
+  return text
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/(\*\*|__|~~|`)/g, '')
+    .replace(/(^|[\s(\u201c"])[*_](?=\S)([^*_\n]*?\S)[*_](?=$|[\s).,;:!?\u201d"])/gm, '$1$2')
+    .replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (entity) => ENTITIES[entity])
+    .replace(/\\([\\`*_{}[\]()#+.!-])/g, '$1')
+    .trim()
+}
+
+/** The one the email, the web page and LinkedIn lead with */
+export const isTopicWeek = <T extends { format?: Format; issue?: TopicIssue }>(newsletter: T | null | undefined): newsletter is T & { issue: TopicIssue } =>
+  newsletter?.format === 'topic' && newsletter.issue !== undefined
+
+/** Someone still has to choose what this issue is about */
+export const needsTopic = (newsletter: { format?: Format; issue?: TopicIssue } | null | undefined): boolean => newsletter?.format === 'topic' && !newsletter.issue

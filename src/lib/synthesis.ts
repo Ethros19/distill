@@ -13,6 +13,8 @@ import { fitToRead } from '@/lib/reading-room'
 import { getStreams } from '@/lib/stream-config'
 import { getStrategy } from '@/lib/strategy-settings'
 import { getPage } from '@/lib/page-store'
+import { suggestTopics } from '@/lib/topic-writer'
+import { getEmailDesign } from '@/lib/weekly-email'
 import { getWordingRules } from '@/lib/wording-settings'
 import { refreshSignalImpact } from '@/lib/account-impact'
 
@@ -274,7 +276,7 @@ async function linkExistingWork(synthesisId: string, overview: Overview | null, 
 
 async function tryOverview({ inside, market, productContext, about, publicAbout }: SynthesisInputs, provider: LLMProvider): Promise<Overview | null> {
   try {
-    const [strategy, wording, { covers }] = await Promise.all([getStrategy(), getWordingRules(), getPage()])
+    const [strategy, wording, { covers }, { newsletter: { format } }] = await Promise.all([getStrategy(), getWordingRules(), getPage(), getEmailDesign()])
     const recent = await db
       .select({ overview: syntheses.overview })
       .from(syntheses)
@@ -282,7 +284,12 @@ async function tryOverview({ inside, market, productContext, about, publicAbout 
       .orderBy(desc(syntheses.createdAt))
       .limit(3)
     const alreadyTold = recent.flatMap((row) => row.overview?.items.map((item) => item.title) ?? [])
-    return await writeOverview({ inside, market, about, publicAbout, productContext, alreadyTold, strategy, wording, covers }, provider)
+    const [overview, topics] = await Promise.all([
+      writeOverview({ inside, market, about, publicAbout, productContext, alreadyTold, strategy, wording, covers }, provider),
+      // Someone can still ask for suggestions on the Publish page
+      format === 'topic' && market.length > 0 ? suggestTopics({ strategy, wording, covers, publicAbout }, provider).catch(orNothing('suggesting topics')) : null,
+    ])
+    return overview?.newsletter ? { ...overview, newsletter: { ...overview.newsletter, format, ...(topics ? { topics } : {}) } } : overview
   } catch (err) {
     console.error('[synthesis] overview failed:', err instanceof Error ? err.message : err)
     return null

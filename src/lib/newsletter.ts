@@ -18,8 +18,11 @@ import { getStreams } from './stream-config'
 import { chooseGraphics } from './choose-graphics'
 import type { Graphic } from './story-graphic'
 import { readPicture } from './product-picture'
-import { MAX_PICTURES, storyExtras, type StoryPicture } from './story-pictures'
+import { MAX_PICTURES, storyExtras, topicPicture, type StoryPicture } from './story-pictures'
 import { getStrategy } from './strategy-settings'
+import { MARKDOWN_PARTS, isTopicWeek, needsTopic, plainWords, type Format, type TopicIdea, type TopicIssue, type TopicWords } from './topic-issue'
+import type { LoadedIssue } from './issue-file'
+import { TopicError, draw, loadArticles, suggestTopics, writeTopicIssue, type Voice } from './topic-writer'
 import { getWordingRules } from './wording-settings'
 import { buildLetters, getEmailDesign, type Letter } from './weekly-email'
 
@@ -31,7 +34,10 @@ import { buildLetters, getEmailDesign, type Letter } from './weekly-email'
  */
 
 const SEGMENT = 'newsletter_segment_id'
+/** Resend's own word for a kind of email someone can leave. Nothing to do with what an issue is about. */
 const TOPIC = 'newsletter_topic_id'
+/** An issue that is ready before its week has started */
+const NEXT = 'newsletter_next'
 
 export const LIST_NAME = 'Distill Newsletter'
 /** Resend's limit for a broadcast's name */
@@ -45,7 +51,12 @@ interface Draft {
   synthesisId: string
   /** The stories in it, in order, by where they were written. Missing on a draft from before this was kept. */
   stories?: number[]
+  /** Which format it has, and which version of an issue about one story. Missing on a draft from before there was a choice. */
+  version?: string
 }
+
+const contentVersion = (newsletter: Newsletter | null | undefined) =>
+  isTopicWeek(newsletter) ? `topic:${newsletter.issue.savedAt}` : needsTopic(newsletter) ? 'topic' : 'survey'
 
 async function read(...keys: string[]): Promise<Record<string, string | undefined>> {
   const rows = await db.select({ key: settings.key, value: settings.value }).from(settings).where(inArray(settings.key, keys))
@@ -178,12 +189,18 @@ export async function removeReader(email: string): Promise<void> {
   await find(() => resend.contacts.segments.remove({ email: email.trim().toLowerCase(), segmentId }))
 }
 
-async function currentDraft(): Promise<Draft | null> {
+/** Without a broadcast, a new week has started and nobody has chosen its topic yet */
+async function readDraft(): Promise<(Omit<Draft, 'broadcastId'> & { broadcastId?: string }) | null> {
   try {
     return JSON.parse((await read(DRAFT))[DRAFT] ?? 'null')
   } catch {
     return null
   }
+}
+
+async function currentDraft(): Promise<Draft | null> {
+  const draft = await readDraft()
+  return draft?.broadcastId ? { ...draft, broadcastId: draft.broadcastId } : null
 }
 
 const UNSUBSCRIBE_TAG = /\{\{\{\s*RESEND_UNSUBSCRIBE_URL\s*\}\}\}/g
@@ -211,20 +228,23 @@ async function saveDraft(run: Synthesis, letter: Letter): Promise<{ readers: num
 
   const { newsletter: set } = await getEmailDesign()
   const stories = shownIds(run.overview?.newsletter?.items ?? [], set.stories)
+  const version = contentVersion(run.overview?.newsletter)
   const draft = await currentDraft()
   const existing = draft?.synthesisId === run.id ? await find(() => resend.broadcasts.get(draft.broadcastId)) : null
   if (existing && existing.status !== 'draft') throw new NewsletterError("This week's newsletter has already been sent or scheduled.")
   if (existing) {
     await call(() => resend.broadcasts.update(existing.id, content))
-    await save(DRAFT, JSON.stringify({ broadcastId: existing.id, synthesisId: run.id, stories } satisfies Draft))
+    await save(DRAFT, JSON.stringify({ broadcastId: existing.id, synthesisId: run.id, stories, version } satisfies Draft))
   } else {
     const made = await call(() => resend.broadcasts.create({ ...content, name: `Newsletter: ${letter.subject}`.slice(0, NAME_MAX) }))
-    await save(DRAFT, JSON.stringify({ broadcastId: made.id, synthesisId: run.id, stories } satisfies Draft))
+    await save(DRAFT, JSON.stringify({ broadcastId: made.id, synthesisId: run.id, stories, version } satisfies Draft))
   }
   return { readers: contacts.filter((c) => !c.unsubscribed).length }
 }
 
-/** The newest week that has a newsletter */
+const runById = async (id: string): Promise<Synthesis | undefined> => (await db.select().from(syntheses).where(eq(syntheses.id, id)).limit(1))[0]
+
+/** The newest week that has a newsletter. A synthesis run by hand doesn't take the place of an issue about one story that is waiting, or of any draft when its own topic hasn't been chosen. */
 async function latestRun(): Promise<Synthesis> {
   const [run] = await db
     .select()
@@ -233,6 +253,11 @@ async function latestRun(): Promise<Synthesis> {
     .orderBy(desc(syntheses.createdAt))
     .limit(1)
   if (!run) throw new NewsletterError("There isn't a newsletter yet. One is written with each weekly synthesis that finds market news.")
+  const draft = await currentDraft()
+  if (draft && draft.synthesisId !== run.id && (draft.version?.startsWith('topic:') || needsTopic(run.overview?.newsletter))) {
+    const waiting = await runById(draft.synthesisId)
+    if (waiting && !(await wentOut(waiting))) return waiting
+  }
   return run
 }
 
@@ -254,7 +279,10 @@ async function wentOut(run: Synthesis): Promise<boolean> {
 /** There is a newsletter, and it hasn't gone out. When Resend can't say, rewriteLatest() has the last word. */
 export async function canRewriteLatest(): Promise<boolean> {
   const run = await latestRun().catch(() => null)
-  return run !== null && !(await wentOut(run).catch(() => false))
+  const newsletter = run?.overview?.newsletter
+  // Someone's own words are theirs to change
+  if (!run || needsTopic(newsletter) || (isTopicWeek(newsletter) && newsletter.issue.by === 'person')) return false
+  return !(await wentOut(run).catch(() => false))
 }
 
 /** Someone Distill had no name for gets the one that was typed in */
@@ -270,14 +298,14 @@ async function signer({ id, name }: { id: string; name: string }, before?: TakeA
 }
 
 /** The author's own few sentences on this week, added to the draft that is waiting. Empty takes them out. Sends nothing. */
-export async function saveTake(take: string, origin: string, by?: { id: string; name: string } | null): Promise<void> {
+export async function saveTake(take: string, origin: string, by?: { id: string; name: string } | null, heading = ''): Promise<void> {
   const draft = await currentDraft()
   // The week that is being reviewed, even when a newer one has been written since
-  const [run] = draft ? await db.select().from(syntheses).where(eq(syntheses.id, draft.synthesisId)).limit(1) : []
+  const run = draft ? await runById(draft.synthesisId) : undefined
   if (!run) throw new NewsletterError("There isn't a draft to add your take to. Create one first.")
   if (await wentOut(run)) throw new NewsletterError("This week's newsletter has already been sent or scheduled, so it can't be changed.")
   const saved = await getSavedIssue(run.id)
-  await saveIssue(run.id, { ...saved, take: take || undefined, by: take && by ? await signer(by, saved.by) : undefined })
+  await saveIssue(run.id, { ...saved, take: take || undefined, takeHeading: (take && heading) || undefined, by: take && by ? await signer(by, saved.by) : undefined })
   const letter = (await buildLetters(run, origin)).newsletter
   if (letter) await saveDraft(run, letter)
 }
@@ -286,8 +314,18 @@ export async function saveTake(take: string, origin: string, by?: { id: string; 
 export async function rewriteLatest(origin: string): Promise<void> {
   const [run, saved] = [await latestRun(), await read(SEGMENT)]
   if (await wentOut(run)) throw new NewsletterError("This week's newsletter has already been sent or scheduled. The next one will follow the new strategy.")
+  const before = run.overview!.newsletter
+  if (needsTopic(before)) throw new NewsletterError('Choose what this issue is about first, on the Newsletter page.')
+  if (isTopicWeek(before)) {
+    if (before.issue.by === 'person') throw new NewsletterError("This issue was written outside Distill, so Distill can't write it again.")
+    await writeTopic(before.issue.topic, before.issue.market.slice(0, 1), origin)
+    return
+  }
   const [{ companyName, productContext }, streams, strategy, wording, { covers }, provider] = await Promise.all([getWorkspaceProfile(), getStreams(), getStrategy(), getWordingRules(), getPage(), getLLMProviderAsync()])
-  const newsletter = { ...(await writeNewsletter(run.overview!, publicAbout(companyName, streams), { strategy, wording, productContext, covers }, provider)), rewrittenAt: new Date().toISOString() }
+  const written = await writeNewsletter(run.overview!, publicAbout(companyName, streams), { strategy, wording, productContext, covers }, provider)
+  // The format, topics and issue aren't part of the survey, and may have changed while it was written
+  const { format, topics, issue } = (await runById(run.id))?.overview?.newsletter ?? {}
+  const newsletter = { ...written, rewrittenAt: new Date().toISOString(), ...(format ? { format } : {}), ...(topics ? { topics } : {}), ...(issue ? { issue } : {}) }
   // Only this part, so nothing else that changed meanwhile is undone
   await db
     .update(syntheses)
@@ -342,7 +380,7 @@ function couldHave(html: string, titles: string[], cut: string[]): boolean {
 export async function getStoryPictures(draftHtml: string | null): Promise<StoryPictures | null> {
   const [run, design] = await Promise.all([latestRun().catch(() => null), getEmailDesign()])
   const newsletter = run?.overview?.newsletter
-  if (!newsletter) return null
+  if (!newsletter || newsletter.format === 'topic') return null
   const extras = await storyExtras(newsletter, design, '')
   const shown = newsletter.items.slice(0, extras.length)
   const ids = shownIds(newsletter.items, extras.length)
@@ -465,6 +503,258 @@ export async function changePicture(story: number, title: string, change: 'draw'
   await save({ graphic })
 }
 
+// ---------------------------------------------------------------------------
+// An issue about one story
+// ---------------------------------------------------------------------------
+
+async function voice(): Promise<Voice> {
+  const [{ companyName }, streams, strategy, wording, { covers }] = await Promise.all([getWorkspaceProfile(), getStreams(), getStrategy(), getWordingRules(), getPage()])
+  return { strategy, wording, covers, publicAbout: publicAbout(companyName, streams) }
+}
+
+/** The week being worked on, as long as it can still change */
+async function openRun(): Promise<Synthesis> {
+  const run = await latestRun()
+  if (await wentOut(run)) throw new NewsletterError(SETTLED)
+  return run
+}
+const SETTLED = "This week's newsletter has already been sent or scheduled, so it can't be changed."
+
+/** Only these parts, so nothing else that changed meanwhile is undone. was: the version of the issue that was read, or null when there was none. */
+async function saveWeek(run: Synthesis, change: Partial<Pick<Newsletter, 'format' | 'topics' | 'issue'>>, was?: string | null): Promise<void> {
+  const saved = await db
+    .update(syntheses)
+    .set({ overview: sql`jsonb_set(${syntheses.overview}, '{newsletter}', (${syntheses.overview} -> 'newsletter') || ${JSON.stringify(change)}::jsonb)` })
+    .where(and(eq(syntheses.id, run.id), was === undefined ? undefined : was === null ? sql`${syntheses.overview} #> '{newsletter,issue}' is null` : sql`${syntheses.overview} #>> '{newsletter,issue,savedAt}' = ${was}`))
+    .returning({ id: syntheses.id })
+  if (saved.length === 0) throw new NewsletterError(REPLACED_ISSUE)
+}
+const REPLACED_ISSUE = 'This issue changed after you opened the page. Copy anything you want to keep, then reload it.'
+
+/** A company that only uses LinkedIn posts has no list, so no draft */
+async function followWeek(origin: string): Promise<void> {
+  if ((await read(SEGMENT))[SEGMENT]) await draftLatest(origin)
+}
+
+/** From now on this is the week that Publish shows, also before it has a draft. A draft of its own stays. */
+async function beginWeek(run: Synthesis): Promise<void> {
+  if ((await read(SEGMENT))[SEGMENT] && (await readDraft())?.synthesisId !== run.id) await save(DRAFT, JSON.stringify({ synthesisId: run.id }))
+}
+
+/** One story in depth, or several in short. Both are kept, so changing back takes nothing away. Sends nothing. */
+export async function chooseFormat(format: Format, origin: string): Promise<void> {
+  const run = await openRun()
+  await saveWeek(run, { format })
+  // Someone who asks for a topic means the newest week, not a draft from before it
+  if (needsTopic({ ...run.overview!.newsletter, format })) await beginWeek(run)
+  await followWeek(origin)
+}
+
+/** Ideas for what this issue could be about, other than the ones already there */
+export async function findTopics(): Promise<void> {
+  const run = await openRun()
+  const [known, provider] = await Promise.all([voice(), getLLMProviderAsync()])
+  const topics = await suggestTopics(known, provider, (run.overview!.newsletter!.topics ?? []).map((t) => t.topic))
+  if (topics.length === 0) throw new NewsletterError("Distill couldn't find a story strong enough to carry an issue. Type a topic of your own, or send a survey this week.")
+  await saveWeek(run, { topics })
+}
+
+/** The last one a person used, since most sign off the same way each week */
+async function lastSignoff(): Promise<string> {
+  const [row] = await db
+    .select({ signoff: sql<string | null>`${syntheses.overview} #>> '{newsletter,issue,signoff}'` })
+    .from(syntheses)
+    .where(sql`coalesce(${syntheses.overview} #>> '{newsletter,issue,signoff}', '') <> ''`)
+    .orderBy(desc(syntheses.createdAt))
+    .limit(1)
+  return row?.signoff ?? ''
+}
+
+/** Writes the issue about this topic and puts it in the draft. chosen: the articles behind a suggestion. Sends nothing. */
+export async function writeTopic(topic: string, chosen: string[], origin: string): Promise<void> {
+  const run = await openRun()
+  const before = run.overview!.newsletter!.issue
+  const [known, provider, signoff] = await Promise.all([voice(), getLLMProviderAsync(), before?.signoff || lastSignoff()])
+  try {
+    const issue = await writeTopicIssue(topic, known, provider, chosen)
+    // Writing takes a few minutes, and the newsletter may have gone out meanwhile
+    if (await wentOut(run)) throw new NewsletterError(SETTLED)
+    // What a person wrote about something else still stands
+    await saveWeek(run, { format: 'topic', issue: { ...issue, moment: before?.moment ?? '', signoff } }, before?.savedAt ?? null)
+  } catch (error) {
+    if (error instanceof TopicError) throw new NewsletterError(error.message)
+    throw error
+  }
+  await followWeek(origin)
+}
+
+const allWords = (words: TopicWords) => plainWords([words.headline, words.preview, words.intro, ...MARKDOWN_PARTS.map((part) => words[part])].join('\n\n'))
+
+/** Someone's own changes to the issue. was: the version they changed. Sends nothing. */
+export async function saveTopicWords(words: TopicWords, was: string, origin: string): Promise<void> {
+  const run = await openRun()
+  const issue = run.overview!.newsletter!.issue
+  if (!issue || issue.savedAt !== was) throw new NewsletterError(REPLACED_ISSUE)
+  const text = allWords(words)
+  await saveWeek(run, { issue: { ...issue, ...words, check: issue.check.filter((c) => text.includes(c)), savedAt: new Date().toISOString() } }, was)
+  await followWeek(origin)
+}
+
+/** The picture under the opening: draw one, use one that someone added, or go without */
+export async function changeTopicPicture(change: 'draw' | 'remove' | { photo: string; alt: string }, was: string, origin: string): Promise<void> {
+  const run = await openRun()
+  const issue = run.overview!.newsletter!.issue
+  if (!issue || issue.savedAt !== was) throw new NewsletterError(REPLACED_ISSUE)
+  const { graphic, ...rest } = issue
+  delete rest.photo
+  delete rest.photoAlt
+  let picture: Pick<TopicIssue, 'graphic' | 'photo' | 'photoAlt'> = {}
+  if (change === 'draw') {
+    const [provider, wording] = await Promise.all([getLLMProviderAsync(), getWordingRules()])
+    picture = await draw(issue, wording, provider, graphic)
+    if (!picture.graphic) throw new NewsletterError("Distill couldn't find a drawing that makes this story clearer. You can upload a picture instead.")
+  } else if (change !== 'remove') {
+    if (!(await readPicture(change.photo))) throw new NewsletterError("The picture wasn't added. Try again.")
+    picture = { photo: change.photo, photoAlt: change.alt }
+  }
+  await saveWeek(run, { issue: { ...rest, ...picture, savedAt: new Date().toISOString() } }, was)
+  await followWeek(origin)
+}
+
+interface Next {
+  issue: TopicIssue
+  take?: string
+  takeHeading?: string
+  by?: TakeAuthor
+}
+
+async function readNext(): Promise<Next | null> {
+  try {
+    return JSON.parse((await read(NEXT))[NEXT] ?? 'null')
+  } catch {
+    return null
+  }
+}
+
+const forget = async (key: string): Promise<void> => void (await db.delete(settings).where(eq(settings.key, key)))
+
+/** An issue that was written outside Distill. It goes in this week's draft, or is kept for the next one when this week's has gone out. Sends nothing. */
+export async function loadIssue({ take, takeHeading, photo, photoAlt, topic, ...words }: LoadedIssue, userId: string, origin: string): Promise<'now' | 'next'> {
+  if (photo && !(await readPicture(photo))) throw new NewsletterError("The pictures weren't added. Try again.")
+  const now = new Date().toISOString()
+  const issue: TopicIssue = { ...words, topic: topic || words.headline, ...(photo ? { photo, photoAlt } : {}), questions: [], market: [], sources: [], check: [], by: 'person', writtenAt: now, savedAt: now }
+  const author = take ? await getPerson(userId) : null
+  const next: Next = { issue, ...(take ? { take, ...(takeHeading ? { takeHeading } : {}), ...(author?.name ? { by: { id: author.id, name: author.name, ...(author.photo ? { photo: author.photo } : {}) } } : {}) } : {}) }
+
+  const week = await getWeek()
+  if (!week) {
+    await save(NEXT, JSON.stringify(next))
+    return 'next'
+  }
+  await putIn(await openRun(), next)
+  await followWeek(origin)
+  return 'now'
+}
+
+/** Someone decided against the issue that was kept for next week */
+export const dropNext = (): Promise<void> => forget(NEXT)
+
+/** What a person has ready for the next issue. Null when that is nothing. */
+export const nextHeadline = async (): Promise<string | null> => (await readNext())?.issue.headline ?? null
+
+async function putIn(run: Synthesis, { issue, take, takeHeading, by }: Next): Promise<void> {
+  await saveWeek(run, { format: 'topic', issue })
+  if (take) await saveIssue(run.id, { ...(await getSavedIssue(run.id)), take, takeHeading, by })
+}
+
+/**
+ * After the weekly run: an issue that is ready goes into the new week, and so
+ * does one from last week that nobody has sent, so neither is lost. The new
+ * week's suggestions are still there to choose from.
+ */
+export async function startWeek(run: Synthesis): Promise<Synthesis> {
+  let next = await readNext()
+  const ready = next !== null
+  if (!next) {
+    const draft = await readDraft()
+    const last = draft && draft.synthesisId !== run.id ? await runById(draft.synthesisId) : undefined
+    const newsletter = last?.overview?.newsletter
+    // When Resend can't say, it may have gone out, and nobody should get it twice
+    if (last && isTopicWeek(newsletter) && !(await wentOut(last).catch(() => true))) {
+      const { issue } = newsletter
+      const { take, takeHeading, by } = await getSavedIssue(last.id)
+      next = { issue, take, takeHeading, by }
+    }
+  }
+  if (!next) return run
+  // The rest of the newsletter couldn't be written this week, which is no reason to hold this one back
+  if (!run.overview?.newsletter) {
+    const { headline, preview, intro } = next.issue
+    const newsletter: Newsletter = { headline, intro, items: [{ title: headline, what: preview || headline, why: '', market: [] }], also: [] }
+    await db.update(syntheses).set({ overview: { ...(run.overview ?? { bottomLine: '', items: [], also: [], marketRead: 0 }), newsletter } }).where(eq(syntheses.id, run.id))
+  }
+  await putIn(run, next)
+  if (ready) await forget(NEXT)
+  return (await runById(run.id)) ?? run
+}
+
+/** After the weekly run, when the issue is about one story: ask the people who can choose it. Never throws. */
+export async function askForTopic(run: Synthesis, origin: string): Promise<{ status: 'off' | 'waiting' | 'failed'; error?: string }> {
+  try {
+    if (!(await read(SEGMENT))[SEGMENT]) return { status: 'off' }
+    await beginWeek(run)
+    const topics = run.overview?.newsletter?.topics ?? []
+    const notice = await sendNotice(await reviewers(), {
+      subject: "Choose this week's newsletter topic",
+      lines: [
+        topics.length > 0 ? "Distill read this week's news and has some ideas. Pick one, or type your own, and Distill writes the issue for you to review." : "Pick what this week's issue is about, and Distill writes it for you to review.",
+        ...topics.map((t, i) => `${i + 1}. ${t.topic}`),
+        'You can also send a survey of the week instead. Nobody gets anything until you or another admin sends it.',
+      ],
+      link: `${appUrl() ?? origin}/dashboard/publish`,
+      label: 'Choose a topic',
+    })
+    return { status: 'waiting', ...(notice.error ? { error: `The email about this week's topic wasn't fully sent: ${notice.error}` } : {}) }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Unknown error'
+    console.error('[newsletter] topic not asked for:', reason)
+    return { status: 'failed', error: `Nobody was asked for this week's topic: ${reason}` }
+  }
+}
+
+export interface Week {
+  id: string
+  format: Format
+  topics: (TopicIdea & { articles: { title: string; label: string; url: string }[] })[]
+  issue: (TopicIssue & { picture?: StoryPicture }) | null
+  /** The waiting draft was made before the format or the issue changed */
+  behind: boolean
+}
+
+/** The week whose format and topic can be chosen. Null when its newsletter has gone out, or there is none yet. */
+export async function getWeek(): Promise<Week | null> {
+  const [run, marked] = [await latestRun().catch(() => null), await readDraft()]
+  const newsletter = run?.overview?.newsletter
+  if (!newsletter) return null
+  if (marked?.broadcastId) {
+    const { resend } = await connect()
+    const broadcast = await find(() => resend.broadcasts.get(marked.broadcastId!))
+    // It covers every synthesis until the next weekly one, also one that was run by hand since
+    if (broadcast && broadcast.status !== 'draft') return null
+  }
+  const { topics = [], issue, format = 'survey' } = newsletter
+  const articles = new Map((topics.length > 0 ? await loadArticles(0, { ids: topics.flatMap((t) => t.market) }) : []).map(({ id, title, label, url }) => [id, { title, label, url }]))
+  const picture = issue && topicPicture(issue, await getEmailDesign(), '')
+  return {
+    id: run.id,
+    format,
+    topics: topics.map((t) => ({ ...t, articles: t.market.flatMap((id) => articles.get(id) ?? []) })),
+    issue: issue ? { ...issue, ...(picture ? { picture } : {}) } : null,
+    // One of another week is brought up to date from the stories instead
+    behind: marked?.broadcastId !== undefined && marked.synthesisId === run.id && (marked.version ?? 'survey') !== contentVersion(newsletter),
+  }
+}
+
 async function reviewers(): Promise<string[]> {
   const rows = await db
     .select({ email: authUsers.email })
@@ -481,6 +771,8 @@ export async function prepareNewsletter(run: Synthesis, letter: Letter, origin: 
   try {
     // A company that has never used the newsletter isn't asked to review one
     if (!(await read(SEGMENT))[SEGMENT]) return { status: 'off' }
+    // First, so the page shows this week also when Resend can't take the draft now
+    await beginWeek(run)
     const { readers } = await saveDraft(run, letter)
     const notice = await sendNotice(await reviewers(), {
       subject: `Ready to review: ${letter.subject}`,
@@ -522,6 +814,7 @@ export interface Review {
     ownList: boolean
     /** The author's own few sentences, as saved */
     take: string
+    takeHeading: string
     /** Who it is from. Null for the author named on the web page. */
     takeBy: { id: string; name: string } | null
   } | null
@@ -572,14 +865,14 @@ export async function getReview(): Promise<Review> {
     draft ? find(() => resend.broadcasts.get(draft.broadcastId)) : null,
   ])
   if (draft && broadcast) await updatePage(() => followBroadcast(draft.synthesisId, broadcast))
-  const { take = '', by } = draft ? await getSavedIssue(draft.synthesisId) : {}
+  const { take = '', takeHeading = '', by } = draft ? await getSavedIssue(draft.synthesisId) : {}
   return {
     lists: segments.data.map(({ id, name }) => ({ id, name })),
     listId,
     readers: contacts
       .map((c) => ({ email: c.email, firstName: c.first_name ?? '', lastName: c.last_name ?? '', unsubscribed: c.unsubscribed }))
       .sort((a, b) => a.email.localeCompare(b.email)),
-    draft: broadcast && {
+    draft: draft && broadcast && {
       id: broadcast.id,
       subject: broadcast.subject ?? '',
       from: broadcast.from ?? '',
@@ -594,6 +887,7 @@ export async function getReview(): Promise<Review> {
       version: versionOf(broadcast),
       ownList: broadcast.segment_id === listId,
       take,
+      takeHeading,
       takeBy: by ? { id: by.id, name: by.name } : null,
     },
   }
@@ -642,6 +936,8 @@ export async function approveDraft(version: string, at?: string): Promise<void> 
   if (broadcast.status !== 'draft') throw new NewsletterError('This newsletter has already been sent or scheduled.')
   if (!broadcast.html || versionOf(broadcast) !== version) throw new NewsletterError('The newsletter changed after you opened this page. Reload, read it again, then send it.')
   const segmentId = (await read(SEGMENT))[SEGMENT]
+  const run = await runById(draft.synthesisId)
+  if ((draft.version ?? 'survey') !== contentVersion(run?.overview?.newsletter)) throw new NewsletterError("This draft is from before your latest changes. Update the draft, read it again, then send it.")
   if (!segmentId || broadcast.segment_id !== segmentId) throw new NewsletterError("This draft is set to go to a different list in Resend. Choose the list again under Readers, or send it from Resend.")
   const readers = (await listContacts(resend, segmentId)).filter((c) => !c.unsubscribed)
   if (readers.length === 0) throw new NewsletterError('Nobody is on the list yet. Add someone first.')
