@@ -15,3 +15,6 @@ export const CONVERSATION_SOURCES = ['granola', 'meeting', 'phone_call']
 
 /** Published news: market context even when it reads like product feedback */
 export const NEWS_SOURCES = ['rss']
+
+/** Published articles, from a feed or added by hand: they count as read, and their links can be shown to readers */
+export const ARTICLE_SOURCES = [...NEWS_SOURCES, 'url']

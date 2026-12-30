@@ -48,7 +48,7 @@ export function distillHelp(role: Role): HelpSection[] {
       body: (
         <>
           <p>A comment from a customer is worth more here than in your notes. On the <To href="/dashboard">Distillation</To> page, choose <strong className="whitespace-nowrap">+ Add Feedback</strong>, paste what they said and say where it came from. Their own words work better than a summary.</p>
-          <p>For something you read, choose <strong>News article or web page</strong> as the source and paste the text. It counts as market news, not as customer feedback. If you only have the link, use <strong className="whitespace-nowrap">+ Add Source</strong>.</p>
+          <p>For something you read, choose <strong>News article or web page</strong> as the source and paste the text. It counts as market news, not as customer feedback. Add its link too: if the story goes in your newsletter, readers see it as the source. If you only have the link, use <strong className="whitespace-nowrap">+ Add Source</strong>.</p>
           <p>It counts towards the next weekly synthesis. One comment may not become a signal by itself, but it adds weight when others say the same.</p>
         </>
       ),

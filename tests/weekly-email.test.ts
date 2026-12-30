@@ -20,7 +20,7 @@ const run = {
   id: 'r',
   periodStart: new Date('2026-03-17T09:00:00Z'),
   periodEnd: new Date('2026-03-24T09:00:00Z'),
-  overview: { newsletter: { headline: 'H', intro: 'I', items: [{ title: 'T', what: 'W', why: 'Y', market: ['m1', 'm2'] }], also: [] } },
+  overview: { newsletter: { headline: 'H', intro: 'I', items: [{ title: 'T', what: 'W', why: 'Y', market: ['m1', 'm2', 'm3'] }], also: [] } },
 }
 
 beforeEach(() => void (results.length = 0))
@@ -30,10 +30,13 @@ describe('buildLatest', () => {
     results.push(brand, [run], [
       { id: 'm1', source: 'rss', feedUrl: 'https://www.news.example/a' },
       { id: 'm2', source: 'email', feedUrl: 'https://private.example' },
+      // Added by hand
+      { id: 'm3', source: 'url', feedUrl: 'https://pasted.example/b' },
     ])
     const letter = await buildLatest('newsletter', design, 'https://distill.example')
     expect(letter).toMatchObject({ subject: 'The Weekly: H', fromName: 'Acme', replyTo: 'hi@acme.example', sample: false })
     expect(letter.html).toContain('news.example')
+    expect(letter.html).toContain('href="https://pasted.example/b"')
     expect(letter.html).not.toContain('private.example')
   })
 

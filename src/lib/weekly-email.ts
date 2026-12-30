@@ -11,7 +11,7 @@ import type { Newsletter } from './overview'
 import { getPage, getSavedIssue } from './page-store'
 import { authorNow } from './people'
 import { inputs, settings, signals, syntheses, type Synthesis } from './schema'
-import { NEWS_SOURCES } from './source-roles'
+import { ARTICLE_SOURCES } from './source-roles'
 import { storyExtras } from './story-pictures'
 
 const DESIGN_KEY = 'email_design'
@@ -72,7 +72,7 @@ export async function publicLinks(newsletter: { items: { market: string[] }[]; a
     .where(inArray(inputs.id, ids))
   return new Map(
     rows.flatMap(({ id, source, feedUrl }) => {
-      if (!NEWS_SOURCES.includes(source) || !feedUrl || !/^https?:\/\//.test(feedUrl) || !URL.canParse(feedUrl)) return []
+      if (!ARTICLE_SOURCES.includes(source) || !feedUrl || !/^https?:\/\//.test(feedUrl) || !URL.canParse(feedUrl)) return []
       return [[id, { url: feedUrl, label: new URL(feedUrl).hostname.replace(/^www\./, '') }] as const]
     }),
   )
