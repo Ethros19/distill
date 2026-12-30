@@ -33,9 +33,9 @@ function Ask({ question, children }: { question: ReactNode; children: ReactNode 
 export function NewsletterReview({ review, pictures, week, next, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; pictures: StoryPictures | null; week: Week | null; next: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
   const savedTake = review.draft?.take ?? ''
   const savedBy = review.draft?.takeBy ?? null
-  // A new one is from whoever is writing it, until they say otherwise
   const savedHeading = review.draft?.takeHeading ?? ''
-  const [{ take, by, heading }, setForm] = useKept(`take:${review.draft?.id}`, { take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you), heading: savedHeading })
+  // A new one is from whoever is writing it, until they say otherwise. The key holds what is saved, so a take that was loaded from a file shows.
+  const [{ take, by, heading }, setForm] = useKept(`take:${review.draft?.id}:${JSON.stringify([savedTake, savedHeading, savedBy?.id])}`, { take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you), heading: savedHeading })
   /** The issue about one story, when that is this week's format */
   const issue = week?.format === 'topic' ? week.issue : null
   const choosing = week?.format === 'topic' && !issue

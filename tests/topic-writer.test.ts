@@ -14,6 +14,7 @@ vi.mock('@/lib/read-page', async (original) => ({ ...(await original<object>()),
 vi.mock('@/lib/choose-graphics', () => ({ chooseGraphics }))
 
 import type { LLMProvider } from '@/lib/llm/provider'
+import { formatted } from '@/lib/formatted'
 import { articleText } from '@/lib/read-page'
 import { creditStory, linkSources, loadArticles, parseFound, parseIdeas, readArticle, suggestTopics, unsourced, writeTopicIssue } from '@/lib/topic-writer'
 
@@ -51,6 +52,19 @@ describe('the articles it may use', () => {
 
   it('leaves menus and buttons out of a page', () => {
     expect(articleText('<main><p>Share</p><h2>The first version</h2><p>It took one day to build, and everyone was impressed by it at first.</p><p>Subscribe</p></main>')).toBe('The first version\nIt took one day to build, and everyone was impressed by it at first.')
+  })
+})
+
+describe('a page written to slow Distill down', () => {
+  it.each(['<article ', '<form>', '<nav', '<main>', '<form></form ', '</article>'])('is read quickly when it is full of %s', (part) => {
+    const started = performance.now()
+    articleText(part.repeat(1_500_000 / part.length))
+    expect(performance.now() - started).toBeLessThan(2_000)
+  })
+
+  it('keeps the article when a part around it is never closed', () => {
+    const text = 'It took one day to build, and everyone was impressed by it at first.'
+    expect(articleText(`<body><FORM><Article><Nav>Menu.</Nav><p>${text}</p></Article>`)).toBe(text)
   })
 })
 
@@ -93,6 +107,14 @@ describe('what can be traced', () => {
     expect(linkSources('[built it](S1), [this](S7), [that](https://evil.example), ![pic](S1) and https://loose.example here [S2].', sources)).toBe('[built it](https://a.example/x_%281%29), this, that, pic and  here.')
   })
 
+  it.each([
+    '[a [b]](https://evil.com/x)', '[a\\]b](https://evil.com)', 'See www.evil.com/login now', 'Write to me@evil.com today', '[text][1]\n\n[1]: https://evil.com', '[1]: mailto:me@evil.com\n\n[text][1]',
+    '<https://evil.com>', '[a](<https://evil.com>)', '[![pic](https://evil.com/a.png)](https://evil.com)', '- [x](https://evil.com "S1")', '**[x](HTTPS://EVIL.COM)**', '[a](S1)[b](https://a.example/x_%281%29.evil.com)', '[out [in](https://evil.com)](https://evil.com)',
+  ])('leaves no way out in %s', (text) => {
+    const html = formatted(linkSources(text, sources), { heading: 'h3', firstName: 'x', base: '' })
+    expect([...html.matchAll(/(?:href|src)="([^"]*)"/g)].map((m) => m[1]).filter((href) => href !== 'https://a.example/x_%281%29')).toEqual([])
+  })
+
   it('credits the story when the AI forgot to', () => {
     expect(creditStory('See [it](https://a.example/x_%281%29).', sources.slice(0, 1))).toBe('See [it](https://a.example/x_%281%29).')
     expect(creditStory('No links.', sources)).toBe('No links.\n\n*Read the original: [The first one](https://a.example/x_%281%29), [b.example](https://b.example)*')
@@ -101,6 +123,7 @@ describe('what can be traced', () => {
   it('finds figures and quotes that no article holds', () => {
     const article = 'It cost $10,000 over 12 months. \u201cIf we could have bought it, we should have,\u201d he said. Up 5.5%.'
     expect(unsourced('It cost **$10,000** in 12 months, up 5.5%. "If we could have bought it, we should have."\n\n1. One\n2. Two', [article])).toEqual([])
+    expect(unsourced('$5 billion, 40%, up 6% to 10%, from $500K to $2 million', ['$5 million for 40 people, up 6 to 10%. $500,000 to 2m.'])).toEqual(['$5 billion', '40%'])
     expect(unsourced('It cost $20,000. He said "we would never do it again", and a "nice try".', [article])).toEqual(['"we would never do it again"', '$20,000'])
   })
 })

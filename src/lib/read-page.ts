@@ -3,6 +3,23 @@ import { htmlToText } from './forwarded-email'
 import { parseWebsite } from './website-scan'
 
 const MAX_HOPS = 3
+/** Far more than an article needs. The rest of a page is left unread. */
+const MAX_BYTES = 2_000_000
+
+async function firstPart(res: Response): Promise<string> {
+  const reader = res.body?.getReader()
+  if (!reader) return ''
+  const decoder = new TextDecoder()
+  let html = ''
+  for (let size = 0; size < MAX_BYTES; ) {
+    const { done, value } = await reader.read()
+    if (done) return html + decoder.decode()
+    size += value.length
+    html += decoder.decode(value, { stream: true })
+  }
+  await reader.cancel()
+  return html
+}
 
 /** Reads one public page. Each redirect is checked, so an article can't lead to a private address. */
 export async function readPage(address: string): Promise<{ url: URL; html: string } | null> {
@@ -21,7 +38,7 @@ export async function readPage(address: string): Promise<{ url: URL; html: strin
         await res.body?.cancel()
         return null
       }
-      return { url, html: await res.text() }
+      return { url, html: await firstPart(res) }
     }
   } catch {
     // Down, slow or private: whoever asked goes without it
@@ -29,13 +46,43 @@ export async function readPage(address: string): Promise<{ url: URL; html: strin
   return null
 }
 
+/** Keeps every character in its place, which toLowerCase doesn't for some letters */
+const lowered = (html: string) => html.replace(/[A-Z]+/g, (letters) => letters.toLowerCase())
+
 /** Parts of a page that aren't the article */
-const AROUND = /<(nav|header|footer|aside|form|figure|script|style|noscript)\b[\s\S]*?<\/\1>/gi
+const AROUND = /<(nav|header|footer|aside|form|figure|script|style|noscript)\b/g
+
+/** Without those parts. One that is never closed stays, or it would take the article with it. In linear time, since anyone can write a page. */
+function withoutAround(html: string): string {
+  const lower = lowered(html)
+  const unclosed = new Set<string>()
+  const kept: string[] = []
+  let from = 0
+  for (const { 1: tag, index } of lower.matchAll(AROUND)) {
+    if (index < from || unclosed.has(tag)) continue
+    const end = lower.indexOf(`</${tag}>`, index)
+    if (end < 0) {
+      unclosed.add(tag)
+      continue
+    }
+    kept.push(html.slice(from, index), ' ')
+    from = end + tag.length + 3
+  }
+  return kept.join('') + html.slice(from)
+}
+
+/** From where this first opens to where it last closes */
+function within(html: string, tag: string): string | null {
+  const lower = lowered(html)
+  const start = lower.search(new RegExp(`<${tag}\\b`))
+  const end = lower.lastIndexOf(`</${tag}>`)
+  return start >= 0 && end > start ? html.slice(start, end) : null
+}
 
 /** The article on a page, as text. Empty when it can't be told from the rest. */
 export function articleText(html: string): string {
-  const inside = html.match(/<article\b[\s\S]*<\/article>/i)?.[0] ?? html.match(/<main\b[\s\S]*<\/main>/i)?.[0] ?? html
-  const lines = htmlToText(inside.replace(AROUND, ' ')).replace(/ ?<(?:https?:|mailto:|\/|#)[^>]*>/g, '').split('\n')
+  const inside = within(html, 'article') ?? within(html, 'main') ?? html
+  const lines = htmlToText(withoutAround(inside)).replace(/ ?<(?:https?:|mailto:|\/|#)[^<>\n]*>/g, '').split('\n')
   // Menus and buttons are short lines on their own. A heading is too, so one is kept when a paragraph follows it.
   const prose = (line = '') => line.length > 60 || /[.!?:;\u201d"]$/.test(line)
   const kept = lines.filter((line) => line.trim())

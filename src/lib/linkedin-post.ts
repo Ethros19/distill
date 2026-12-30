@@ -7,6 +7,7 @@ import { FIGURE_MAX, HEX, LINE_MAX, VOICES, type Voice } from './linkedin-voice'
 import { buildLinkedInPrompt, linkedInSystemPrompt } from './llm/linkedin-prompt'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import type { Newsletter, NewsletterStory } from './overview'
+import { draftRun } from './page-store'
 import { helpPages } from './product-pages'
 import { isTopicWeek, plainWords } from './topic-issue'
 import { settings, syntheses } from './schema'
@@ -89,12 +90,19 @@ function withTopic(newsletter: Newsletter): Newsletter {
 
 /** The stories as they were written, whatever order the email has them in, so a saved post keeps its story. A newsletter that was written again counts as a new one. */
 async function latest(): Promise<{ id: string; newsletter: Numbered } | null> {
-  const [run] = await db
-    .select({ id: syntheses.id, overview: syntheses.overview })
+  const chosen = { id: syntheses.id, trigger: syntheses.trigger, overview: syntheses.overview }
+  let [run] = await db
+    .select(chosen)
     .from(syntheses)
     .where(sql`jsonb_typeof(${syntheses.overview} -> 'newsletter') = 'object'`)
     .orderBy(desc(syntheses.createdAt))
     .limit(1)
+  // A synthesis that was run by hand doesn't take the place of the week's issue about one story
+  if (run && run.trigger !== 'cron') {
+    const issueRun = await draftRun()
+    const [other] = issueRun && issueRun !== run.id ? await db.select(chosen).from(syntheses).where(eq(syntheses.id, issueRun)).limit(1) : []
+    if (isTopicWeek(other?.overview?.newsletter)) run = other
+  }
   const written = run?.overview?.newsletter
   if (!written) return null
   const newsletter = withTopic(written)

@@ -29,13 +29,13 @@ An empty part is left out of the email and the web page.
 
 - Only published articles with a public address are used (`rss` and `url` inputs). Emails, calls and customer feedback never are.
 - Suggestions come from the last 10 days. A topic you type is looked for in the last 45.
-- When the stored text is short, Distill opens the article's own page. A site that turns it away leaves only the summary, and the page says so. To give it the full text, paste the article as a news article with **Add Feedback** on the front page, then choose **Write it again**.
+- When the stored text is short, Distill opens the article's own page. A site that turns it away leaves only the summary, and the page says so. To give it the full text, paste the article as a news article with **Add Feedback** on the front page, with its link, then choose **Write it again**.
 - The AI can only link to articles it was given. Any other address it writes is dropped.
-- Figures and quotes that aren't in the articles are listed above the story for you to check. This finds wrong numbers and made-up quotes. It can't tell whether a sentence without either is right, so read the source before you send.
+- Figures and quotes that aren't in the articles are listed above the story for you to check. It catches a number, unit or quote that no article holds. It can't tell whether a number belongs to the thing it is said about, or whether a sentence without one is right, so read the main article before you send.
 
 ## An issue that isn't sent
 
-A single-topic issue that is still waiting when the next Monday comes moves into the new week, with your take. A survey is replaced by the new week's.
+A single-topic issue that is still waiting when the next Monday comes moves into the new week, with your take. If the weekly synthesis finds nothing to read, or doesn't run, it stays where it is. A survey is replaced by the new week's.
 
 ## Loading an issue from a file
 
@@ -67,7 +67,7 @@ The file is JSON. Only `distill`, `headline` and `story` are required.
 
 - `picture` is the one under the opening. `(picture:name)` puts one in the text.
 - Pictures are PNG or JPEG, and the whole file 12 MB at most.
-- The take is signed by the person who loads the file.
+- The take is signed by the person who loads the file, or by the author named on the web page when Distill has no name for them.
 
 ## For developers
 

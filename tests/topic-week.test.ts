@@ -5,8 +5,9 @@ import type { Newsletter } from '@/lib/overview'
 import type { TopicIssue } from '@/lib/topic-issue'
 
 type Run = { id: string; overview: { newsletter: Newsletter | null } | null }
-const { state, writeTopicIssue, suggestTopics, readPicture, draw } = vi.hoisted(() => ({
+const { state, writeNewsletter, writeTopicIssue, suggestTopics, readPicture, draw } = vi.hoisted(() => ({
   state: { settings: new Map<string, string>(), runs: [] as Run[], saved: new Map<string, object>() },
+  writeNewsletter: vi.fn(),
   writeTopicIssue: vi.fn(),
   suggestTopics: vi.fn(),
   readPicture: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('@/lib/db', async () => {
   const params = (query: SQL) => dialect.sqlToQuery(query).params.map(String)
   const matching = (where: SQL) => {
     const asked = params(where)
+    if (dialect.sqlToQuery(where).sql.includes('is null')) return state.runs.filter((r) => asked[0] === r.id && !r.overview?.newsletter?.issue)
     return state.runs.filter((r) => asked[0] === r.id && (asked.length < 2 || r.overview?.newsletter?.issue?.savedAt === asked[1]))
   }
   const rows = (where: SQL) => {
@@ -41,6 +43,7 @@ vi.mock('@/lib/db', async () => {
             const found = matching(where)
             for (const run of found) {
               if (overview && 'newsletter' in overview) run.overview = overview
+              else if (!dialect.sqlToQuery(overview as SQL).sql.includes('||')) run.overview!.newsletter = JSON.parse(params(overview as SQL).at(-1)!)
               else Object.assign(run.overview!.newsletter!, JSON.parse(params(overview as SQL).at(-1)!))
             }
             return Object.assign(Promise.resolve(), { returning: async () => found.map(({ id }) => ({ id })) })
@@ -55,13 +58,13 @@ vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ com
 vi.mock('@/lib/issues', () => ({ publishIssue: vi.fn(), followBroadcast: vi.fn(), rebuildPage: vi.fn() }))
 vi.mock('@/lib/page-store', () => ({ DRAFT: 'newsletter_draft', getPage: async () => ({ covers: '' }), getSavedIssue: async (id: string) => state.saved.get(id) ?? {}, saveIssue: async (id: string, next: object) => void state.saved.set(id, next) }))
 vi.mock('@/lib/people', () => ({ getPerson: async (id: string) => ({ id, name: 'Ana', photo: null }), renamePerson: vi.fn() }))
-vi.mock('@/lib/overview', () => ({}))
+vi.mock('@/lib/overview', () => ({ writeNewsletter }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({}) }))
 vi.mock('@/lib/stream-config', () => ({ getStreams: async () => [] }))
 vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => '' }))
 vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => '' }))
 vi.mock('@/lib/product-picture', () => ({ readPicture }))
-vi.mock('@/lib/topic-writer', () => ({ TopicError: class TopicError extends Error {}, writeTopicIssue, suggestTopics, draw, loadArticles: async (_days: number, ids: string[]) => ids.map((id) => ({ id, title: `Title ${id}`, label: 'a.example', url: 'https://a.example' })) }))
+vi.mock('@/lib/topic-writer', () => ({ TopicError: class TopicError extends Error {}, writeTopicIssue, suggestTopics, draw, loadArticles: async (_days: number, { ids }: { ids: string[] }) => ids.map((id) => ({ id, title: `Title ${id}`, label: 'a.example', url: 'https://a.example' })) }))
 vi.mock('@/lib/weekly-email', () => ({
   getEmailDesign: async () => ({ look: { color: '#4f46e5' }, newsletter: { stories: 6, pictures: true } }),
   // As the real one: none while the topic hasn't been chosen
@@ -74,7 +77,7 @@ vi.mock('@/lib/weekly-email', () => ({
   },
 }))
 
-import { addReaders, approveDraft, askForTopic, canRewriteLatest, changeTopicPicture, chooseFormat, dropNext, findTopics, getReview, getStoryPictures, getWeek, loadIssue, nextHeadline, rewriteLatest, saveTake, saveTopicWords, startWeek, writeTopic } from '@/lib/newsletter'
+import { addReaders, approveDraft, askForTopic, canRewriteLatest, changeTopicPicture, chooseFormat, dropNext, findTopics, getReview, getStoryPictures, getWeek, loadIssue, nextHeadline, prepareNewsletter, rewriteLatest, saveTake, saveTopicWords, startWeek, writeTopic } from '@/lib/newsletter'
 import type { Synthesis } from '@/lib/schema'
 import { TopicError } from '@/lib/topic-writer'
 
@@ -148,6 +151,25 @@ describe('a week that starts as a single topic', () => {
     expect(issueOf('r1')).toBeUndefined()
   })
 
+  it('never writes over what arrived while it was writing', async () => {
+    week('r1', { format: 'topic' })
+    writeTopicIssue.mockImplementation(async () => {
+      await loadIssue(file, 'user-1', SITE)
+      return written({ topic: 'Late' })
+    })
+    await expect(writeTopic('Late', [], SITE)).rejects.toThrow('changed after you opened')
+    expect(issueOf('r1')!.headline).toBe('Loaded')
+  })
+
+  it('leaves a survey alone that was sent while it was writing', async () => {
+    week('r1')
+    await chooseFormat('survey', SITE)
+    writeTopicIssue.mockImplementation(async () => (await send(), written({ topic: 'Late' })))
+    await expect(writeTopic('Late', [], SITE)).rejects.toThrow('already been sent')
+    expect(state.runs[0].overview!.newsletter).toMatchObject({ format: 'survey' })
+    expect(issueOf('r1')).toBeUndefined()
+  })
+
   it('brings other ideas, not the same again', async () => {
     week('r1', { format: 'topic', topics: [{ topic: 'Old', why: 'w', market: ['m'] }] })
     await findTopics()
@@ -180,6 +202,16 @@ describe('changing the issue', () => {
     // What they wrote about something else stands when it is written again
     await writeTopic('Second', [], SITE)
     expect(issueOf('r1')).toMatchObject({ topic: 'Second', moment: 'A play', signoff: 'Bye' })
+  })
+
+  it('keeps the issue when the survey is written again, also one that changed meanwhile', async () => {
+    await chooseFormat('survey', SITE)
+    writeNewsletter.mockImplementation(async () => {
+      issueOf('r1')!.moment = 'Added meanwhile'
+      return survey({ headline: 'Again' })
+    })
+    await rewriteLatest(SITE)
+    expect(state.runs[0].overview!.newsletter).toMatchObject({ headline: 'Again', format: 'survey', issue: { headline: 'First', moment: 'Added meanwhile' } })
   })
 
   it('refuses changes to a version that is no longer there', async () => {
@@ -251,11 +283,26 @@ describe('an issue from a file', () => {
     expect((await startWeek({ ...run, overview: { newsletter: null } } as unknown as Synthesis)).overview!.newsletter).toMatchObject({ format: 'topic', issue: { headline: 'Loaded' } })
   })
 
-  it('stays ready when the week has no news at all, and can be taken out', async () => {
+  it('is used too when nothing could be written that week, and shows when Resend fails', async () => {
+    week('r1')
+    await chooseFormat('survey', SITE)
+    await send()
     await loadIssue(file, 'user-1', SITE)
-    const run = { id: 'r1', overview: null } as Synthesis
-    expect(await startWeek(run)).toBe(run)
-    expect(await nextHeadline()).toBe('Loaded')
+    state.runs.push({ id: 'r2', overview: null })
+    const run = await startWeek({ id: 'r2', overview: null } as Synthesis)
+    expect(run.overview).toMatchObject({ bottomLine: '', newsletter: { format: 'topic', issue: { headline: 'Loaded' } } })
+
+    resend.state.restricted = true
+    expect(await prepareNewsletter(run, { subject: 'Loaded', html: '' }, SITE)).toMatchObject({ status: 'failed' })
+    resend.state.restricted = false
+    expect(await getWeek()).toMatchObject({ id: 'r2', issue: { headline: 'Loaded' } })
+    // Nobody made a draft of it, and it still isn't lost a week later
+    expect((await startWeek(week('r3', { format: 'topic' }))).overview!.newsletter!.issue!.headline).toBe('Loaded')
+    expect(state.saved.get('r3')).toMatchObject({ take: 'Mine' })
+  })
+
+  it('can be taken out before Monday', async () => {
+    await loadIssue(file, 'user-1', SITE)
     await dropNext()
     expect(await nextHeadline()).toBeNull()
   })
@@ -292,5 +339,12 @@ describe('a new week', () => {
     expect((await getWeek())!.id).toBe('r1')
     await chooseFormat('survey', SITE)
     expect(state.runs[0].overview!.newsletter!.format).toBe('survey')
+  })
+
+  it('goes on to the newest week when someone asks for a topic there', async () => {
+    await chooseFormat('survey', SITE)
+    week('by-hand', { format: 'survey' })
+    await chooseFormat('topic', SITE)
+    expect(await getWeek()).toMatchObject({ id: 'by-hand', format: 'topic', issue: null })
   })
 })

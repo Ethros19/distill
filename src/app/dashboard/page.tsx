@@ -97,7 +97,7 @@ export default async function DashboardPage() {
         />
       </div>
 
-      {latest?.overview && <OverviewBrief overview={latest.overview} synthesisId={latest.id} />}
+      {latest?.overview?.bottomLine && <OverviewBrief overview={latest.overview} synthesisId={latest.id} />}
 
       {/* Intelligence sections */}
       <div className="animate-fade-up" style={{ animationDelay: setupComplete ? '120ms' : '200ms' }}>

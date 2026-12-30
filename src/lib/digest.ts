@@ -319,7 +319,7 @@ export function renderSignals({ periodStart, periodEnd, inputCount, overview, si
     work.length > 0 ? k.small(`<strong>${label}:</strong> ${work.map(({ title, url }) => (url ? k.a(url, title) : esc(title))).join('; ')}`) : ''
 
   const brief =
-    set.overview && overview
+    set.overview && overview?.bottomLine
       ? [
           k.bold(k.p(esc(overview.bottomLine), `font-size:19px;line-height:1.45;color:${k.onColor};`)),
           ...overview.items.map(

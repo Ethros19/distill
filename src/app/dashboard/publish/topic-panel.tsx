@@ -130,7 +130,7 @@ export function TopicPanel({ issue, words, setWords, changed, act, children }: {
                 <li key={s.id}><a href={s.url} target="_blank" rel="noreferrer" className="text-accent hover:text-ink">{s.title || s.label}</a> ({s.label}{s.full ? '' : ', summary only'})</li>
               ))}
             </ul>
-            {thin.length > 0 && <p className="mt-2">Distill could only read a short summary of {told.length === 1 ? 'it' : thin.length === told.length ? 'each of them' : thin.length === 1 ? 'one of them' : `${thin.length} of them`}. For a deeper story, copy the full article, go to <Link href="/dashboard" className="text-accent hover:text-ink">the front page</Link>, choose Add Feedback and paste it as a news article. Then choose Write it again.</p>}
+            {thin.length > 0 && <p className="mt-2">Distill could only read a short summary of {told.length === 1 ? 'it' : thin.length === told.length ? 'each of them' : thin.length === 1 ? 'one of them' : `${thin.length} of them`}. For a deeper story, copy the full article, go to <Link href="/dashboard" className="text-accent hover:text-ink">the front page</Link>, choose Add Feedback and paste it as a news article, with its link. Then choose Write it again.</p>}
           </div>
         )}
       </Part>
