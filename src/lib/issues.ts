@@ -8,7 +8,7 @@ import { allSavedIssues, draftRun, getPage, getSavedIssue, photoVersion, saveIss
 import { storyExtras, type StoryExtras } from './story-pictures'
 import { authorNow } from './people'
 import { inputs, syntheses, type Synthesis } from './schema'
-import { NEWS_SOURCES } from './source-roles'
+import { ARTICLE_SOURCES } from './source-roles'
 import { getEmailBrand, getEmailDesign, publicLinks } from './weekly-email'
 
 /**
@@ -137,9 +137,10 @@ async function freeze(run: Run, design: EmailDesign, at: string, saved: SavedIss
     publicLinks({ items: shown, also }),
     storyExtras({ items: shown }, design, ''),
     db
-      .select({ id: inputs.id, title: sql<string>`split_part(${inputs.rawContent}, chr(10), 1)`, stream: inputs.stream, feedUrl: inputs.feedUrl })
+      // One added by hand can start with anything, so its first line isn't shown as a title
+      .select({ id: inputs.id, title: sql<string>`case when ${inputs.source} = 'rss' or ${inputs.feedSourceId} is not null then split_part(${inputs.rawContent}, chr(10), 1) else '' end`, stream: inputs.stream, feedUrl: inputs.feedUrl })
       .from(inputs)
-      .where(and(inArray(inputs.source, NEWS_SOURCES), eq(inputs.status, 'processed'), gte(inputs.createdAt, run.periodStart), lt(inputs.createdAt, run.periodEnd)))
+      .where(and(inArray(inputs.source, ARTICLE_SOURCES), eq(inputs.status, 'processed'), gte(inputs.createdAt, run.periodStart), lt(inputs.createdAt, run.periodEnd)))
       .orderBy(desc(inputs.createdAt)),
   ])
   const sources = (ids: string[]) => (set.sources ? ids.flatMap((id) => links.get(id) ?? []) : [])
