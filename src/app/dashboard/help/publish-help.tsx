@@ -17,15 +17,16 @@ export function publishHelp(role: Role): HelpSection[] {
         <>
           <Steps
             steps={[
-              <>Open <To href="/dashboard/publish">Newsletter</To>. On Monday, a new draft is waiting there. Read it as one of your readers would.</>,
-              <>Add a <strong>Personal take</strong>: two or three sentences on what you make of the week. It is the part only you can write.</>,
-              <>Put the stories in the order you want, with the strongest first. Then check the pictures. Draw another, upload your own, or remove one that doesn’t help.</>,
+              <>Open <To href="/dashboard/publish">Newsletter</To> on Monday and choose a format. <strong>Single topic</strong> tells one real story in depth. <strong>Survey of the week</strong> tells several in short.</>,
+              <>For a single topic, pick one that Distill suggests or type your own, then choose <strong>Write this issue</strong>. It takes a few minutes. Read it as one of your readers would, and check the facts it asks you to.</>,
+              <>Add a <strong>Personal take</strong>: what you make of the story, or of the week, and something you have seen yourself. It is the part only you can write.</>,
+              <>In a survey, put the strongest story first. In either format, check the pictures. Draw another, upload your own, or remove one that doesn’t help.</>,
               <>Choose <strong>Send a test</strong> to see it in your own inbox first.</>,
               <>Choose <strong>Approve for Tuesday</strong>. It goes to your readers on {SEND_WHEN}. If your web page is public, the issue goes on it once it is sent.</>,
               <>Open <To href="/dashboard/publish/linkedin">LinkedIn</To>, pick a story and post it. Ask your team to do the same in their own words.</>,
             ]}
           />
-          <p>The newsletter never goes out without approval. If nobody approves the draft, nobody gets it, and the next Monday brings a new one.</p>
+          <p>The newsletter never goes out without approval. If nobody approves the draft, nobody gets it. The next Monday brings a new survey, while a single-topic issue you haven’t sent stays on for the new week.</p>
         </>
       ),
     },
@@ -35,15 +36,19 @@ export function publishHelp(role: Role): HelpSection[] {
       body: (
         <Terms
           rows={[
+            ['Format', <>Change it for any issue, back and forth. Both are kept, so nothing is lost. <To href="/dashboard/settings/email">Email settings</To> says what each week starts as.</>],
+            ['Choosing a topic', 'Distill suggests up to four from the articles it read lately. Suggest others brings different ones. If you type your own, Distill needs to have read an article about it in the last 45 days. You can add one yourself with Add Feedback on the front page, as a news article.'],
+            ['What it writes', 'The opening, the story, a second story closer to your readers’ work when there is one, and a few links. It uses only published articles, reads each in full where the site allows it, and links to them. Figures and quotes it can’t find in those articles are listed for you to check. Your take, one human moment and the sign-off are left for you.'],
+            ['An issue from a file', <>If you have an issue that was written somewhere else, choose <strong>Load it from a file</strong>. It becomes this week’s draft, or waits for Monday when this week’s has gone out.</>],
             ['Personal take', 'Choose who it is from. Their name and photo show beside it. You can add links, pictures, quotes, lists, code, horizontal lines and other formatting, and readers see it the same way in the email and on the web page. Select a picture to describe it or remove it. First name puts in each reader’s own first name, or “there” when there isn’t one and on the web page. Save it to the draft before you send.'],
             ['How we help', <>When a story is about a problem you solve, a line says how. It only uses features marked ✓ in <To href="/dashboard/product-context">Product Context</To>, so it never promises something you don’t have yet.</>],
-            ['Order of the stories', 'Drag a story by its handle, or select the handle and press the up or down arrow key. The subject line and opening stay as they were written. When another story leads, choose Rewrite the opening to match them to it. That also updates the draft.'],
-            ['Cutting a story', 'Select the × beside a story to leave it out of the email, the web page and new LinkedIn posts. It waits under the others in case you want to put it back. The subject line and opening may still mention it, so choose Rewrite the opening too.'],
-            ['Pictures', 'Up to three in an issue, each inside its own story. Distill draws them in your colour, or you can upload your own: a photo, chart or screenshot that you have the right to use. A tall one is trimmed to a square. If you added a picture to one of your product pages, that shows in place of a drawing.'],
+            ['Order of the stories', 'In a survey, drag a story by its handle, or select the handle and press the up or down arrow key. The subject line and opening stay as they were written. When another story leads, choose Rewrite the opening to match them to it. That also updates the draft.'],
+            ['Cutting a story', 'In a survey, select the × beside a story to leave it out of the email, the web page and new LinkedIn posts. It waits under the others in case you want to put it back. The subject line and opening may still mention it, so choose Rewrite the opening too.'],
+            ['Pictures', 'Up to three in a survey, each inside its own story. A single topic has one under the opening, and you can add more in the text. Distill draws them in your colour, or you can upload your own: a photo, chart or screenshot that you have the right to use. A tall one is trimmed to a square. If you added a picture to one of your product pages, that shows in place of a drawing.'],
             ['Update the draft', 'Changes to the stories and their pictures only reach the draft when you update it. Updating, rewriting the opening or saving a take replaces edits made in Resend.'],
             ['Readers', 'Add people here or in Resend. It is the same list. Anyone who has unsubscribed is skipped.'],
             ['Send a test', 'Sends the waiting draft to up to five addresses, and to nobody else. Save your take first, so the test has it.'],
-            ['When it goes', <><strong>Approve for Tuesday</strong> is the usual way. <strong>Another time</strong> lets you pick a day and hour, and <strong>Send now</strong> sends it straight away. After Tuesday’s send time, only the last two show until Monday’s new draft.</>],
+            ['When it goes', <><strong>Approve for Tuesday</strong> is the usual way. <strong>Another time</strong> lets you pick a day and hour, and <strong>Send now</strong> sends it straight away. After Tuesday’s send time, only the last two show until Monday.</>],
             ['Stopping it', 'Once it is sent, you can’t undo it. Until then, you can stop an approved issue in Resend, which is the service that delivers your email.'],
             ['How it looks', <>Name, contents, colours and social links are in <To href="/dashboard/settings/email">Email settings</To>. You can send yourself a sample from there.</>],
           ]}

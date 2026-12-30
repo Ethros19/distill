@@ -1,0 +1,79 @@
+# Newsletter formats
+
+One newsletter, two formats. Whoever runs Distill chooses one for each issue under **Publish > Newsletter**. **Email settings > Each week starts as** says which one a new week begins with.
+
+| | Single topic | Survey of the week |
+|---|---|---|
+| What it is | One real story in depth | Several stories in short |
+| Who chooses the subject | A person, from Distill's suggestions or their own | Distill, following "What it's about" |
+| Written from | The full articles | The week's summaries |
+| Ready on Monday | Suggestions, and an email that asks for a topic | A draft to review |
+
+The survey is written every week either way, so you can change format back and forth until the issue goes out. Nothing goes out until a person approves it.
+
+## A single-topic issue
+
+In the order of the email:
+
+1. **Opening:** subject, inbox preview, introduction and a picture.
+2. **The story:** each `##` heading starts a new block.
+3. **Personal take:** yours to write. Distill offers questions to get you started, which readers never see.
+4. **Closer to home:** a second story, from your readers' own industry. Left out when there isn't one.
+5. **One human moment:** yours to write.
+6. **Also worth a click:** a few links.
+7. **Sign-off:** yours to write. Distill puts the same words in next time.
+
+An empty part is left out of the email and the web page.
+
+### Where the facts come from
+
+- Only published articles with a public address are used (`rss` and `url` inputs). Emails, calls and customer feedback never are.
+- Suggestions come from the last 10 days. A topic you type is looked for in the last 45.
+- When the stored text is short, Distill opens the article's own page. A site that turns it away leaves only the summary, and the page says so. To give it the full text, paste the article as a news article with **Add Feedback** on the front page, then choose **Write it again**.
+- The AI can only link to articles it was given. Any other address it writes is dropped.
+- Figures and quotes that aren't in the articles are listed above the story for you to check. This finds wrong numbers and made-up quotes. It can't tell whether a sentence without either is right, so read the source before you send.
+
+## An issue that isn't sent
+
+A single-topic issue that is still waiting when the next Monday comes moves into the new week, with your take. A survey is replaced by the new week's.
+
+## Loading an issue from a file
+
+**Load it from a file** takes an issue that was written somewhere else. It becomes this week's draft. When this week's has already gone out, it waits, and Monday's run puts it in the new draft.
+
+The file is JSON. Only `distill`, `headline` and `story` are required.
+
+```json
+{
+  "distill": "issue",
+  "topic": "What it is about",
+  "headline": "The subject line",
+  "preview": "What an inbox shows after it",
+  "intro": "Plain text. Each reader is greeted by name in front of it.",
+  "story": "## A heading\n\nMarkdown, with [links](https://example.com).",
+  "takeHeading": "My take: a heading of your own",
+  "take": "Markdown, 3,000 characters at most",
+  "nearby": "## Closer to home\n\n![What it shows](picture:room)\n\nMarkdown",
+  "moment": "",
+  "links": "",
+  "signoff": "",
+  "picture": { "name": "cover", "alt": "What it shows" },
+  "pictures": {
+    "cover": "data:image/png;base64,...",
+    "room": "data:image/jpeg;base64,..."
+  }
+}
+```
+
+- `picture` is the one under the opening. `(picture:name)` puts one in the text.
+- Pictures are PNG or JPEG, and the whole file 12 MB at most.
+- The take is signed by the person who loads the file.
+
+## For developers
+
+Nothing here needs a database change. An issue is kept in `syntheses.overview.newsletter` (`format`, `topics`, `issue`), and one that waits for its week in the `newsletter_next` setting.
+
+- `src/lib/topic-issue.ts`: the shape of an issue
+- `src/lib/topic-writer.ts` and `src/lib/llm/topic-prompt.ts`: suggesting, finding and writing
+- `src/lib/issue-file.ts`: the file
+- `src/lib/newsletter.ts`: choosing, saving, carrying over and drafting
