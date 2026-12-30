@@ -5,12 +5,14 @@ import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
-import { NewsletterError, getReview, getStoryPictures, type Review } from '@/lib/newsletter'
+import { GONE, NewsletterError, getReview, getStoryPictures, isSettled, type Review } from '@/lib/newsletter'
+import { pageBehind } from '@/lib/issues'
 import { getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
 import { OPEN_COOKIE, parseOpen } from '../sources/lib/open-sections'
 import { NewsletterReview } from './newsletter-review'
+import { PageBehindNotice } from './page-behind'
 
 export const metadata: Metadata = { title: 'Newsletter | Distill' }
 
@@ -43,8 +45,12 @@ export default async function NewsletterPage() {
   const { draft } = result.review
   // Once it has gone out, its pictures can't change
   const pictures = !draft || draft.status === 'draft' ? await getStoryPictures(draft?.html ?? null) : null
+  // Without a draft there is no telling whether it was sent. After the review, which brings the page in step with a newsletter that went out
+  const behind = await pageBehind(isSettled(draft?.status ?? GONE))
 
   return (
+    <>
+    <PageBehindNotice behind={behind} isPublic={page.on} />
     <NewsletterReview
       review={result.review}
       pictures={pictures}
@@ -54,5 +60,6 @@ export default async function NewsletterPage() {
       pageAuthor={page.author}
       readersOpen={parseOpen(jar.get(OPEN_COOKIE)?.value).includes('readers')}
     />
+    </>
   )
 }

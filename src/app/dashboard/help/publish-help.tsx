@@ -60,6 +60,8 @@ export function publishHelp(role: Role): HelpSection[] {
             rows={[
               ['What it’s about', 'Your subject, in a few words. It also decides which stories come first.'],
               ['Correcting an issue', <>Choose <strong>Edit</strong> beside it. You can change the words and links, remove a story or picture, and add a note that tells readers what you put right. Its address stays the same. Emails already sent don’t change.</>],
+              ['Past issues', 'The page lists the last six under the newest one. Once there are more, it also links to a page with every issue by month.'],
+              ['Rebuild the page', 'When the page no longer matches your newsletter, a notice says so on Newsletter and Web page. Rebuild the page brings it up to date. It takes off any issue that was never your newsletter, and leaves an issue you corrected by hand as it is.'],
               ['Signing up', 'New readers confirm from an email before they are added, so nobody can sign up someone else.'],
               ['On your own website', <>Use <strong>Copy for my website</strong> to paste an issue into your blog. Or have your web developer show the page at your own address, then enter it under Address.</>],
             ]}

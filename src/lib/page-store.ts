@@ -9,6 +9,8 @@ import { settings } from './schema'
 const PAGE = 'newsletter_page'
 const PHOTO = 'newsletter_page_photo'
 const ISSUE = 'issue_'
+/** The email that is waiting, or the last one that went out */
+export const DRAFT = 'newsletter_draft'
 
 export interface SavedIssue {
   /** The author's own few sentences */
@@ -33,6 +35,15 @@ async function put(key: string, value: string): Promise<void> {
 
 export const getPage = async (): Promise<PageSettings> => readPage(await get(PAGE))
 export const savePage = (page: PageSettings): Promise<void> => put(PAGE, JSON.stringify(page))
+
+/** The synthesis behind the current newsletter. Null before there is a draft. */
+export async function draftRun(): Promise<string | null> {
+  try {
+    return JSON.parse((await get(DRAFT)) ?? 'null')?.synthesisId ?? null
+  } catch {
+    return null
+  }
+}
 
 function parse(value: string | undefined): SavedIssue {
   try {

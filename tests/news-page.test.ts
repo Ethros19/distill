@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/db', () => ({ db: {} }))
 import { EmailDesignSchema } from '@/lib/email-design'
 import { pickHeadlines, slugFor } from '@/lib/issues'
-import { renderForPasting, renderIssue, renderPage, renderSitemap, type NewsView } from '@/lib/news-html'
+import { renderArchive, renderForPasting, renderIssue, renderPage, renderSitemap, type NewsView } from '@/lib/news-html'
 import { PageSettingsSchema, readPage, takeTitle, type PublishedIssue } from '@/lib/newsletter-page'
 
 const view = (page: object = {}): NewsView => ({
@@ -48,6 +48,20 @@ describe('the front page', () => {
     expect(helps('help', 'help')).toContain('The highlighted ones are where Acme can help.')
   })
 
+  it('links the latest stories, and the lines that are in the issue, to their place in it', () => {
+    const latest = issue({
+      items: [...issue().items, { title: 'Hedges need trimming', what: 'Gardeners charge more.', sources: [] }],
+      also: [{ text: 'Compost prices doubled in Kent.', sources: [] }],
+      read: { count: 9, headlines: [{ title: 'Hedges trimming costs climb', mark: 'help' }, { title: 'Compost prices doubled', mark: 'in' }, { title: 'Something unlike the rest', mark: 'in' }, { title: 'Tulips are down' }] },
+    })
+    const html = renderPage(view(), [latest], NOW)
+    const at = 'https://acme.example/news/2026-12-23-roses'
+    for (const part of [`<a href="${at}#story-1">Roses are up</a>`, `<a href="${at}#story-2">Hedges need trimming</a>`, `<a href="${at}#story-2"><mark>Hedges trimming costs climb</mark></a>`, `<a href="${at}#also"><strong>Compost prices doubled</strong></a>`, `<a href="${at}"><strong>Something unlike the rest</strong></a>`]) expect(html).toContain(part)
+    expect(html).not.toMatch(/<a [^>]*>Tulips are down/)
+    const page = renderIssue(view(), latest)
+    for (const id of ['story-1', 'story-2', 'also']) expect(page).toContain(`id="${id}"`)
+  })
+
   it('works before there is an issue', () => {
     const html = renderPage(view(), [], NOW)
     expect(html).toContain('Gardens, Weekly')
@@ -60,6 +74,37 @@ describe('the front page', () => {
     const own = [...html.matchAll(/(?:href|action|src)="([^"]+)"/g)].map((m) => m[1])
     expect(own.length).toBeGreaterThan(5)
     expect(own.every((url) => url.startsWith('https://acme.example/news'))).toBe(true)
+  })
+})
+
+describe('many issues', () => {
+  // Newest first, a week apart
+  const many = (n: number) => Array.from({ length: n }, (_, i) => issue({ slug: `issue-${i}`, headline: `Headline ${i}`, at: new Date(NOW - i * 7 * 86_400_000).toISOString() }))
+  const rows = (html: string) => html.match(/<h3>Headline/g)?.length ?? 0
+
+  it('lists six past ones, and leads to the rest only when there are more', () => {
+    const [seven, twenty] = [renderPage(view(), many(7), NOW), renderPage(view(), many(20), NOW)]
+    expect([rows(seven), rows(twenty)]).toEqual([6, 6])
+    expect(seven).not.toContain('/news/issues')
+    expect(twenty).toContain('href="https://acme.example/news/issues">All issues')
+    expect(renderSitemap(view(), many(7))).not.toContain('/news/issues')
+    expect(renderSitemap(view(), many(20))).toContain('<loc>https://acme.example/news/issues</loc>')
+  })
+
+  it('has a page with every one by month, leading to each story', () => {
+    const html = renderArchive(view(), many(20))
+    expect(rows(html.replaceAll(/<h3><a [^>]*>/g, '<h3>'))).toBe(20)
+    expect([...html.matchAll(/<h2>([^<]+)</g)].map((m) => m[1])).toEqual(['December 2026', 'November 2026', 'October 2026', 'September 2026', 'August 2026'])
+    expect(html).toContain('<a href="https://acme.example/news/issue-19#story-1">Roses are up</a>')
+    expect(html).toContain('rel="canonical" href="https://acme.example/news/issues"')
+    expect(renderArchive(view(), [])).toContain('There are no issues yet.')
+  })
+
+  it('leads from one issue to three others, never itself', () => {
+    const issues = many(20)
+    const more = renderIssue(view(), issues[1], issues).split('aria-label="More issues"')[1]
+    expect([...more.matchAll(/<li><a [^>]*>([^<]+)/g)].map((m) => m[1])).toEqual(['Headline 0', 'Headline 2', 'Headline 3'])
+    expect(more).toContain('All issues')
   })
 })
 

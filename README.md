@@ -9,7 +9,7 @@ Open-source signal intelligence for product teams. Collects feedback from email,
 
 1. **Collect** -- feedback arrives via email webhook, paste, article URLs, RSS feeds, LinkedIn posts, or Linear events
 2. **Structure** -- AI extracts summary, type, themes, urgency, and domain stream from each input
-3. **Synthesize** -- a weekly cron, or the Run Synthesis button, clusters recent inputs into signals (recurring patterns backed by evidence)
+3. **Synthesize** -- a weekly cron, or Run synthesis now in the settings menu, clusters recent inputs into signals (recurring patterns backed by evidence)
 4. **Deliver** -- digest email goes out, dashboard shows everything, Linear issues get created, MCP server lets you chat with your data
 
 Your data stays on your infrastructure. There is no hosted service.
@@ -282,7 +282,7 @@ Bcrypt password hashing, database-backed rate limiting with escalating lockout, 
 
 ### Paste (in-app)
 
-Click **+ Add Feedback** on the dashboard to paste customer quotes, support tickets, or observations.
+Click **+ Add Feedback** on the dashboard to paste customer quotes, support tickets, or observations. For something published, choose **News article or web page** as the source: it counts as market news, not feedback.
 
 ### URL (in-app)
 

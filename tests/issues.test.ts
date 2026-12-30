@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { authorNow, state } = vi.hoisted(() => ({ authorNow: vi.fn(), state: { saved: new Map<string, Record<string, unknown>>(), run: null as unknown, articles: [] as unknown[] } }))
+const { authorNow, state } = vi.hoisted(() => ({ authorNow: vi.fn(), state: { saved: new Map<string, Record<string, unknown>>(), run: null as unknown, runs: [] as unknown[], draft: null as string | null, articles: [] as unknown[] } }))
 
 vi.mock('@/lib/page-store', () => ({
   getPage: async () => ({}),
@@ -8,9 +8,10 @@ vi.mock('@/lib/page-store', () => ({
   getSavedIssue: async (id: string) => state.saved.get(id) ?? {},
   saveIssue: async (id: string, issue: Record<string, unknown>) => void state.saved.set(id, JSON.parse(JSON.stringify(issue))),
   allSavedIssues: async () => state.saved,
+  draftRun: async () => state.draft,
 }))
 vi.mock('@/lib/db', () => ({
-  db: { select: () => ({ from: () => ({ where: () => ({ limit: async () => (state.run ? [state.run] : []), orderBy: async () => state.articles }) }) }) },
+  db: { select: () => ({ from: () => ({ where: () => ({ limit: async () => (state.run ? [state.run] : []), orderBy: () => Object.assign(Promise.resolve(state.articles), { limit: async () => state.runs }) }) }) }) },
 }))
 vi.mock('@/lib/people', () => ({ authorNow }))
 vi.mock('@/lib/story-pictures', () => ({
@@ -23,7 +24,7 @@ vi.mock('@/lib/weekly-email', () => ({
   publicLinks: async () => new Map([['m1', { url: 'https://news.example/a', label: 'news.example' }]]),
 }))
 
-import { draftIssue, editIssue, followBroadcast, liveIssue, publicIssues, publishByHand, publishIssue, unpublishIssue } from '@/lib/issues'
+import { draftIssue, editIssue, followBroadcast, liveIssue, pageBehind, publicIssues, publishByHand, publishIssue, rebuildPage, unpublishIssue } from '@/lib/issues'
 import { IssueEditSchema } from '@/lib/newsletter-page'
 
 const story = (title: string, market: string[], help?: string) => ({ title, what: 'W', why: 'Y', market, ...(help ? { help, helpFrom: ['Secret: feature'] } : {}) })
@@ -34,6 +35,7 @@ const live = async (now = NOW) => (await publicIssues(now)).map((i) => i.headlin
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW })
   state.saved.clear()
+  Object.assign(state, { runs: [{ id: 'r', headline: 'Roses', createdAt: new Date(NOW) }], draft: 'r' })
   Object.assign(design, { stories: 2, help: true })
   state.articles = [{ id: 'm1', title: 'A published headline', stream: null, feedUrl: 'https://news.example/a' }]
   state.run = { id: 'r', newsletter: { headline: 'Roses', intro: 'I', items: [story('One', ['m1', 'private']), story('Two', [], 'We help'), story('Three', [])], also: [] } }
@@ -148,6 +150,66 @@ describe('correcting an issue', () => {
     expect(fails({ items: [] })).toMatch('Keep at least one story')
     expect(fails({ headline: ' ' })).toBe('Enter a headline.')
     expect(fails({ also: [{ text: 'A', sources: ['javascript:alert(1)'] }] })).toBe('Enter a full web address')
+  })
+})
+
+describe('a page that is behind the newsletter', () => {
+  const change = (patch: object) => Object.assign((state.run as { newsletter: object }).newsletter, patch)
+  const newer = () => state.runs.unshift({ id: 'later', headline: 'Later', createdAt: new Date(NOW + 1) })
+
+  it('says nothing while they match, or before the newsletter is on the page', async () => {
+    expect(await pageBehind(false)).toBeNull()
+    await publishIssue('r')
+    expect(await pageBehind(false)).toBeNull()
+  })
+
+  it.each([['its words', () => change({ headline: 'Tulips' })], ['the order of its stories', () => change({ items: [story('Two', []), story('One', ['m1'])] })], ['the take', () => state.saved.set('r', { ...state.saved.get('r'), take: 'New' })]])('notices a change to %s, and a rebuild keeps its address and day', async (_what, makeChange) => {
+    await publishIssue('r', '2026-12-20T09:00:00.000Z')
+    makeChange()
+    expect(await pageBehind(false)).toMatchObject({ changed: true, onPage: true, extra: [] })
+    await rebuildPage(false)
+    expect(await pageBehind(false)).toBeNull()
+    expect((await publicIssues())[0]).toMatchObject({ slug: '2026-12-20-roses', at: '2026-12-20T09:00:00.000Z' })
+  })
+
+  it('keeps what readers were sent, and what was corrected by hand', async () => {
+    await publishIssue('r')
+    change({ headline: 'Tulips' })
+    expect(await pageBehind(true)).toBeNull()
+    await rebuildPage(true)
+    expect(await live()).toEqual(['Roses'])
+    const { page } = state.saved.get('r') as { page: object }
+    state.saved.set('r', { page: { ...page, editedAt: '2026-12-24T09:00:00.000Z' } })
+    expect(await pageBehind(false)).toBeNull()
+  })
+
+  it('takes off a newer issue that was never the newsletter, keeping its corrections', async () => {
+    await publishIssue('r')
+    const { page } = state.saved.get('r') as { page: object }
+    newer()
+    const later = { ...page, headline: 'Later', slug: 'later', editedAt: '2026-12-24T09:00:00.000Z' }
+    state.saved.set('later', { page: later })
+    expect(await pageBehind(true)).toEqual({ headline: 'Roses', changed: false, onPage: true, extra: [{ id: 'later', headline: 'Later' }] })
+    await rebuildPage(true)
+    expect(await live()).toEqual(['Roses'])
+    expect(state.saved.get('later')).toEqual({ edited: later })
+    expect(await pageBehind(true)).toBeNull()
+    // Sent one day after all, it goes back on as it was corrected
+    await followBroadcast('later', cast('sent', '2026-12-24 08:00:00.000+00'))
+    expect((await publicIssues()).map((i) => i.headline)).toContain('Later')
+  })
+
+  it('never puts on a newsletter that has not been sent, and says nothing when it was taken off by hand', async () => {
+    await publishIssue('r')
+    const { page } = state.saved.get('r') as { page: object }
+    newer()
+    state.saved.set('later', { page })
+    state.saved.set('r', { off: true })
+    expect(await pageBehind(false)).toBeNull()
+    state.saved.set('r', {})
+    expect(await pageBehind(false)).toMatchObject({ onPage: false })
+    await rebuildPage(false)
+    expect(await live()).toEqual([])
   })
 })
 

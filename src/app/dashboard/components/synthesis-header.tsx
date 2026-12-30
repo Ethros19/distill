@@ -2,7 +2,8 @@ import Link from 'next/link'
 import type { Synthesis } from '@/lib/schema'
 import { narrativeHtml } from '@/lib/narrative-html'
 import { Can } from './can'
-import { TriggerButton } from './trigger-button'
+import { AddButtons } from './add-buttons'
+import { RunFirstSynthesis } from './run-synthesis'
 
 function formatDateRange(start: Date, end: Date): string {
   const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
@@ -82,8 +83,12 @@ export function SynthesisHeader({
               </div>
             )}
           </div>
-          <div className="ml-4 shrink-0">
-            <TriggerButton />
+          <div className="ml-4 flex shrink-0 flex-wrap items-center gap-2">
+            {/* The server refuses everyone else too */}
+            <Can role="contentAdmin">
+              <RunFirstSynthesis />
+            </Can>
+            <AddButtons />
           </div>
         </div>
       </div>
@@ -122,7 +127,7 @@ export function SynthesisHeader({
               <span className="ml-1 font-mono text-muted">{synthesisCount}</span>
             </Link>
           )}
-          <TriggerButton />
+          <AddButtons />
         </div>
       </div>
 

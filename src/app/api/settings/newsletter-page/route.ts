@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { EmailDesignSchema } from '@/lib/email-design'
 import { draftIssue, editIssue, liveIssue, newsView, publicIssues, publishByHand, unpublishIssue } from '@/lib/issues'
 import { renderForPasting, renderIssue, renderPage } from '@/lib/news-html'
+import { NewsletterError, matchPage } from '@/lib/newsletter'
 import { IssueEditSchema, PageSettingsSchema, applyEdit } from '@/lib/newsletter-page'
 import { getPhoto, isPhoto, savePage, savePhoto } from '@/lib/page-store'
 import { getEmailDesign, saveEmailDesign } from '@/lib/weekly-email'
@@ -16,6 +17,7 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('photo'), photo: z.string().refine(isPhoto, 'Use a JPG or PNG picture.').nullable() }),
   z.object({ action: z.literal('publish'), id: z.uuid() }),
   z.object({ action: z.literal('remove'), id: z.uuid() }),
+  z.object({ action: z.literal('rebuild') }),
   z.object({ action: z.literal('copy'), id: z.uuid() }),
   z.object({ action: z.literal('preview-issue'), id: z.uuid(), edit: IssueEditSchema }),
   z.object({ action: z.literal('edit'), id: z.uuid(), edit: IssueEditSchema, was: z.string().max(40).nullable() }),
@@ -76,6 +78,9 @@ export async function POST(request: NextRequest) {
       case 'remove':
         await unpublishIssue(body.id, true)
         return NextResponse.json({ ok: true })
+      case 'rebuild':
+        await matchPage()
+        return NextResponse.json({ ok: true })
       case 'copy': {
         const [view, issue] = await Promise.all([newsView(origin), draftIssue(body.id)])
         if (!issue) return NextResponse.json({ error: 'That newsletter is gone. Reload the page.' }, { status: 404 })
@@ -83,6 +88,7 @@ export async function POST(request: NextRequest) {
       }
     }
   } catch (error) {
+    if (error instanceof NewsletterError) return NextResponse.json({ error: error.message }, { status: 409 })
     console.error('[news]', error)
     return NextResponse.json({ error: 'Something went wrong. Try again.' }, { status: 500 })
   }

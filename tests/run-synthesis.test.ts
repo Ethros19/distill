@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { triggerSynthesis } from '@/app/dashboard/components/trigger-button'
+import { triggerSynthesis } from '@/app/dashboard/components/run-synthesis'
 
 // ---------------------------------------------------------------------------
 // Mock fetch
