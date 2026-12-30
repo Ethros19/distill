@@ -66,6 +66,12 @@ export function readPage(saved: string | undefined): PageSettings {
   return PageSettingsSchema.parse({})
 }
 
+/** The words that say what a line is about, cut short so "costs" and "costing" match */
+export const topicsOf = (text: string) => new Set((text.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter((w) => !COMMON.has(w)).map((w) => w.slice(0, 5)))
+const COMMON = new Set(['about', 'after', 'also', 'before', 'best', 'every', 'from', 'have', 'into', 'just', 'more', 'most', 'news', 'over', 'says', 'than', 'that', 'their', 'they', 'this', 'week', 'what', 'when', 'will', 'with', 'your'])
+
+export const sharedTopics = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length
+
 /** One line of the "This week, we read…" list */
 export interface Headline {
   title: string

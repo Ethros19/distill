@@ -3,7 +3,7 @@ import { appUrl } from './app-url'
 import { db } from './db'
 import type { EmailDesign } from './email-design'
 import type { NewsView } from './news-html'
-import { applyEdit, type Headline, type IssueEdit, type PageSettings, type Picture, type PublishedIssue } from './newsletter-page'
+import { applyEdit, sharedTopics, topicsOf, type Headline, type IssueEdit, type PageSettings, type Picture, type PublishedIssue } from './newsletter-page'
 import { allSavedIssues, getPage, getSavedIssue, photoVersion, saveIssue, type SavedIssue } from './page-store'
 import { storyExtras, type StoryExtras } from './story-pictures'
 import { authorNow } from './people'
@@ -33,17 +33,13 @@ const tidy = (title: string) => {
   return line.length <= TITLE_MAX ? line : `${line.slice(0, TITLE_MAX).replace(/\s+\S*$/, '')}…`
 }
 
-/** The words that say what a line is about, cut short so "costs" and "costing" match */
-const topicsOf = (text: string) => new Set((text.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter((w) => !COMMON.has(w)).map((w) => w.slice(0, 5)))
-const COMMON = new Set(['about', 'after', 'also', 'before', 'best', 'every', 'from', 'have', 'into', 'just', 'more', 'most', 'news', 'over', 'says', 'than', 'that', 'their', 'they', 'this', 'week', 'what', 'when', 'will', 'with', 'your'])
-
 /**
  * A newsletter covers many stories under the title of one, so its title can be
  * about something else. A story then goes by its own title.
  */
 function titleFor({ title, what, text, market }: Story, byId: Map<string, Article>): string {
   const about = topicsOf(`${title ?? ''} ${what ?? ''} ${text ?? ''}`)
-  const shared = (candidate: string) => [...topicsOf(candidate)].filter((w) => about.has(w)).length
+  const shared = (candidate: string) => sharedTopics(topicsOf(candidate), about)
   const best = market.flatMap((id) => byId.get(id)?.title ?? []).sort((a, b) => shared(b) - shared(a))[0]
   if (best === undefined) return ''
   return tidy(shared(best) >= 2 ? best : (title ?? '').replace(/\.$/, ''))

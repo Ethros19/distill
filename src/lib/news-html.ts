@@ -1,7 +1,7 @@
 import { NO_NAME, SURFACES, esc, textOn } from './digest'
 import type { EmailDesign } from './email-design'
 import { formatted } from './formatted'
-import { fullName, pageDefaults, takeTitle, type PageSettings, type PublishedIssue, type Source } from './newsletter-page'
+import { fullName, pageDefaults, sharedTopics, takeTitle, topicsOf, type PageSettings, type PublishedIssue, type Source } from './newsletter-page'
 
 /**
  * The newsletter's public pages. Each is one file with its styles inside and
@@ -50,9 +50,10 @@ input[type=email]{flex:1 1 200px;min-height:48px;padding:0 14px;border:1px solid
 .read ul{list-style:disc;padding-left:22px;line-height:1.35;color:var(--soft)}.read li{padding:6px 0}
 .read strong{color:var(--ink);font-weight:600}.read mark{background:var(--mark);color:var(--markink);font-weight:600;padding:2px 5px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .go{display:inline-flex;align-items:center;min-height:44px;margin-top:10px;font-weight:600;font-size:18px}
+.read a{text-decoration:none}.read a :is(strong,mark){-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background .15s,color .15s,box-shadow .15s}.read a:hover :is(strong,mark){background:var(--ink);color:var(--bg)}.read a:hover strong{box-shadow:0 0 0 4px var(--ink)}
 .latest{background:var(--card);border-block:1px solid var(--line);padding-block:clamp(36px,5vw,64px)}
 .latest .w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(24px,5vw,72px)}
-.latest .btn{margin-top:24px}.latest li{padding:14px 0;border-top:1px solid var(--line);font-weight:500}.latest li:last-child{border-bottom:1px solid var(--line)}
+.latest .btn{margin-top:24px}.latest li{border-top:1px solid var(--line);font-weight:500}.latest li a{display:block;padding:14px 0;text-decoration:none;transition:background .15s,color .15s,box-shadow .15s}.latest li a:hover{background:var(--ink);color:var(--bg);box-shadow:-12px 0 var(--ink),12px 0 var(--ink)}.latest li:last-child{border-bottom:1px solid var(--line)}
 .date{font-size:15px;color:var(--soft);margin-bottom:10px}.under{margin-top:16px;color:var(--soft)}
 .how{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(24px,5vw,64px);padding-block:clamp(40px,6vw,76px);align-items:start}
 .how.one{grid-template-columns:minmax(0,1fr)}.how img{width:200px;height:200px;object-fit:cover;border-radius:6px;display:block}
@@ -106,13 +107,29 @@ function signUp({ base, page }: NewsView): string {
 
 const WEEK = 8 * 24 * 60 * 60 * 1000
 
-function readList({ base, company }: NewsView, { read, slug, at }: PublishedIssue, now: number): string {
+const storyId = (n: number) => `story-${n + 1}`
+const ALSO = 'also'
+
+/** Where in the issue the story under this headline is. Empty when no story is clearly the one, so the link opens the issue at its top. */
+function placeOf(title: string, { items, also }: PublishedIssue): string {
+  const about = topicsOf(title)
+  const places = [...items.map((i, n) => ({ id: storyId(n), text: `${i.title} ${i.what}` })), ...also.map(({ text }) => ({ id: ALSO, text }))]
+  const [best] = places.map(({ id, text }) => ({ id, shared: sharedTopics(about, topicsOf(text)) })).sort((x, y) => y.shared - x.shared)
+  return best && best.shared >= 2 ? `#${best.id}` : ''
+}
+
+function readList({ base, company }: NewsView, issue: PublishedIssue, now: number): string {
+  const { read, slug, at } = issue
   if (read.headlines.length === 0) return ''
   const thisWeek = now - Date.parse(at) < WEEK
   const helped = read.headlines.filter((h) => h.mark === 'help').length
   const we = company || 'we'
   const helps = helped === 0 ? '' : `<br>The highlighted ${helped === 1 ? 'one is' : 'ones are'} where ${esc(we)} can help.`
-  const line = ({ title, mark }: PublishedIssue['read']['headlines'][number]) => (mark === 'help' ? `<mark>${esc(title)}</mark>` : mark ? `<strong>${esc(title)}</strong>` : esc(title))
+  const line = ({ title, mark }: PublishedIssue['read']['headlines'][number]) => {
+    if (!mark) return esc(title)
+    const tag = mark === 'help' ? 'mark' : 'strong'
+    return `<a href="${esc(`${base}/${slug}${placeOf(title, issue)}`)}"><${tag}>${esc(title)}</${tag}></a>`
+  }
   return `<div class="read"><h2>${thisWeek ? 'This week' : 'For the latest issue'}, we read ${read.count.toLocaleString('en')} article${read.count === 1 ? '' : 's'}</h2>
 <p><strong>Bold</strong> ones made it into the issue.${helps}</p>
 <ul>${read.headlines.map((h) => `<li>${line(h)}</li>`).join('')}</ul>
@@ -130,7 +147,7 @@ export function renderPage(view: NewsView, issues: PublishedIssue[], now = Date.
   const body = [
     `<section class="w hero${list ? '' : ' one'}"><div><h1>${esc(name)}</h1><p class="lead">${esc(intro)}</p>${signUp(view)}</div>${list}</section>`,
     latest
-      ? `<section class="latest"><div class="w"><div><p class="date">Latest issue, ${date(latest.at)}</p><h2>${esc(latest.headline)}</h2><p class="under">${esc(latest.intro)}</p><a class="btn" href="${esc(`${base}/${latest.slug}`)}">Read this issue</a></div><ul>${latest.items.map((i) => `<li>${esc(i.title)}</li>`).join('')}</ul></div></section>`
+      ? `<section class="latest"><div class="w"><div><p class="date">Latest issue, ${date(latest.at)}</p><h2>${esc(latest.headline)}</h2><p class="under">${esc(latest.intro)}</p><a class="btn" href="${esc(`${base}/${latest.slug}`)}">Read this issue</a></div><ul>${latest.items.map((i, n) => `<li>${a(`${base}/${latest.slug}#${storyId(n)}`, i.title)}</li>`).join('')}</ul></div></section>`
       : '',
     `<section class="w how${photo ? '' : ' one'}">${photo ? `<img src="${esc(`${base}/${photo}`)}" alt="${esc(page.author)}" width="200" height="200">` : ''}<div><h2>Who picks the stories</h2>${who}${typed(page.how || defaults.how)}</div></section>`,
     past.length > 0
@@ -167,7 +184,7 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, others: Publi
   const by = page.author
     ? `<div class="by">${photo ? `<img src="${esc(`${base}/${photo}`)}" alt="" width="44" height="44">` : ''}<span><strong>${esc(page.author)}</strong>${page.role ? `<br>${esc(page.role)}` : ''}</span></div>`
     : ''
-  const stories = issue.items.map((i) => `<section class="story">${storyParts(view, i)}</section>`)
+  const stories = issue.items.map((i, n) => `<section class="story" id="${storyId(n)}">${storyParts(view, i)}</section>`)
   const article = {
     '@context': 'https://schema.org',
     '@type': 'Article',
@@ -182,7 +199,7 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, others: Publi
   const body = `<article><p class="date">${a(base, name)}, ${date(issue.at)}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}${correctionNote(issue)}
 ${issue.take ? `<aside class="take">${takeHead(view, issue)}${formatted(issue.take, { heading: 'h4', firstName: NO_NAME, base })}</aside>` : ''}
 ${stories.join('\n')}
-${issue.also.length > 0 ? `<section class="story"><h2>Also this week</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
+${issue.also.length > 0 ? `<section class="story" id="${ALSO}"><h2>Also this week</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
 <div class="end"><h2>Get the next one by email</h2>${signUp(view)}</div>
 ${others.length > 0 ? `<nav class="more" aria-label="More issues"><h2>More issues</h2><ul>${others.map((o) => `<li>${a(`${base}/${o.slug}`, o.headline)}</li>`).join('')}</ul></nav>` : ''}</article>`
   return shell(

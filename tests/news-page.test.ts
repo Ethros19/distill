@@ -48,6 +48,20 @@ describe('the front page', () => {
     expect(helps('help', 'help')).toContain('The highlighted ones are where Acme can help.')
   })
 
+  it('links the latest stories, and the lines that are in the issue, to their place in it', () => {
+    const latest = issue({
+      items: [...issue().items, { title: 'Hedges need trimming', what: 'Gardeners charge more.', sources: [] }],
+      also: [{ text: 'Compost prices doubled in Kent.', sources: [] }],
+      read: { count: 9, headlines: [{ title: 'Hedges trimming costs climb', mark: 'help' }, { title: 'Compost prices doubled', mark: 'in' }, { title: 'Something unlike the rest', mark: 'in' }, { title: 'Tulips are down' }] },
+    })
+    const html = renderPage(view(), [latest], NOW)
+    const at = 'https://acme.example/news/2026-12-23-roses'
+    for (const part of [`<a href="${at}#story-1">Roses are up</a>`, `<a href="${at}#story-2">Hedges need trimming</a>`, `<a href="${at}#story-2"><mark>Hedges trimming costs climb</mark></a>`, `<a href="${at}#also"><strong>Compost prices doubled</strong></a>`, `<a href="${at}"><strong>Something unlike the rest</strong></a>`]) expect(html).toContain(part)
+    expect(html).not.toMatch(/<a [^>]*>Tulips are down/)
+    const page = renderIssue(view(), latest)
+    for (const id of ['story-1', 'story-2', 'also']) expect(page).toContain(`id="${id}"`)
+  })
+
   it('works before there is an issue', () => {
     const html = renderPage(view(), [], NOW)
     expect(html).toContain('Gardens, Weekly')
