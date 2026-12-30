@@ -16,7 +16,7 @@ export function distillHelp(role: Role): HelpSection[] {
           <Steps
             steps={[
               <><strong>All week, Distill collects.</strong> News and industry newsletters come in on their own. So do your calls and customer feedback, once they are connected.</>,
-              <><strong>On Monday, it makes sense of it all.</strong> This is the weekly synthesis. It picks out what happened in your market and looks for patterns in what customers told you.{admin && <> You can also start one with <strong>Run Synthesis</strong> on the Distillation page.</>}</>,
+              <><strong>On Monday, it makes sense of it all.</strong> This is the weekly synthesis. It picks out what happened in your market and looks for patterns in what customers told you.{admin && <> You can also start one from the settings menu, with <strong>Run synthesis now</strong>.</>}</>,
               <><strong>You read the Distillation.</strong> It takes a few minutes and tells you what changed, why it matters to you and what to do next.</>,
               <><strong>You act on it.</strong> {admin ? 'Work through the signals, and approve the newsletter for Tuesday.' : 'Look into the signals behind a story, or share one on LinkedIn.'}</>,
             ]}
@@ -136,7 +136,7 @@ export function distillHelp(role: Role): HelpSection[] {
       body: (
         <Terms
           rows={[
-            ['The Distillation is old', <>It is written every Monday. The date is at the top of the page. {admin ? 'If it is more than a week old, choose Run Synthesis.' : 'If it is more than a week old, tell an admin.'}</>],
+            ['The Distillation is old', <>It is written every Monday. The date is at the top of the page. {admin ? 'If it is more than a week old, open the settings menu and choose Run synthesis now.' : 'If it is more than a week old, tell an admin.'}</>],
             ['A story isn’t relevant', admin ? <>Say more about your product and customers in <To href="/dashboard/product-context">Product Context</To>. If a source is the problem, remove it in <To href="/dashboard/sources">Sources</To>.</> : 'Tell an admin. They can change what Distill looks for.'],
             ['A fact looks wrong', 'Each story lists its sources. Open them and check before you repeat it. Distill is written by AI and can make mistakes.'],
             admin ? ['News has stopped coming in', <>Open <To href="/dashboard/sources">Sources</To> and look at Source doctor. It says what is broken and offers a fix.</>] : null,

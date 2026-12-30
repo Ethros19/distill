@@ -4,6 +4,8 @@ import { useState, useRef, useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { hasRole, type Role } from '@/lib/permissions'
+import { RunMessage, useRunSynthesis } from './run-synthesis'
+import { SynthesisOverlay } from './synthesis-overlay'
 
 interface Item {
   href: string
@@ -123,6 +125,7 @@ export function SettingsDropdown({ role }: { role: Role }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const pathname = usePathname()
+  const { running, message, run } = useRunSynthesis()
   const isCurrent = ({ href }: Item) => (href === '/dashboard/settings' ? pathname === href : pathname.startsWith(href))
   const groups = [
     { label: 'Your company', items: COMPANY.filter((i) => hasRole(role, i.role)) },
@@ -172,7 +175,7 @@ export function SettingsDropdown({ role }: { role: Role }) {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-1 w-48 divide-y divide-edge rounded-lg border border-edge bg-panel shadow-lg">
+        <div className="absolute right-0 top-full mt-1 w-56 divide-y divide-edge rounded-lg border border-edge bg-panel shadow-lg">
           {groups.map((group) => (
             <div key={group.label} role="group" aria-label={group.label} className="py-1.5">
               <p aria-hidden="true" className="px-3 pb-1 pt-1 text-xs text-muted">{group.label}</p>
@@ -194,8 +197,29 @@ export function SettingsDropdown({ role }: { role: Role }) {
               ))}
             </div>
           ))}
+          {hasRole(role, 'contentAdmin') && (
+            <div className="py-1.5">
+              <button
+                type="button"
+                // Stays open, or opens again, when there is something to say
+                onClick={async () => setOpen(!(await run()))}
+                disabled={running}
+                className="flex w-full items-start gap-2 px-3 py-2 text-left text-sm text-dim transition-colors hover:bg-panel-alt hover:text-ink disabled:opacity-50"
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="mt-[3px] shrink-0">
+                  <path d="M13.5 8a5.5 5.5 0 11-1.6-3.9M13.5 1.75v3h-3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span>
+                  Run synthesis now
+                  <span className="mt-0.5 block text-xs text-muted">It also runs every Monday</span>
+                </span>
+              </button>
+              <RunMessage message={message} className="px-3 pb-2" />
+            </div>
+          )}
         </div>
       )}
+      <SynthesisOverlay active={running} />
     </div>
   )
 }
