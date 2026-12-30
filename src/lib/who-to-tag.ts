@@ -1,11 +1,10 @@
 import { inArray } from 'drizzle-orm'
 import { db } from './db'
-import { FEED_HEADERS } from './feed-fetch'
 import { decodeEntities } from './forwarded-email'
 import { parseLinkedInArticleUrl } from './linkedin'
+import { readPage } from './read-page'
 import { inputs } from './schema'
 import { NEWS_SOURCES } from './source-roles'
-import { parseWebsite } from './website-scan'
 
 /**
  * Who a LinkedIn post can tag: the publications behind its stories, and their
@@ -28,7 +27,6 @@ export interface Tag {
 const MAX_ARTICLES = 20
 const MAX_WRITERS = 2
 const MAX_NAME = 60
-const MAX_HOPS = 3
 /** Sites that publish for others, whose own page is never the one to tag */
 const HOSTS = new Set(['substack', 'beehiiv', 'medium', 'wordpress', 'ghost', 'blogspot', 'github', 'webflow', 'wixsite'])
 const NOT_A_PERSON = /\b(admin|author|staff|team|editor|editorial|editors|desk|guest|contributor|news|press|newsroom|sponsored|partner)\b/i
@@ -106,31 +104,6 @@ function writersOf(html: string, site: string): Tag[] {
     people.set(key(name), { name, kind: 'person', at: site, found: Boolean(own), url: own ? `https://www.linkedin.com/${own.path}/` : search('people', `${name} ${site}`) })
   }
   return [...people.values()].slice(0, MAX_WRITERS)
-}
-
-/** Reads one public page. Each redirect is checked, so an article can't lead to a private address. */
-async function readPage(address: string): Promise<{ url: URL; html: string } | null> {
-  try {
-    let url = parseWebsite(address)
-    const signal = AbortSignal.timeout(6_000)
-    for (let hop = 0; hop <= MAX_HOPS; hop++) {
-      const res = await fetch(url, { headers: { ...FEED_HEADERS, Accept: 'text/html' }, redirect: 'manual', signal })
-      const next = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null
-      if (next) {
-        await res.body?.cancel()
-        url = parseWebsite(new URL(next, url).toString())
-        continue
-      }
-      if (!res.ok || !(res.headers.get('content-type') ?? '').includes('html')) {
-        await res.body?.cancel()
-        return null
-      }
-      return { url, html: await res.text() }
-    }
-  } catch {
-    // Down, slow or private: the feed's own name is used
-  }
-  return null
 }
 
 /** The publication's page, by its address. Null unless it is clearly theirs. */
