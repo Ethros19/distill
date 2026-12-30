@@ -1,0 +1,245 @@
+import type { SQL } from 'drizzle-orm'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fakeResend } from './helpers/fake-resend'
+
+const { store, writeTopicIssue, hooks } = vi.hoisted(() => ({ store: new Map<string, string>(), writeTopicIssue: vi.fn(), hooks: { beforeUpdate: null as null | (() => void) } }))
+
+/** The settings table, in memory. There are no weekly runs. */
+vi.mock('@/lib/db', async () => {
+  const { PgDialect } = await vi.importActual<typeof import('drizzle-orm/pg-core')>('drizzle-orm/pg-core')
+  const dialect = new PgDialect()
+  const read = (where: SQL) => {
+    const { sql, params } = dialect.sqlToQuery(where)
+    if (!sql.includes('"settings"')) return []
+    const keys = sql.includes('left(') ? [...store.keys()].filter((k) => k.startsWith(String(params[1]))) : params.map(String).filter((k) => store.has(k))
+    return keys.map((key) => ({ key, value: store.get(key)!, updatedAt: new Date(0), at: new Date(0) }))
+  }
+  const chain = (rows: unknown[]): object => Object.assign(Promise.resolve(rows), { orderBy: () => chain(rows), limit: () => chain(rows) })
+  return {
+    db: {
+      select: () => ({ from: () => ({ where: (where: SQL) => chain(read(where)) }) }),
+      insert: () => ({ values: ({ key, value }: { key: string; value: string }) => Object.assign(Promise.resolve(void (store.has(key) || store.set(key, value))), { onConflictDoUpdate: async () => void store.set(key, value) }) }),
+      delete: () => ({ where: async (where: SQL) => void store.delete(String(dialect.sqlToQuery(where).params[0])) }),
+      update: () => ({
+        set: ({ value }: { value: string }) => ({
+          where: (where: SQL) => ({
+            returning: async () => {
+              hooks.beforeUpdate?.()
+              hooks.beforeUpdate = null
+              const [key, was] = dialect.sqlToQuery(where).params.map(String)
+              if (store.get(key) !== was) return []
+              store.set(key, value)
+              return [{ key }]
+            },
+          }),
+        }),
+      }),
+    },
+  }
+})
+vi.mock('@/lib/integration-config', () => ({ getEmailConfig: async () => ({ apiKey: 're_test', from: 'news@acme.example' }) }))
+vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }), publicAbout: () => 'Acme' }))
+vi.mock('@/lib/people', () => ({ getPerson: async (id: string) => ({ id, name: 'Ana', photo: null }), renamePerson: vi.fn(), authorNow: async (by: object) => by }))
+vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({}) }))
+vi.mock('@/lib/stream-config', () => ({ getStreams: async () => [] }))
+vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => '' }))
+vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => '' }))
+vi.mock('@/lib/topic-writer', () => ({ TopicError: class TopicError extends Error {}, writeTopicIssue, draw: vi.fn(), loadArticles: async () => [], suggestTopics: vi.fn() }))
+
+import { approveExtra, currentExtras, deleteExtra, draftExtra, listExtras, loadExtra, moveExtras, nameExtra, saveExtraTake, saveExtraWords, startBlank, startExtra, testExtra, viewExtra, writeExtra } from '@/lib/extra-issues'
+import { getExtra } from '@/lib/extra-store'
+import { listIssues, publicIssues } from '@/lib/issues'
+import { chooseList } from '@/lib/newsletter'
+import { getSavedIssue } from '@/lib/page-store'
+
+const SITE = 'https://distill.example'
+const words = { headline: 'Rates are up', preview: '', intro: 'I', story: '## Why\n\nMany reasons.', nearby: '', moment: '', links: '', signoff: 'Bye' }
+const WEEKLY = JSON.stringify({ broadcastId: 'weekly', synthesisId: 'run' })
+let resend: ReturnType<typeof fakeResend>
+
+const view = async (id: string) => (await viewExtra(id, JSON.parse(JSON.stringify(store.get('newsletter_segment_id') ?? null))))!
+async function written(label = 'Special issue: Q4 trends') {
+  const id = await startExtra(label)
+  await loadExtra(id, { ...words, topic: '', takeHeading: '', take: '', photoAlt: '' }, 'u1', SITE)
+  return id
+}
+
+beforeEach(() => {
+  store.clear()
+  hooks.beforeUpdate = null
+  resend = fakeResend()
+  resend.state.segments.push({ id: 'list', name: 'Readers' })
+  resend.state.contacts.push({ id: 'c1', email: 'sam@acme.example', unsubscribed: false, segments: ['list', 'other'] }, { id: 'c2', email: 'left@acme.example', unsubscribed: true, segments: ['list'] })
+  resend.state.broadcasts.push({ id: 'weekly', status: 'draft', scheduled_at: null, sent_at: null, subject: 'The week', html: '<p>The week</p>', segment_id: 'list' })
+  store.set('newsletter_segment_id', 'list')
+  store.set('newsletter_draft', WEEKLY)
+  writeTopicIssue.mockReset().mockResolvedValue({ ...words, topic: 'rates', questions: [], market: [], sources: [], check: [], by: 'distill', writtenAt: 'w', savedAt: 's' })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const { status, json } = resend.handle(init.method ?? 'GET', url, init.body ? JSON.parse(String(init.body)) : undefined)
+    return new Response(JSON.stringify(json), { status, headers: { 'content-type': 'application/json' } })
+  })
+  return () => vi.unstubAllGlobals()
+})
+
+describe('an extra issue', () => {
+  it('gets a draft of its own, and leaves the weekly one alone', async () => {
+    const id = await startExtra('Special issue: Q4 <trends>')
+    await writeExtra(id, 'why are rates up?', SITE)
+    const { draft, behind } = await view(id)
+    expect(draft).toMatchObject({ subject: 'Rates are up', status: 'draft', ownList: true })
+    expect(behind).toBe(false)
+    // The name stands where the dates would be
+    expect(draft!.html).toContain('Special issue: Q4 &lt;trends&gt;')
+    expect(resend.state.broadcasts[0]).toMatchObject({ id: 'weekly', subject: 'The week', status: 'draft' })
+    expect(store.get('newsletter_draft')).toBe(WEEKLY)
+    expect(store.has('newsletter_next')).toBe(false)
+    expect(resend.state.sent).toEqual([])
+  })
+
+  it('has no draft until there is something to read', async () => {
+    const id = await startExtra('Special issue')
+    await startBlank(id)
+    await saveExtraTake(id, 'Mine', SITE, { id: 'u1', name: '' }, '')
+    expect(await view(id)).toMatchObject({ written: false, draft: null, take: { take: 'Mine' } })
+    await expect(draftExtra(id, SITE)).rejects.toThrow('Write a subject line')
+    await saveExtraWords(id, words, (await getExtra(id))!.issue!.savedAt, SITE)
+    expect((await view(id)).draft!.html).toContain('Mine')
+  })
+
+  it('can wait beside another', async () => {
+    const [a, b] = [await written('One'), await written('Two')]
+    expect((await view(a)).draft!.id).not.toBe((await view(b)).draft!.id)
+    expect((await listExtras()).map((r) => [r.label, r.state])).toEqual(expect.arrayContaining([['One', 'draft'], ['Two', 'draft']]))
+  })
+
+  it('goes to the readers only when a person sends it, and then onto the web page', async () => {
+    const id = await written()
+    await approveExtra(id, (await view(id)).draft!.version)
+    expect(resend.state.sent).toEqual([{ id: (await getExtra(id))!.broadcastId, to: ['sam@acme.example'] }])
+    expect(await publicIssues(Date.now() + 1000)).toMatchObject([{ headline: 'Rates are up', label: 'Special issue: Q4 trends', read: { count: 0, headlines: [] } }])
+    expect(await listIssues(Date.now() + 1000)).toMatchObject([{ id, label: 'Special issue: Q4 trends', state: 'live' }])
+    expect(await view(id)).toMatchObject({ out: true })
+    for (const change of [saveExtraTake(id, 'Late', SITE, null, ''), nameExtra(id, 'X', SITE), writeExtra(id, 'other', SITE), draftExtra(id, SITE), deleteExtra(id)]) await expect(change).rejects.toThrow('already been sent')
+    expect(resend.state.sent).toHaveLength(1)
+  })
+
+  it('goes on the web page at the time it is scheduled for', async () => {
+    const id = await written()
+    const at = new Date(Date.now() + 3_600_000).toISOString()
+    await approveExtra(id, (await view(id)).draft!.version, at)
+    expect(await publicIssues()).toEqual([])
+    expect(await listExtras()).toMatchObject([{ state: 'scheduled', at }])
+    // Cancelled in Resend, it can be changed and scheduled again
+    Object.assign(resend.state.broadcasts.at(-1)!, { status: 'draft', scheduled_at: null })
+    await listExtras()
+    expect((await getSavedIssue(id)).page).toBeUndefined()
+    await nameExtra(id, 'Another name', SITE)
+    expect((await view(id)).draft!.html).toContain('Another name')
+  })
+
+  it("isn't sent when it changed after it was read, or the draft is behind", async () => {
+    const id = await written()
+    const { version } = (await view(id)).draft!
+    await saveExtraWords(id, { ...words, headline: 'New' }, (await getExtra(id))!.issue!.savedAt, SITE)
+    await expect(approveExtra(id, version)).rejects.toThrow('changed after you opened')
+    resend.state.restricted = true
+    await expect(saveExtraTake(id, 'Mine', SITE, null, '')).rejects.toThrow()
+    resend.state.restricted = false
+    // Resend was down for a moment, so the take is saved and the draft doesn't have it
+    const saved = await getSavedIssue(id)
+    store.set(`issue_${id}`, JSON.stringify({ ...saved, take: 'Mine' }))
+    const now = await view(id)
+    expect(now.behind).toBe(true)
+    await expect(approveExtra(id, now.draft!.version)).rejects.toThrow('before your latest changes')
+    expect(resend.state.sent).toEqual([])
+  })
+
+  it("isn't sent twice when Resend no longer has it", async () => {
+    const id = await written()
+    await approveExtra(id, (await view(id)).draft!.version)
+    resend.state.broadcasts.pop()
+    await expect(draftExtra(id, SITE)).rejects.toThrow('already been sent')
+    expect(await view(id)).toMatchObject({ out: true, draft: null })
+  })
+
+  it('can be drafted again when its draft was deleted or cancelled in Resend', async () => {
+    const id = await written()
+    Object.assign(resend.state.broadcasts.at(-1)!, { status: 'canceled' })
+    expect(await view(id)).toMatchObject({ behind: true, out: false })
+    await draftExtra(id, SITE)
+    resend.state.broadcasts.pop()
+    expect(await view(id)).toMatchObject({ behind: true, out: false, draft: null })
+    await draftExtra(id, SITE)
+    expect(await view(id)).toMatchObject({ behind: false, draft: { status: 'draft' } })
+  })
+
+  it("isn't taken for sent when it was deleted in Resend before its time", async () => {
+    const id = await written()
+    await approveExtra(id, (await view(id)).draft!.version, new Date(Date.now() + 3_600_000).toISOString())
+    expect((await getSavedIssue(id)).page?.scheduled).toBe(true)
+    resend.state.broadcasts.pop()
+    expect(await listExtras()).toMatchObject([{ state: 'draft' }])
+    expect((await getSavedIssue(id)).page).toBeUndefined()
+    // Still so once that time has passed
+    expect((await getExtra(id))!.approvedAt).toBeUndefined()
+    expect((await view(id)).out).toBe(false)
+  })
+
+  it('keeps what was written when Resend is down', async () => {
+    const id = await startExtra('Special issue')
+    resend.state.restricted = true
+    await writeExtra(id, 'why are rates up?', SITE)
+    resend.state.restricted = false
+    expect(await view(id)).toMatchObject({ written: true, behind: true, draft: null })
+  })
+
+  it('starts the next one with the same sign-off', async () => {
+    await written()
+    const id = await startExtra('Another')
+    await startBlank(id)
+    expect((await getExtra(id))!.issue!.signoff).toBe('Bye')
+  })
+
+  it('never saves over what someone else saved meanwhile', async () => {
+    const id = await written()
+    const { savedAt } = (await getExtra(id))!.issue!
+    const key = `extra_issue_${id}`
+    hooks.beforeUpdate = () => {
+      const other = JSON.parse(store.get(key)!)
+      store.set(key, JSON.stringify({ ...other, issue: { ...other.issue, headline: 'Theirs', savedAt: 'later' } }))
+    }
+    await expect(saveExtraWords(id, { ...words, headline: 'Mine' }, savedAt, SITE)).rejects.toThrow('changed after you opened the page')
+    expect((await getExtra(id))!.issue!.headline).toBe('Theirs')
+  })
+
+  it('sends a test to the addresses given and nobody else', async () => {
+    const id = await written()
+    expect(await testExtra(id, ['me@acme.example'], SITE)).toBe(1)
+    expect(resend.state.emails).toMatchObject([{ to: 'me@acme.example' }])
+    expect(resend.state.sent).toEqual([])
+  })
+
+  it('follows the list when another is chosen', async () => {
+    const id = await written()
+    resend.state.segments.push({ id: 'other', name: 'Other' })
+    await chooseList('other')
+    await moveExtras()
+    expect((await viewExtra(id, 'other'))!.draft!.ownList).toBe(true)
+  })
+
+  it('is deleted with its take and its draft', async () => {
+    const id = await written()
+    await saveExtraTake(id, 'Mine', SITE, null, '')
+    await deleteExtra(id)
+    expect(await viewExtra(id, 'list')).toBeNull()
+    expect([...store.keys()].filter((k) => k.includes(id))).toEqual([])
+    expect(resend.state.broadcasts.map((b) => b.id)).toEqual(['weekly'])
+  })
+
+  it('leaves the row of issues two weeks after it was sent', () => {
+    const now = Date.parse('2027-02-01T00:00:00Z')
+    const row = (id: string, state: 'draft' | 'sent', at: string | null) => ({ id, label: '', headline: '', state, at })
+    expect(currentExtras([row('old', 'sent', '2027-01-01T00:00:00Z'), row('new', 'sent', '2027-01-30T00:00:00Z'), row('draft', 'draft', null)], now).map((r) => r.id)).toEqual(['new', 'draft'])
+  })
+})

@@ -2,6 +2,7 @@ import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import { appUrl } from './app-url'
 import { db } from './db'
 import type { EmailDesign } from './email-design'
+import { allExtras, asNewsletter, getExtra } from './extra-store'
 import type { NewsView } from './news-html'
 import { applyEdit, sharedTopics, topicsOf, type Headline, type IssueEdit, type PageSettings, type Picture, type PublishedIssue } from './newsletter-page'
 import { allSavedIssues, draftRun, getPage, getSavedIssue, photoVersion, saveIssue, type SavedIssue } from './page-store'
@@ -106,7 +107,11 @@ export function slugFor(at: string, headline: string): string {
   return [at.slice(0, 10), short].filter(Boolean).join('-')
 }
 
-type Run = Pick<Synthesis, 'id' | 'periodStart' | 'periodEnd' | 'createdAt'> & { newsletter: NonNullable<NonNullable<Synthesis['overview']>['newsletter']> }
+type Run = Pick<Synthesis, 'id' | 'periodStart' | 'periodEnd' | 'createdAt'> & {
+  newsletter: NonNullable<NonNullable<Synthesis['overview']>['newsletter']>
+  /** Only for an extra issue */
+  label?: string
+}
 
 /** Only the part of a synthesis that is meant to be published */
 const RUN = {
@@ -120,7 +125,11 @@ const hasNewsletter = sql`jsonb_typeof(${syntheses.overview} -> 'newsletter') = 
 
 async function getRun(id: string): Promise<Run | null> {
   const [run] = await db.select(RUN).from(syntheses).where(and(eq(syntheses.id, id), hasNewsletter)).limit(1)
-  return run ?? null
+  if (run) return run
+  const extra = await getExtra(id)
+  if (!extra?.issue?.headline) return null
+  const createdAt = new Date(extra.createdAt)
+  return { id, periodStart: createdAt, periodEnd: createdAt, createdAt, label: extra.label, newsletter: asNewsletter(extra.issue) }
 }
 
 const pictureOf = ({ picture }: StoryExtras = {}): { picture?: Picture } => (picture ? { picture: { kind: picture.kind, path: picture.src, alt: picture.alt } } : {})
@@ -142,20 +151,22 @@ const takeOf = async (saved: SavedIssue) => (saved.take ? { take: saved.take, ..
 /** The same for an issue about one story */
 async function freezeTopic(run: Run, issue: TopicIssue, design: EmailDesign, at: string, saved: SavedIssue): Promise<PublishedIssue> {
   const picture = topicPicture(issue, design, '')
-  const articles = await articlesFor(run)
+  // An extra issue doesn't come from one week's reading, so it doesn't say how much was read
+  const articles = run.label ? [] : await articlesFor(run)
   const { headline, intro, story, nearby, moment, links, signoff } = issue
   // One line for each article behind it
   const stories = issue.sources.map((s) => ({ title: s.title, market: [s.id] }))
   return {
     slug: saved.page?.slug ?? slugFor(at, headline),
     at,
+    ...(run.label ? { label: run.label } : {}),
     headline,
     intro,
     ...(await takeOf(saved)),
     items: [],
     also: [],
     topic: { story, nearby, moment, links, signoff, ...(picture ? { picture: { kind: picture.kind, path: picture.src, alt: picture.alt } } : {}), ...(saved.take && saved.takeHeading ? { takeHeading: saved.takeHeading } : {}) },
-    read: { count: articles.length, headlines: pickHeadlines(articles, stories) },
+    read: { count: articles.length, headlines: run.label ? [] : pickHeadlines(articles, stories) },
   }
 }
 
@@ -264,6 +275,8 @@ export async function publicIssues(now = Date.now()): Promise<PublishedIssue[]> 
 export interface IssueRow {
   id: string
   headline: string
+  /** What an extra issue is called */
+  label?: string
   /** When it went on the page, or when it was written */
   date: string
   state: 'live' | 'scheduled' | 'off'
@@ -272,16 +285,15 @@ export interface IssueRow {
 
 /** Recent newsletters, and every one on the page */
 export async function listIssues(now = Date.now()): Promise<IssueRow[]> {
-  const [runs, saved] = await Promise.all([
-    recentRuns(),
-    allSavedIssues(),
-  ])
+  const [runs, saved, extras] = await Promise.all([recentRuns(), allSavedIssues(), allExtras()])
+  const labels = new Map(extras.map((e) => [e.id, e.label]))
   const rows = new Map<string, IssueRow>(runs.map((r) => [r.id, { id: r.id, headline: r.headline, date: r.createdAt.toISOString(), state: 'off' }]))
+  for (const { id, issue, createdAt } of extras) if (issue?.headline) rows.set(id, { id, headline: issue.headline, date: createdAt, state: 'off' })
   for (const [id, { page, edited }] of saved) {
     if (edited) rows.set(id, { id, headline: edited.headline, date: edited.at, state: 'off' })
     if (page) rows.set(id, { id, headline: page.headline, date: page.at, slug: page.slug, state: Date.parse(page.at) <= now ? 'live' : 'scheduled' })
   }
-  return [...rows.values()].sort((a, b) => b.date.localeCompare(a.date))
+  return [...rows.values()].map((row) => (labels.has(row.id) ? { ...row, label: labels.get(row.id) } : row)).sort((a, b) => b.date.localeCompare(a.date))
 }
 
 /** Newsletters written lately, newest first */

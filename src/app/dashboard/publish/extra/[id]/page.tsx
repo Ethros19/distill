@@ -1,0 +1,46 @@
+export const dynamic = 'force-dynamic'
+
+import type { Metadata } from 'next'
+import { notFound, redirect } from 'next/navigation'
+import { z } from 'zod'
+import { getCurrentAccess } from '@/lib/current-access'
+import { currentExtras, listExtras, viewExtra } from '@/lib/extra-issues'
+import { getPage } from '@/lib/page-store'
+import { listPeople } from '@/lib/people'
+import { hasRole } from '@/lib/permissions'
+import { IssueNav } from '../../issue-nav'
+import { Problem, loadReview } from '../../review'
+import { ExtraReview } from '../extra-review'
+
+export const metadata: Metadata = { title: 'Extra issue | Distill' }
+
+export default async function ExtraIssuePage({ params }: { params: Promise<{ id: string }> }) {
+  const access = await getCurrentAccess()
+  if (!access) redirect('/login')
+  if (!hasRole(access.role, 'contentAdmin')) redirect('/dashboard/publish/linkedin')
+  const { id } = await params
+  if (!z.uuid().safeParse(id).success) notFound()
+  const result = await loadReview()
+  if ('problem' in result) return <Problem text={result.problem} integrations={hasRole(access.role, 'accountAdmin')} />
+  const { review } = result
+  const [extra, rows, page, people] = await Promise.all([viewExtra(id, review.listId), listExtras(), getPage(), listPeople()])
+  if (!extra) notFound()
+  const weekly = review.draft?.scheduledAt ?? review.draft?.sentAt ?? null
+  const others = rows.flatMap((r) => (r.id !== id && r.at ? [{ name: r.label, at: r.at }] : []))
+
+  return (
+    <div className="space-y-6 sm:space-y-8">
+      <IssueNav extras={currentExtras(rows)} current={id} />
+      <ExtraReview
+        extra={extra}
+        readers={review.readers.filter((r) => !r.unsubscribed).length}
+        sends={[...others, ...(weekly ? [{ name: 'Your weekly issue', at: weekly }] : [])]}
+        weekly={weekly}
+        people={people}
+        you={access.userId}
+        yourEmail={access.email}
+        pageAuthor={page.author}
+      />
+    </div>
+  )
+}

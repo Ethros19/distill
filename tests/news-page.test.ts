@@ -4,7 +4,7 @@ vi.mock('@/lib/db', () => ({ db: {} }))
 import { EmailDesignSchema } from '@/lib/email-design'
 import { pickHeadlines, slugFor } from '@/lib/issues'
 import { renderArchive, renderForPasting, renderIssue, renderPage, renderSitemap, type NewsView } from '@/lib/news-html'
-import { PageSettingsSchema, readPage, takeTitle, type PublishedIssue } from '@/lib/newsletter-page'
+import { IssueEditSchema, PageSettingsSchema, applyEdit, readPage, takeTitle, type PublishedIssue } from '@/lib/newsletter-page'
 
 const view = (page: object = {}): NewsView => ({
   page: PageSettingsSchema.parse({ author: 'Ana Lima', role: 'founder of Acme', ...page }),
@@ -219,4 +219,30 @@ it('makes a readable address', () => {
   expect(slugFor('2026-12-23T09:00:00Z', "Rising costs, AI quotes & what's café")).toBe('2026-12-23-rising-costs-ai-quotes-whats-cafe')
   expect(slugFor('2026-12-23T09:00:00Z', 'word '.repeat(40)).length).toBeLessThanOrEqual(71)
   expect(slugFor('2026-12-23T09:00:00Z', '日本')).toBe('2026-12-23')
+})
+
+describe('an extra issue', () => {
+  const special = issue({ slug: 'special', headline: 'The quarter', at: '2026-12-24T08:00:00.000Z', label: 'Special issue: <Q4>', items: [], topic: { story: '## One\n\nText', nearby: '', moment: '', links: '', signoff: '' }, read: { count: 0, headlines: [] } })
+
+  it('goes by its name on the front page, in the archive and on its own page', () => {
+    for (const html of [renderPage(view(), [special, issue()], NOW), renderPage(view(), [issue(), special], NOW), renderArchive(view(), [special]), renderIssue(view(), special)]) {
+      expect(html).toContain('Special issue: &lt;Q4&gt;')
+      expect(html).not.toContain('<Q4>')
+    }
+    expect(renderIssue(view(), issue())).toContain('23 December 2026</p>')
+  })
+
+  it('leaves what was read to the last weekly issue', () => {
+    const html = renderPage(view(), [special, issue()], NOW)
+    expect(html).toContain('This week, we read 212 articles')
+    expect(html).toContain('/2026-12-23-roses">Read this week')
+    expect(renderPage(view(), [special, issue()], NOW + 20 * 86_400_000)).toContain('For the last weekly issue, we read 212 articles')
+    expect(renderPage(view(), [special], NOW)).not.toContain('we read')
+  })
+
+  it('keeps its name when it is corrected', () => {
+    const { headline, intro, also, topic } = special
+    const edit = IssueEditSchema.parse({ headline, intro, correction: '', take: '', items: [], also, headlines: [], topic: { ...topic, picture: false } })
+    expect(applyEdit(special, edit).label).toBe('Special issue: <Q4>')
+  })
 })

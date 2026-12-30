@@ -102,6 +102,9 @@ export function fakeResend() {
         Object.assign(found, body?.scheduled_at ? { status: 'scheduled', scheduled_at: body.scheduled_at } : { status: 'sent', sent_at: new Date().toISOString() })
       } else if (method === 'PATCH') {
         for (const [field, value] of Object.entries(body)) if (value !== undefined) found[field] = value
+      } else if (method === 'DELETE') {
+        state.broadcasts = state.broadcasts.filter((b) => b !== found)
+        return ok({ object: 'broadcast', id: found.id, deleted: true })
       }
       return ok(found)
     }

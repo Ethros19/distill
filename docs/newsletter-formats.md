@@ -69,11 +69,23 @@ The file is JSON. Only `distill`, `headline` and `story` are required.
 - Pictures are PNG or JPEG, and the whole file 12 MB at most.
 - The take is signed by the person who loads the file, or by the author named on the web page when Distill has no name for them.
 
+## Extra issues
+
+**New issue** starts one beside the weekly issue, on any day, such as a special on the quarter. There can be several at once.
+
+- It starts from a topic, a file or a blank page, and always tells one story. There is no survey.
+- Its name, such as "Special issue: Q4 trends", stands where a weekly issue has its dates, in the email and on the web page.
+- It goes to the same readers, with the same steps: edit, take, test, then send or schedule. Someone who unsubscribes from one leaves both.
+- It waits until a person sends it. Monday's run doesn't replace it, move it or count it as the week's issue.
+- Distill warns when two issues would go out less than a day apart. It doesn't stop you.
+- LinkedIn posts still come from the weekly issue.
+
 ## For developers
 
-Nothing here needs a database change. An issue is kept in `syntheses.overview.newsletter` (`format`, `topics`, `issue`), and one that waits for its week in the `newsletter_next` setting.
+Nothing here needs a database change. The week's issue is kept in `syntheses.overview.newsletter` (`format`, `topics`, `issue`), and one that waits for its week in the `newsletter_next` setting. An extra issue has a setting of its own, `extra_issue_<id>`. The take and the web page of either are in `issue_<id>`.
 
 - `src/lib/topic-issue.ts`: the shape of an issue
 - `src/lib/topic-writer.ts` and `src/lib/llm/topic-prompt.ts`: suggesting, finding and writing
 - `src/lib/issue-file.ts`: the file
+- `src/lib/extra-store.ts` and `src/lib/extra-issues.ts`: issues beside the weekly one
 - `src/lib/newsletter.ts`: choosing, saving, carrying over and drafting

@@ -13,7 +13,8 @@ import { authorNow } from './people'
 import { inputs, settings, signals, syntheses, type Synthesis } from './schema'
 import { ARTICLE_SOURCES } from './source-roles'
 import { storyExtras, topicPicture } from './story-pictures'
-import { isTopicWeek, needsTopic } from './topic-issue'
+import { isTopicWeek, needsTopic, type TopicIssue } from './topic-issue'
+import { asNewsletter, type ExtraIssue } from './extra-store'
 
 const DESIGN_KEY = 'email_design'
 
@@ -155,6 +156,15 @@ export async function buildLetters(run: Synthesis, origin: string): Promise<{ si
       ? newsletterLetter({ newsletter, periodStart: run.periodStart, periodEnd: run.periodEnd, ...(await linksFor(newsletter, design, appUrl() ?? origin)), ...(await fromTheAuthor(run.id, appUrl() ?? origin)) }, design, brand)
       : null,
   }
+}
+
+/** An issue beside the weekly one, with the same design */
+export async function buildExtraLetter({ id, label, createdAt }: ExtraIssue, issue: TopicIssue, origin: string): Promise<Letter> {
+  const base = appUrl() ?? origin
+  const newsletter = asNewsletter(issue)
+  const [design, brand, author] = await Promise.all([getEmailDesign(), getEmailBrand(base), fromTheAuthor(id, base)])
+  const day = new Date(createdAt)
+  return newsletterLetter({ newsletter, label, periodStart: day, periodEnd: day, ...(await linksFor(newsletter, design, base)), ...author }, design, brand)
 }
 
 /** One email with the newest real content, or a sample before there is any. For previews and tests. */

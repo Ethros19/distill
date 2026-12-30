@@ -14,6 +14,7 @@ vi.mock('@/lib/db', () => ({
   db: { select: () => ({ from: () => ({ where: () => ({ limit: async () => (state.run ? [state.run] : []), orderBy: () => Object.assign(Promise.resolve(state.articles), { limit: async () => state.runs }) }) }) }) },
 }))
 vi.mock('@/lib/people', () => ({ authorNow }))
+vi.mock('@/lib/extra-store', () => ({ getExtra: async () => null, allExtras: async () => [], asNewsletter: vi.fn() }))
 vi.mock('@/lib/story-pictures', () => ({
   storyExtras: async () => [{ picture: { kind: 'drawn', src: '/email-graphic/x.png', alt: 'A rose' } }, { page: 'https://acme.example/how' }],
 }))

@@ -275,7 +275,7 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
               <li key={issue.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3">
                 <div className="min-w-0 flex-1 basis-64">
                   <p className="text-sm text-ink">{issue.headline}</p>
-                  <p className="text-xs text-muted">{day(issue.date)}, {issue.state === 'live' ? 'on the page' : issue.state === 'scheduled' ? 'goes on the page when it is sent' : 'not on the page'}</p>
+                  <p className="text-xs text-muted">{issue.label && `${issue.label}, `}{day(issue.date)}, {issue.state === 'live' ? 'on the page' : issue.state === 'scheduled' ? 'goes on the page when it is sent' : 'not on the page'}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-4">
                   {issue.state === 'live' && <Link href={`/dashboard/publish/web-page/${issue.id}`} aria-label={`Edit ${issue.headline}`} className={LINK}>Edit</Link>}

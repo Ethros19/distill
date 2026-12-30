@@ -1,36 +1,28 @@
 'use client'
 
-import Link from 'next/link'
-import { useState, useTransition, type ReactNode } from 'react'
+import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Review, StoryPictures, Week } from '@/lib/newsletter'
 import { showsAuthor } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
 import type { TopicWords } from '@/lib/topic-issue'
-import { SEND_WHEN, nextSend, sendLabel } from '@/lib/send-time'
-import { FIELD, PRIMARY, SECONDARY, people, type Act } from './act'
+import { SEND_WHEN, closeSend, nextSend, type Send } from '@/lib/send-time'
+import { PRIMARY, people } from './act'
 import { FormatPanel, NextIssue } from './format-panel'
-import { Note, type NoteState } from './note'
+import { Note } from './note'
+import { Preview } from './preview'
+import { SendSteps, type Step } from './send-steps'
 import { StoriesPanel } from './stories-panel'
 import { ReadersPanel } from './readers-panel'
 import { TakePanel } from './take-panel'
 import { TopicPanel, wordsOf } from './topic-panel'
+import { post, useAct } from './use-act'
 import { useKept } from './use-kept'
+import { when } from './when'
 
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-
-/** A question asked where the button was, with its answers */
-function Ask({ question, children }: { question: ReactNode; children: ReactNode }) {
-  return (
-    <div className="space-y-3 rounded-lg border border-edge bg-panel p-4">
-      <div className="text-sm text-ink">{question}</div>
-      <div className="flex flex-wrap gap-2">{children}</div>
-    </div>
-  )
-}
-
-export function NewsletterReview({ review, pictures, week, next, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; pictures: StoryPictures | null; week: Week | null; next: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
+/** sends: the extra issues that went out or are scheduled */
+export function NewsletterReview({ review, sends, pictures, week, next, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; sends: Send[]; pictures: StoryPictures | null; week: Week | null; next: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
   const savedTake = review.draft?.take ?? ''
   const savedBy = review.draft?.takeBy ?? null
   const savedHeading = review.draft?.takeHeading ?? ''
@@ -43,15 +35,9 @@ export function NewsletterReview({ review, pictures, week, next, people: team, y
   const [name, setName] = useState('')
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
-  const [working, setWorking] = useState(false)
-  const [doing, setDoing] = useState<string | null>(null)
-  const [note, setNote] = useState<NoteState | null>(null)
-  const [step, setStep] = useState<'approve' | 'send' | 'schedule' | 'test' | 'refresh' | null>(null)
-  const [testTo, setTestTo] = useState(yourEmail)
-  const [at, setAt] = useState('')
+  const [step, setStep] = useState<Step | null>(null)
   /** The usual time, unless a newer draft is written before it */
   const [slot] = useState(() => nextSend(new Date()))
-  const busy = working || refreshing
   const { draft } = review
   const readers = review.readers.filter((r) => !r.unsubscribed).length
   const waiting = draft?.status === 'draft'
@@ -62,32 +48,20 @@ export function NewsletterReview({ review, pictures, week, next, people: team, y
   const unsaved = takeUnsaved || wordsUnsaved
   const canSend = waiting && !unsaved && !choosing && !week?.behind && draft.html !== null && draft.ownList && readers > 0
 
-  const act: Act = {
-    busy,
-    doing,
-    note,
-    async run(at, body, done, noteAt = at) {
-      setWorking(true)
-      setDoing(at)
-      setNote(null)
-      try {
-        const res = await fetch('/api/settings/newsletter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(typeof body === 'function' ? await body() : body) })
-        const data = await res.json().catch(() => ({}))
-        if (!res.ok) throw new Error(data.error ?? 'Something went wrong. Try again.')
-        setNote({ at: noteAt, text: done })
-        setStep(null)
-        startRefresh(() => router.refresh())
-        return true
-      } catch (e) {
-        setNote({ at, text: e instanceof Error ? e.message : 'Something went wrong. Try again.', bad: true })
-        return false
-      } finally {
-        setWorking(false)
-      }
+  const act = useAct(
+    (body) => post('/api/settings/newsletter', body),
+    () => {
+      setStep(null)
+      startRefresh(() => router.refresh())
     },
-  }
+    refreshing,
+  )
+  const { busy, doing } = act
   const makeDraft = (at: string) => act.run(at, { action: 'draft' }, 'The draft is up to date.')
-  const cancel = <button onClick={() => setStep(null)} disabled={busy} className={SECONDARY}>Cancel</button>
+  const near = (at: Date) => {
+    const close = closeSend(at, sends)
+    return close && `${close.name} ${Date.parse(close.at) > Date.now() ? 'goes' : 'went'} out ${when(close.at)}. That is less than a day from this one.`
+  }
   const readersLink = <a href="#readers" className={LINK}>{people(readers)}</a>
   const editing = (waiting || pictures !== null || issue !== null) && !choosing
 
@@ -152,57 +126,24 @@ export function NewsletterReview({ review, pictures, week, next, people: team, y
         {/* Just above the preview, which is what they send */}
         <div className="space-y-3 lg:-mb-3 lg:max-w-sm lg:self-end">
           {!draft && !choosing && <button onClick={() => makeDraft('send')} disabled={busy} className={PRIMARY}>{busy && doing === 'send' ? 'Writing\u2026' : 'Create draft'}</button>}
-          {waiting && !choosing && (step === null || step === 'refresh') && (
-            <div className="flex flex-wrap gap-2 lg:justify-end">
-              {slot && <button onClick={() => setStep('approve')} disabled={!canSend || busy} className={PRIMARY}>Approve for Tuesday</button>}
-              <button onClick={() => setStep('schedule')} disabled={!canSend || busy} className={SECONDARY}>{slot ? 'Another time' : 'Schedule'}</button>
-              <button onClick={() => setStep('send')} disabled={!canSend || busy} className={SECONDARY}>Send now</button>
-              <button onClick={() => setStep('test')} disabled={unsaved || week?.behind || draft.html === null || busy} className={SECONDARY}>Send a test</button>
-            </div>
+          {waiting && !choosing && (
+            <SendSteps
+              step={step}
+              setStep={setStep}
+              act={act}
+              version={draft.version}
+              readers={readers}
+              canSend={canSend}
+              canTest={!unsaved && !week?.behind && draft.html !== null}
+              slot={slot}
+              behind={pictures?.stale ? ' It goes without your latest changes to the stories.' : undefined}
+              testBehind={pictures?.stale ? ' It goes without your latest changes to the stories, until you update the draft.' : undefined}
+              near={near}
+              yourEmail={yourEmail}
+            />
           )}
+          {!waiting && act.note?.bad && <Note note={act.note} at="send" />}
           {waiting && !choosing && unsaved && <p className="text-sm text-ink lg:text-right">{takeUnsaved ? 'Save your personal take first.' : 'Save your changes to the issue first.'}</p>}
-          {waiting && step === 'approve' && slot && (
-            <Ask question={<>Send this newsletter to {people(readers)} on {sendLabel(slot)}?{pictures?.stale && ' It goes without your latest changes to the stories.'}</>}>
-              <button onClick={() => act.run('send', { action: 'send', version: draft.version, at: slot.toISOString() }, 'Approved.')} disabled={busy || !canSend} className={PRIMARY}>{busy && doing === 'send' ? 'Approving\u2026' : 'Approve'}</button>
-              {cancel}
-            </Ask>
-          )}
-          {waiting && step === 'send' && (
-            <Ask question={<>Send this newsletter to {people(readers)} now? You can&apos;t undo it.{pictures?.stale && ' It goes without your latest changes to the stories.'}</>}>
-              <button onClick={() => act.run('send', { action: 'send', version: draft.version }, 'Sent.')} disabled={busy || !canSend} className={PRIMARY}>{busy && doing === 'send' ? 'Sending\u2026' : `Send to ${people(readers)}`}</button>
-              {cancel}
-            </Ask>
-          )}
-          {waiting && step === 'schedule' && (
-            <Ask
-              question={
-                <label className="block">
-                  Send at
-                  <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className={`${FIELD} mt-1 block w-full`} />
-                </label>
-              }
-            >
-              <button onClick={() => act.run('send', { action: 'send', version: draft.version, at: new Date(at).toISOString() }, 'Scheduled.')} disabled={busy || !at || !canSend} className={PRIMARY}>{busy && doing === 'send' ? 'Scheduling\u2026' : `Schedule for ${people(readers)}`}</button>
-              {cancel}
-            </Ask>
-          )}
-          {waiting && step === 'test' && (
-            <Ask
-              question={
-                <label className="block">
-                  Send a test to
-                  <input value={testTo} onChange={(e) => setTestTo(e.target.value)} className={`${FIELD} mt-1 block w-full`} />
-                  <span className="mt-1 block text-xs text-dim">Only these addresses get it, up to 5. Separate them with commas.{pictures?.stale && " It goes without your latest changes to the stories, until you update the draft."}</span>
-                </label>
-              }
-            >
-              <button onClick={() => act.run('test', { action: 'test', to: testTo.split(/[\s,;]+/).filter(Boolean) }, "Test sent. Check your inbox, and Gmail's Social or Promotions tab.")} disabled={busy || !testTo.trim()} className={PRIMARY}>{busy && doing === 'test' ? 'Sending\u2026' : 'Send test'}</button>
-              {cancel}
-            </Ask>
-          )}
-          <Note note={note} at="test" />
-          {/* When it worked, the line under the headline says so */}
-          {note?.bad && <Note note={note} at="send" />}
         </div>
       </header>
 
@@ -219,30 +160,7 @@ export function NewsletterReview({ review, pictures, week, next, people: team, y
           </div>
         )}
 
-        <section aria-label="Preview" className="overflow-hidden rounded-xl border border-edge bg-panel lg:sticky lg:top-28">
-          <div className="space-y-3 border-b border-edge px-4 py-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 text-sm">
-              <p className="min-w-0 break-words text-dim">{draft ? <>From {draft.from}</> : 'Preview'}</p>
-              <div className="flex flex-wrap gap-x-5 gap-y-1">
-                <Link href="/dashboard/settings/email" className={LINK}>Change how it looks</Link>
-                {waiting && <button onClick={() => setStep('refresh')} disabled={busy} className={LINK}>Update with my latest email settings</button>}
-                {draft && <a href={`https://resend.com/broadcasts/${draft.id}`} target="_blank" rel="noreferrer" className={LINK}>{waiting ? 'Edit in Resend' : 'Open in Resend'}</a>}
-              </div>
-            </div>
-            {waiting && step === 'refresh' && (
-              <Ask question="This replaces the draft with the latest news and email settings. Any changes made in Resend are lost.">
-                <button onClick={() => makeDraft('preview')} disabled={busy} className={PRIMARY}>{busy && doing === 'preview' ? 'Updating\u2026' : 'Replace draft'}</button>
-                {cancel}
-              </Ask>
-            )}
-            <Note note={note} at="preview" />
-          </div>
-          {draft?.html ? (
-            <iframe title="Newsletter preview" sandbox="" srcDoc={draft.html} className="block h-[75vh] w-full bg-white lg:h-[calc(100vh-15.5rem)] lg:min-h-96" />
-          ) : (
-            <p className="p-8 text-center text-sm text-dim">{draft ? 'Open it in Resend to read it.' : 'Your draft will show here.'}</p>
-          )}
-        </section>
+        <Preview draft={draft} empty="Your draft will show here." refresh="This replaces the draft with the latest news and email settings. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
       </div>
 
       <ReadersPanel review={review} act={act} defaultOpen={readersOpen} />

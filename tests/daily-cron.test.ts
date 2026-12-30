@@ -35,6 +35,7 @@ vi.mock('drizzle-orm', () => ({
 }))
 
 vi.mock('@/lib/newsletter', () => ({ syncPage: async () => { throw new Error('Resend is down') } }))
+vi.mock('@/lib/extra-issues', () => ({ listExtras: async () => [] }))
 vi.mock('@/lib/sign-up', () => ({ cleanSignUps: async () => {} }))
 
 const mockStructureInput = vi.fn()

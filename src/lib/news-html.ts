@@ -117,6 +117,9 @@ const WEEK = 8 * 24 * 60 * 60 * 1000
 const storyId = (n: number) => `story-${n + 1}`
 const ALSO = 'also'
 
+/** When it went out, and what an extra issue is called */
+const dated = ({ at, label }: PublishedIssue) => `${date(at)}${label ? `, ${esc(label)}` : ''}`
+
 /** The headed parts of an issue: its stories, or the blocks of its one story */
 const partsOf = ({ items, topic }: PublishedIssue): { title: string; text: string }[] =>
   topic ? blocksOf(topic.story).filter((b) => b.title) : items.map((i) => ({ title: i.title, text: i.what }))
@@ -132,10 +135,12 @@ function placeOf(title: string, issue: PublishedIssue): string {
   return best && best.shared >= 2 ? `#${best.id}` : ''
 }
 
-function readList({ base, company }: NewsView, issue: PublishedIssue, now: number): string {
+/** newest: whether this is the issue that the page leads with */
+function readList({ base, company }: NewsView, issue: PublishedIssue, newest: boolean, now: number): string {
   const { read, slug, at } = issue
   if (read.headlines.length === 0) return ''
   const thisWeek = now - Date.parse(at) < WEEK
+  const last = newest ? 'the latest' : 'the last weekly'
   const helped = read.headlines.filter((h) => h.mark === 'help').length
   const we = company || 'we'
   const helps = helped === 0 ? '' : `<br>The highlighted ${helped === 1 ? 'one is' : 'ones are'} where ${esc(we)} can help.`
@@ -144,10 +149,10 @@ function readList({ base, company }: NewsView, issue: PublishedIssue, now: numbe
     const tag = mark === 'help' ? 'mark' : 'strong'
     return `<a href="${esc(`${base}/${slug}${placeOf(title, issue)}`)}"><${tag}>${esc(title)}</${tag}></a>`
   }
-  return `<div class="read"><h2>${thisWeek ? 'This week' : 'For the latest issue'}, we read ${read.count.toLocaleString('en')} article${read.count === 1 ? '' : 's'}</h2>
+  return `<div class="read"><h2>${thisWeek ? 'This week' : `For ${last} issue`}, we read ${read.count.toLocaleString('en')} article${read.count === 1 ? '' : 's'}</h2>
 <p><strong>Bold</strong> ones made it into the issue.${helps}</p>
 <ul>${read.headlines.map((h) => `<li>${line(h)}</li>`).join('')}</ul>
-<a class="go" href="${esc(`${base}/${slug}`)}">Read ${thisWeek ? "this week's" : 'the latest'} issue</a></div>`
+<a class="go" href="${esc(`${base}/${slug}`)}">Read ${thisWeek ? "this week's" : last} issue</a></div>`
 }
 
 /** How many past issues the front page lists before it leads to the rest */
@@ -163,16 +168,18 @@ export function renderPage(view: NewsView, issues: PublishedIssue[], now = Date.
   const defaults = pageDefaults(page)
   const intro = page.intro || defaults.intro
   const [latest, ...past] = issues
-  const list = latest ? readList(view, latest, now) : ''
+  // An extra issue doesn't come from one week's reading
+  const weekly = issues.find((i) => !i.label)
+  const list = weekly ? readList(view, weekly, weekly === latest, now) : ''
   const who = page.author ? `<p><strong>${esc([page.author, page.role].filter(Boolean).join(', '))}.</strong>${page.bio ? ` ${esc(page.bio)}` : ''}</p>` : page.bio ? typed(page.bio) : ''
   const body = [
     `<section class="w hero${list ? '' : ' one'}"><div><h1>${esc(name)}</h1><p class="lead">${esc(intro)}</p>${signUp(view)}</div>${list}</section>`,
     latest
-      ? `<section class="latest"><div class="w"><div><p class="date">Latest issue, ${date(latest.at)}</p><h2>${esc(latest.headline)}</h2><p class="under">${esc(latest.intro)}</p><a class="btn" href="${esc(`${base}/${latest.slug}`)}">Read this issue</a></div><ul>${partsOf(latest).map((i, n) => `<li>${a(`${base}/${latest.slug}#${storyId(n)}`, i.title)}</li>`).join('')}</ul></div></section>`
+      ? `<section class="latest"><div class="w"><div><p class="date">${latest.label ? esc(latest.label) : 'Latest issue'}, ${date(latest.at)}</p><h2>${esc(latest.headline)}</h2><p class="under">${esc(latest.intro)}</p><a class="btn" href="${esc(`${base}/${latest.slug}`)}">Read this issue</a></div><ul>${partsOf(latest).map((i, n) => `<li>${a(`${base}/${latest.slug}#${storyId(n)}`, i.title)}</li>`).join('')}</ul></div></section>`
       : '',
     `<section class="w how${photo ? '' : ' one'}">${photo ? `<img src="${esc(`${base}/${photo}`)}" alt="${esc(page.author)}" width="200" height="200">` : ''}<div><h2>Who picks the stories</h2>${who}${typed(page.how || defaults.how)}</div></section>`,
     past.length > 0
-      ? `<section class="w past"><h2>Past issues</h2>${past.slice(0, RECENT).map((i) => `<a href="${esc(`${base}/${i.slug}`)}"><span>${date(i.at)}</span><h3>${esc(i.headline)}</h3></a>`).join('')}${hasArchive(issues) ? archiveLink(view) : ''}</section>`
+      ? `<section class="w past"><h2>Past issues</h2>${past.slice(0, RECENT).map((i) => `<a href="${esc(`${base}/${i.slug}`)}"><span>${dated(i)}</span><h3>${esc(i.headline)}</h3></a>`).join('')}${hasArchive(issues) ? archiveLink(view) : ''}</section>`
       : '',
   ].join('\n')
   return shell(view, { title: name, description: intro }, body)
@@ -188,8 +195,8 @@ export function renderArchive(view: NewsView, issues: PublishedIssue[]): string 
   }
   const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
   const row = (issue: PublishedIssue) => {
-    const { slug, at, headline } = issue
-    return `<li class="issue"><span>${day(at)}</span><div><h3>${a(`${base}/${slug}`, headline)}</h3><ul>${partsOf(issue).map((i, n) => `<li>${a(`${base}/${slug}#${storyId(n)}`, i.title)}</li>`).join('')}</ul></div></li>`
+    const { slug, at, label, headline } = issue
+    return `<li class="issue"><span>${day(at)}${label ? `, ${esc(label)}` : ''}</span><div><h3>${a(`${base}/${slug}`, headline)}</h3><ul>${partsOf(issue).map((i, n) => `<li>${a(`${base}/${slug}#${storyId(n)}`, i.title)}</li>`).join('')}</ul></div></li>`
   }
   const body = `<section class="w archive"><p class="date">${a(base, name)}</p><h1>All issues</h1>
 ${issues.length === 0 ? '<p class="lead">There are no issues yet.</p>' : [...months].map(([month, list]) => `<div class="month"><h2>${month}</h2><ul>${list.map(row).join('')}</ul></div>`).join('\n')}
@@ -261,7 +268,7 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, issues: Publi
     ...(page.author ? { author: { '@type': 'Person', name: page.author } } : {}),
     ...(company ? { publisher: { '@type': 'Organization', name: company } } : {}),
   }
-  const body = `<article><p class="date">${a(base, name)}, ${date(issue.at)}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}${correctionNote(issue)}
+  const body = `<article><p class="date">${a(base, name)}, ${dated(issue)}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}${correctionNote(issue)}
 ${issue.topic ? topicBody(view, issue.topic, take) : [take, ...stories].join('\n')}
 ${issue.also.length > 0 ? `<section class="story" id="${ALSO}"><h2>Also this week</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
 <div class="end"><h2>Get the next one by email</h2>${signUp(view)}</div>

@@ -4,6 +4,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { appUrl } from '@/lib/app-url'
 import { getCurrentAccess } from '@/lib/current-access'
+import { listExtras } from '@/lib/extra-issues'
 import { listIssues, pageBehind } from '@/lib/issues'
 import { isSettled, syncPage } from '@/lib/newsletter'
 import { getPage, photoVersion } from '@/lib/page-store'
@@ -23,6 +24,7 @@ export default async function WebPagePage() {
     console.error('[news] not checked against Resend:', error instanceof Error ? error.message : error)
     return undefined
   })
+  await listExtras()
   // When Resend can't say, it may have gone out, so only what is certain is reported
   const [page, design, issues, photo, behind] = await Promise.all([getPage(), getEmailDesign(), listIssues(), photoVersion(), pageBehind(status === undefined || isSettled(status))])
 

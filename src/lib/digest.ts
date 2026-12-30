@@ -42,6 +42,8 @@ export interface NewsletterContent {
   periodStart: Date
   periodEnd: Date
   newsletter: Newsletter
+  /** What an extra issue is called, shown in place of the dates */
+  label?: string
   /** Input id to its public page, for the inputs that have one */
   links: Map<string, { url: string; label: string }>
   /** For each story in order, its picture and the page that shows how the product helps */
@@ -220,7 +222,7 @@ export const h1 = (text: string) => `<h1 class="title" style="margin:0 0 14px;fo
 const unsubscribe = `<a href="${UNSUBSCRIBE}" style="color:${QUIET};text-decoration:underline;">Unsubscribe</a> from this weekly email.`
 
 /** For anyone: takes nothing but the newsletter, links to published sources, and what the company typed in */
-export function renderNewsletter({ newsletter, periodStart, periodEnd, links, extras = [], take, archive, picture: topicPicture }: NewsletterContent, design: EmailDesign, brand: Brand): string {
+export function renderNewsletter({ newsletter, label, periodStart, periodEnd, links, extras = [], take, archive, picture: topicPicture }: NewsletterContent, design: EmailDesign, brand: Brand): string {
   const set = design.newsletter
   const k = kit(design)
   const sources = (ids: string[]) => {
@@ -284,7 +286,7 @@ export function renderNewsletter({ newsletter, periodStart, periodEnd, links, ex
     archive ? k.small(k.a(archive, 'Read past issues')) : '',
     k.small(unsubscribe),
   ].join('\n')
-  return page(design, brand, set.name || brand.companyName || 'Weekly newsletter', formatDateRange(periodStart, periodEnd), body, footer, topic?.preview)
+  return page(design, brand, set.name || brand.companyName || 'Weekly newsletter', label ? esc(label) : formatDateRange(periodStart, periodEnd), body, footer, topic?.preview)
 }
 
 /** "Acme" for "Acme - Event Finance" */
