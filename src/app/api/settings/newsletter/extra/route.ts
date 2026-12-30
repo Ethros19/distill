@@ -12,7 +12,7 @@ import { TOPIC_MAX } from '@/lib/topic-issue'
 export const maxDuration = 300
 
 const id = { id: z.uuid() }
-const Label = z.string().trim().min(1, 'Give the issue a name.').max(LABEL_MAX)
+const Label = z.string().trim().min(1, 'Give the issue a title.').max(LABEL_MAX)
 
 const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('start'), label: Label }),

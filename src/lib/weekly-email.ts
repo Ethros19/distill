@@ -139,7 +139,8 @@ function newsletterLetter(content: NewsletterContent, design: EmailDesign, brand
   const { name, senderName, replyTo } = design.newsletter
   const headline = isTopicWeek(content.newsletter) ? content.newsletter.issue.headline : content.newsletter.headline
   return {
-    subject: name ? `${name}: ${headline}` : headline,
+    // An extra issue goes by its own title in place of the newsletter's
+    subject: [content.label ?? name, headline].filter((part, i, all) => part && all.indexOf(part) === i).join(': '),
     html: renderNewsletter(content, design, brand),
     fromName: senderName || brand.companyName,
     ...(replyTo ? { replyTo } : {}),

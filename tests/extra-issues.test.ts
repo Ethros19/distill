@@ -87,14 +87,25 @@ describe('an extra issue', () => {
     const id = await startExtra('Special issue: Q4 <trends>')
     await writeExtra(id, 'why are rates up?', SITE)
     const { draft, behind } = await view(id)
-    expect(draft).toMatchObject({ subject: 'Rates are up', status: 'draft', ownList: true })
+    expect(draft).toMatchObject({ subject: 'Special issue: Q4 <trends>: Rates are up', status: 'draft', ownList: true })
     expect(behind).toBe(false)
-    // The name stands where the dates would be
     expect(draft!.html).toContain('Special issue: Q4 &lt;trends&gt;')
     expect(resend.state.broadcasts[0]).toMatchObject({ id: 'weekly', subject: 'The week', status: 'draft' })
     expect(store.get('newsletter_draft')).toBe(WEEKLY)
     expect(store.has('newsletter_next')).toBe(false)
     expect(resend.state.sent).toEqual([])
+  })
+
+  it("goes by its own title in place of the newsletter's name", async () => {
+    store.set('email_design', JSON.stringify({ newsletter: { name: 'This week in events' } }))
+    store.set('company_name', 'Acme')
+    const id = await written('Q4 trends')
+    const draft = (await view(id)).draft!
+    expect(draft.subject).toBe('Q4 trends: Rates are up')
+    expect(draft.html).toMatch(/Q4 trends<br><span[^>]*>Acme</)
+    expect(draft.html).not.toContain('This week in events')
+    await nameExtra(id, 'Rates are up', SITE)
+    expect((await view(id)).draft!.subject).toBe('Rates are up')
   })
 
   it('has no draft until there is something to read', async () => {

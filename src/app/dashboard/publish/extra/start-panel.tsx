@@ -57,9 +57,9 @@ export function StartPanel({ extra, again = false, onDone }: { extra?: { id: str
       <h4 id="start-title" className="text-sm font-medium text-ink">{again ? 'Start it again' : 'Start an issue'}</h4>
       {!again && (
         <label className="block text-sm text-ink">
-          What to call it
+          Title of this issue
           <input value={label} maxLength={LABEL_MAX} disabled={busy} onChange={(e) => setLabel(e.target.value)} className={`${FIELD} mt-1 block w-full`} />
-          <span className="mt-1 block text-sm text-dim">Readers see this at the top of the email, where a weekly issue has its dates. For example, &ldquo;Special issue: Q4 trends&rdquo;.</span>
+          <span className="mt-1 block text-sm text-dim">Readers see this in place of the newsletter&apos;s name: first in the subject line, and at the top of the email. For example, &ldquo;Q4 trends in event finance&rdquo;.</span>
         </label>
       )}
       <fieldset className="space-y-2">
@@ -95,7 +95,7 @@ export function StartPanel({ extra, again = false, onDone }: { extra?: { id: str
           {busy && doing === 'write' && <p role="status" className="text-sm text-dim">Distill is reading the full articles and writing. This can take a few minutes, so keep this page open.</p>}
         </form>
       )}
-      {way === 'file' && <div className="text-sm">{nameless ? <p className="text-dim">Give the issue a name first.</p> : <LoadIssue act={act} label="Choose the file" />}</div>}
+      {way === 'file' && <div className="text-sm">{nameless ? <p className="text-dim">Give the issue a title first.</p> : <LoadIssue act={act} label="Choose the file" />}</div>}
       {way === 'blank' && <button type="button" onClick={() => act.run('blank', { action: 'blank' }, 'Ready to write.')} disabled={busy || nameless} className={PRIMARY}>{busy && doing === 'blank' ? 'Opening\u2026' : 'Open a blank page'}</button>}
       {again && <button type="button" onClick={onDone} disabled={busy} className={SECONDARY}>Cancel</button>}
       {(['write', 'load', 'blank'] as const).map((at) => <Note key={at} note={act.note} at={at} />)}

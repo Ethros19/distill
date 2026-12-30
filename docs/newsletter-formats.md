@@ -74,7 +74,7 @@ The file is JSON. Only `distill`, `headline` and `story` are required.
 **New issue** starts one beside the weekly issue, on any day, such as a special on the quarter. There can be several at once.
 
 - It starts from a topic, a file or a blank page, and always tells one story. There is no survey.
-- Its name, such as "Special issue: Q4 trends", stands where a weekly issue has its dates, in the email and on the web page.
+- It has a title of its own, such as "Q4 trends in event finance", in place of the newsletter's name. The subject line is that title, then the headline. It also stands at the top of the email and on the web page.
 - It goes to the same readers, with the same steps: edit, take, test, then send or schedule. Someone who unsubscribes from one leaves both.
 - It waits until a person sends it. Monday's run doesn't replace it, move it or count it as the week's issue.
 - Distill warns when two issues would go out less than a day apart. It doesn't stop you.

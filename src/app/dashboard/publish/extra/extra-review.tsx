@@ -98,7 +98,7 @@ export function ExtraReview({ extra, readers, sends, weekly, people: team, you, 
         </div>
         <div className="space-y-3 lg:-mb-3 lg:max-w-sm lg:self-end">
           {waiting && <SendSteps step={step} setStep={setStep} act={act} version={draft.version} readers={readers} canSend={ready && draft.ownList && readers > 0} canTest={ready} near={near} yourEmail={yourEmail} />}
-          {waiting && unsaved && <p className="text-sm text-ink lg:text-right">{nameUnsaved ? 'Save the name first.' : takeUnsaved ? 'Save your personal take first.' : 'Save your changes to the issue first.'}</p>}
+          {waiting && unsaved && <p className="text-sm text-ink lg:text-right">{nameUnsaved ? 'Save the title first.' : takeUnsaved ? 'Save your personal take first.' : 'Save your changes to the issue first.'}</p>}
         </div>
       </header>
 
@@ -109,12 +109,12 @@ export function ExtraReview({ extra, readers, sends, weekly, people: team, you, 
       ) : (
         <div className="max-w-3xl space-y-3 rounded-xl border border-edge bg-panel p-5 text-sm">
           <label className="block text-ink">
-            What to call it
+            Title of this issue
             <input value={label} maxLength={LABEL_MAX} disabled={busy} onChange={(e) => setLabel(e.target.value)} className={`${FIELD} mt-1 block w-full`} />
-            <span className="mt-1 block text-dim">Readers see this at the top of the email, where a weekly issue has its dates.</span>
+            <span className="mt-1 block text-dim">Readers see this in place of the newsletter&apos;s name: first in the subject line, and at the top of the email.</span>
           </label>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            {nameUnsaved && <button type="button" onClick={() => act.run('label', { action: 'label', label }, 'Name saved.')} disabled={busy || !label.trim()} className={SECONDARY}>{busy && doing === 'label' ? 'Saving\u2026' : 'Save the name'}</button>}
+            {nameUnsaved && <button type="button" onClick={() => act.run('label', { action: 'label', label }, 'Title saved.')} disabled={busy || !label.trim()} className={SECONDARY}>{busy && doing === 'label' ? 'Saving\u2026' : 'Save the title'}</button>}
             <button type="button" onClick={() => setAgain(true)} disabled={busy || unsaved} className={LINK}>Start again from a topic or a file</button>
           </div>
           <Note note={note} at="label" />

@@ -268,14 +268,14 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, issues: Publi
     ...(page.author ? { author: { '@type': 'Person', name: page.author } } : {}),
     ...(company ? { publisher: { '@type': 'Organization', name: company } } : {}),
   }
-  const body = `<article><p class="date">${a(base, name)}, ${dated(issue)}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}${correctionNote(issue)}
+  const body = `<article><p class="date">${issue.label ? `${esc(issue.label)}, ${date(issue.at)}` : `${a(base, name)}, ${dated(issue)}`}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}${correctionNote(issue)}
 ${issue.topic ? topicBody(view, issue.topic, take) : [take, ...stories].join('\n')}
 ${issue.also.length > 0 ? `<section class="story" id="${ALSO}"><h2>Also this week</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
 <div class="end"><h2>Get the next one by email</h2>${signUp(view)}</div>
 ${others.length > 0 ? `<nav class="more" aria-label="More issues"><h2>More issues</h2><ul>${others.map((o) => `<li>${a(`${base}/${o.slug}`, o.headline)}</li>`).join('')}</ul>${hasArchive(issues) ? archiveLink(view) : ''}</nav>` : ''}</article>`
   return shell(
     view,
-    { title: `${issue.headline} | ${name}`, description: issue.intro, path, head: `<meta property="og:type" content="article"><script type="application/ld+json">${json(article)}</script>\n` },
+    { title: `${issue.headline} | ${issue.label ?? name}`, description: issue.intro, path, head: `<meta property="og:type" content="article"><script type="application/ld+json">${json(article)}</script>\n` },
     body,
   )
 }

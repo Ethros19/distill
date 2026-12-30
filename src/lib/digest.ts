@@ -42,7 +42,7 @@ export interface NewsletterContent {
   periodStart: Date
   periodEnd: Date
   newsletter: Newsletter
-  /** What an extra issue is called, shown in place of the dates */
+  /** An extra issue's own title, shown in place of the newsletter's, with the company in place of the dates */
   label?: string
   /** Input id to its public page, for the inputs that have one */
   links: Map<string, { url: string; label: string }>
@@ -286,7 +286,7 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
     archive ? k.small(k.a(archive, 'Read past issues')) : '',
     k.small(unsubscribe),
   ].join('\n')
-  return page(design, brand, set.name || brand.companyName || 'Weekly newsletter', label ? esc(label) : formatDateRange(periodStart, periodEnd), body, footer, topic?.preview)
+  return page(design, brand, label ?? (set.name || brand.companyName || 'Weekly newsletter'), label ? esc(brand.companyName ?? '') : formatDateRange(periodStart, periodEnd), body, footer, topic?.preview)
 }
 
 /** "Acme" for "Acme - Event Finance" */

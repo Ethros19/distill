@@ -15,7 +15,7 @@ const EXTRA = 'extra_issue_'
 
 export interface ExtraIssue {
   id: string
-  /** Shows where a week's issue has its dates */
+  /** Its title, in place of the newsletter's name */
   label: string
   createdAt: string
   /** Null until it is started */

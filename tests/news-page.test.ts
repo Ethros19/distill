@@ -229,6 +229,8 @@ describe('an extra issue', () => {
       expect(html).toContain('Special issue: &lt;Q4&gt;')
       expect(html).not.toContain('<Q4>')
     }
+    expect(renderIssue(view(), special)).toContain('<p class="date">Special issue: &lt;Q4&gt;, 24 December 2026</p>')
+    expect(renderIssue(view(), special)).toContain('<title>The quarter | Special issue: &lt;Q4&gt;</title>')
     expect(renderIssue(view(), issue())).toContain('23 December 2026</p>')
   })
 

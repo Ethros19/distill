@@ -102,7 +102,7 @@ async function follow(id: string, origin: string): Promise<void> {
   if (isWritten((await getExtra(id))?.issue ?? null)) await draftExtra(id, origin)
 }
 
-/** What readers see in place of a week's dates */
+/** The title that readers see in place of the newsletter's name */
 export async function nameExtra(id: string, label: string, origin: string): Promise<void> {
   await open(id)
   if (!(await changeExtra(id, (now) => ({ ...now, label })))) throw new NewsletterError(MISSING)
