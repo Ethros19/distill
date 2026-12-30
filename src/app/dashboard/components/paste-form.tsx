@@ -13,6 +13,9 @@ export function PasteModal({
   const [content, setContent] = useState('')
   const [source, setSource] = useState('paste')
   const [contributor, setContributor] = useState('')
+  const [url, setUrl] = useState('')
+  // Something published, not something a customer said
+  const isArticle = source === 'url'
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState<{
     type: 'success' | 'error'
@@ -59,13 +62,16 @@ export function PasteModal({
         body: JSON.stringify({
           content,
           source,
-          contributor: contributor || 'dashboard',
+          // Left empty, an article goes under its website's name
+          contributor: contributor || (isArticle ? undefined : 'dashboard'),
+          ...(isArticle && url.trim() ? { url } : {}),
         }),
       })
 
       if (res.ok) {
         setContent('')
         setContributor('')
+        setUrl('')
         setSource('paste')
         setMessage({
           type: 'success',
@@ -120,7 +126,7 @@ export function PasteModal({
           onChange={(e) => setContent(e.target.value)}
           required
           rows={4}
-          placeholder="Paste customer feedback, support ticket, feature request..."
+          placeholder={isArticle ? 'Paste the article, or the part that matters...' : 'Paste customer feedback, support ticket, feature request...'}
           className="mt-4 block w-full resize-y rounded-lg border border-edge bg-canvas px-3 py-2.5 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
         />
 
@@ -136,6 +142,7 @@ export function PasteModal({
               className="mt-1 block w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             >
               <option value="paste">Paste</option>
+              <option value="url">News article or web page</option>
               <option value="slack">Slack</option>
               <option value="support">Support</option>
               <option value="sales">Sales</option>
@@ -150,18 +157,38 @@ export function PasteModal({
               htmlFor="modal-contributor"
               className="block text-xs text-dim"
             >
-              Contributor (optional)
+              {isArticle ? 'Published by (optional)' : 'Contributor (optional)'}
             </label>
             <input
               id="modal-contributor"
               type="text"
               value={contributor}
               onChange={(e) => setContributor(e.target.value)}
-              placeholder="jane@company.com"
+              placeholder={isArticle ? 'The Economist' : 'jane@company.com'}
               className="mt-1 block w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             />
           </div>
         </div>
+
+        {isArticle && (
+          <div className="mt-3">
+            <label htmlFor="modal-url" className="block text-xs text-dim">
+              Link (optional)
+            </label>
+            <input
+              id="modal-url"
+              type="text"
+              inputMode="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="economist.com/article"
+              className="mt-1 block w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            />
+            <p className="mt-2 text-xs text-muted">
+              Counts as market news, not customer feedback.
+            </p>
+          </div>
+        )}
 
         <div className="mt-5 flex items-center justify-between">
           <div className="flex items-center gap-3">

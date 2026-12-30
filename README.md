@@ -282,7 +282,7 @@ Bcrypt password hashing, database-backed rate limiting with escalating lockout, 
 
 ### Paste (in-app)
 
-Click **+ Add Feedback** on the dashboard to paste customer quotes, support tickets, or observations.
+Click **+ Add Feedback** on the dashboard to paste customer quotes, support tickets, or observations. For something published, choose **News article or web page** as the source: it counts as market news, not feedback.
 
 ### URL (in-app)
 

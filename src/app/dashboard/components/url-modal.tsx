@@ -100,16 +100,13 @@ export function UrlModal({
     // If user is in paste fallback mode, submit as paste with the URL as context
     if (showPasteFallback && pastedContent.trim()) {
       try {
-        const content = url
-          ? `Source: ${url}\n\n${pastedContent}`
-          : pastedContent
         const res = await fetch('/api/intake/paste', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            content,
+            content: pastedContent,
             source: 'url',
-            contributor: 'dashboard',
+            url,
           }),
         })
         const data = await res.json()

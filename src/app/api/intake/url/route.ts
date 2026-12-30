@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { inputs } from '@/lib/schema'
 import { structureLater } from '@/lib/structure-later'
 import { classifyLinkedInUrl, linkedInUrlError } from '@/lib/linkedin'
+import { stripTrackingParams } from '@/lib/web-link'
 
 const URL_REGEX = /^https?:\/\/.+/
 
@@ -180,19 +181,6 @@ async function fetchViaReader(url: string): Promise<{ ok: boolean; title: string
 }
 
 // --- Helpers ---
-
-function stripTrackingParams(url: string): string {
-  try {
-    const u = new URL(url)
-    const tracking = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', '_bhlid', 'ref', 'fbclid', 'gclid']
-    for (const param of tracking) {
-      u.searchParams.delete(param)
-    }
-    return u.toString()
-  } catch {
-    return url
-  }
-}
 
 function extractTitle(html: string): string {
   const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)

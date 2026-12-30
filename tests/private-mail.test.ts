@@ -38,3 +38,11 @@ describe('mail sent to the company', () => {
     expect(generateText).not.toHaveBeenCalled()
   })
 })
+
+describe('a page from the web', () => {
+  it('is news, even when it reads like an opinion about a product', async () => {
+    structure.mockResolvedValue({ ...answer, is_feedback: true })
+    expect(await sort('url')).toMatchObject({ is_feedback: false })
+    expect(await sort('support')).toMatchObject({ is_feedback: true })
+  })
+})

@@ -26,6 +26,9 @@ export async function structureInput(
   // Compute content hash for dedup
   const content_hash = crypto.createHash('sha256').update(content).digest('hex')
 
+  // A page from the web is news, even when it reads like an opinion about a product
+  if (source === 'url') return { ...validated, is_feedback: false, stream, content_hash }
+
   // Feedback always counts, so only the rest is checked
   if (source === 'email' && !validated.is_feedback) {
     const kind = await kindOfMail(content, contributor, provider)
