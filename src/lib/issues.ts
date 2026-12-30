@@ -5,7 +5,8 @@ import type { EmailDesign } from './email-design'
 import type { NewsView } from './news-html'
 import { applyEdit, sharedTopics, topicsOf, type Headline, type IssueEdit, type PageSettings, type Picture, type PublishedIssue } from './newsletter-page'
 import { allSavedIssues, draftRun, getPage, getSavedIssue, photoVersion, saveIssue, type SavedIssue } from './page-store'
-import { storyExtras, type StoryExtras } from './story-pictures'
+import { storyExtras, topicPicture, type StoryExtras } from './story-pictures'
+import { isTopicWeek, type TopicIssue } from './topic-issue'
 import { authorNow } from './people'
 import { inputs, syntheses, type Synthesis } from './schema'
 import { ARTICLE_SOURCES } from './source-roles'
@@ -125,23 +126,50 @@ async function getRun(id: string): Promise<Run | null> {
 const pictureOf = ({ picture }: StoryExtras = {}): { picture?: Picture } => (picture ? { picture: { kind: picture.kind, path: picture.src, alt: picture.alt } } : {})
 
 /** What a person wrote, which stays whatever happens to the page */
-const written = ({ take, by }: SavedIssue): SavedIssue => (take ? { take, ...(by ? { by } : {}) } : {})
+const written = ({ take, takeHeading, by }: SavedIssue): SavedIssue => (take ? { take, ...(takeHeading ? { takeHeading } : {}), ...(by ? { by } : {}) } : {})
+
+/** Everything read for this issue, newest first */
+const articlesFor = (run: Run): Promise<Article[]> =>
+  db
+    // One added by hand can start with anything, so its first line isn't shown as a title
+    .select({ id: inputs.id, title: sql<string>`case when ${inputs.source} = 'rss' or ${inputs.feedSourceId} is not null then split_part(${inputs.rawContent}, chr(10), 1) else '' end`, stream: inputs.stream, feedUrl: inputs.feedUrl })
+    .from(inputs)
+    .where(and(inArray(inputs.source, ARTICLE_SOURCES), eq(inputs.status, 'processed'), gte(inputs.createdAt, run.periodStart), lt(inputs.createdAt, run.periodEnd)))
+    .orderBy(desc(inputs.createdAt))
+
+const takeOf = async (saved: SavedIssue) => (saved.take ? { take: saved.take, ...(saved.by ? { takeBy: await authorNow(saved.by) } : {}) } : {})
+
+/** The same for an issue about one story */
+async function freezeTopic(run: Run, issue: TopicIssue, design: EmailDesign, at: string, saved: SavedIssue): Promise<PublishedIssue> {
+  const picture = topicPicture(issue, design, '')
+  const articles = await articlesFor(run)
+  const { headline, intro, story, nearby, moment, links, signoff } = issue
+  // One line for each article behind it
+  const stories = issue.sources.map((s) => ({ title: s.title, market: [s.id] }))
+  return {
+    slug: saved.page?.slug ?? slugFor(at, headline),
+    at,
+    headline,
+    intro,
+    ...(await takeOf(saved)),
+    items: [],
+    also: [],
+    topic: { story, nearby, moment, links, signoff, ...(picture ? { picture: { kind: picture.kind, path: picture.src, alt: picture.alt } } : {}), ...(saved.take && saved.takeHeading ? { takeHeading: saved.takeHeading } : {}) },
+    read: { count: articles.length, headlines: pickHeadlines(articles, stories) },
+  }
+}
 
 /** The issue as readers of the email get it, with the same parts switched on */
 async function freeze(run: Run, design: EmailDesign, at: string, saved: SavedIssue): Promise<PublishedIssue> {
   const { newsletter } = run
+  if (isTopicWeek(newsletter)) return freezeTopic(run, newsletter.issue, design, at, saved)
   const { newsletter: set } = design
   const shown = newsletter.items.slice(0, set.stories).map((item) => ({ ...item, help: set.help ? item.help : undefined }))
   const also = set.also ? newsletter.also : []
   const [links, extras, articles] = await Promise.all([
     publicLinks({ items: shown, also }),
     storyExtras({ items: shown }, design, ''),
-    db
-      // One added by hand can start with anything, so its first line isn't shown as a title
-      .select({ id: inputs.id, title: sql<string>`case when ${inputs.source} = 'rss' or ${inputs.feedSourceId} is not null then split_part(${inputs.rawContent}, chr(10), 1) else '' end`, stream: inputs.stream, feedUrl: inputs.feedUrl })
-      .from(inputs)
-      .where(and(inArray(inputs.source, ARTICLE_SOURCES), eq(inputs.status, 'processed'), gte(inputs.createdAt, run.periodStart), lt(inputs.createdAt, run.periodEnd)))
-      .orderBy(desc(inputs.createdAt)),
+    articlesFor(run),
   ])
   const sources = (ids: string[]) => (set.sources ? ids.flatMap((id) => links.get(id) ?? []) : [])
   return {
@@ -149,7 +177,7 @@ async function freeze(run: Run, design: EmailDesign, at: string, saved: SavedIss
     at,
     headline: newsletter.headline,
     intro: newsletter.intro,
-    ...(saved.take ? { take: saved.take, ...(saved.by ? { takeBy: await authorNow(saved.by) } : {}) } : {}),
+    ...(await takeOf(saved)),
     items: shown.map(({ title, what, why, help, market }, i) => ({
       title,
       what,
@@ -257,10 +285,10 @@ export async function listIssues(now = Date.now()): Promise<IssueRow[]> {
 }
 
 /** Newsletters written lately, newest first */
-const recentRuns = () => db.select({ id: syntheses.id, createdAt: syntheses.createdAt, headline: sql<string>`${syntheses.overview} -> 'newsletter' ->> 'headline'` }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(12)
+const recentRuns = () => db.select({ id: syntheses.id, createdAt: syntheses.createdAt, headline: sql<string>`case when ${syntheses.overview} #>> '{newsletter,format}' = 'topic' then coalesce(${syntheses.overview} #>> '{newsletter,issue,headline}', ${syntheses.overview} #>> '{newsletter,headline}') else ${syntheses.overview} #>> '{newsletter,headline}' end` }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(12)
 
 /** What readers would notice. The rest, such as its address and how much was read, may differ. */
-const contentOf = ({ headline, intro, take, takeBy, items, also }: PublishedIssue) => JSON.stringify([headline, intro, take, takeBy, items, also])
+const contentOf = ({ headline, intro, take, takeBy, items, also, topic }: PublishedIssue) => JSON.stringify([headline, intro, take, takeBy, items, also, topic])
 
 export interface PageBehind {
   /** The newsletter the page should lead with */

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { link, text } from './email-design'
+import { TopicWordsSchema, type TopicWords } from './topic-issue'
 
 /** The newsletter's public page: what a company can change about it. Safe to import from client components. */
 
@@ -52,7 +53,7 @@ export const fullName = (author: string) => (/\s/.test(author.trim()) ? author :
 /** Whether an email has this person's newest name and photo beside their take */
 export function showsAuthor(html: string, { name, photo }: { name: string; photo: string | null }): boolean {
   const plain = html.replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-  return (html.match(/\/headshot\/([0-9a-f]{32})/)?.[1] ?? null) === photo && (!name || plain.includes(fullName(name) || takeTitle(name)))
+  return (html.match(/\/headshot\/([0-9a-f]{32})/)?.[1] ?? null) === photo && (!name || plain.includes(fullName(name) || takeTitle(name)) || plain.includes(`>${name}<`))
 }
 
 export function readPage(saved: string | undefined): PageSettings {
@@ -92,6 +93,13 @@ export interface Picture {
   alt: string
 }
 
+/** The words of an issue about one story, apart from those every issue has */
+export type PublishedTopic = Omit<TopicWords, 'headline' | 'intro' | 'preview'> & {
+  picture?: Picture
+  /** The heading over the take, when it has one of its own */
+  takeHeading?: string
+}
+
 /** An issue as it went out. A copy, so nothing that changes later changes what was published. */
 export interface PublishedIssue {
   slug: string
@@ -106,6 +114,8 @@ export interface PublishedIssue {
   takeBy?: { name: string; photo?: string }
   items: { title: string; what: string; why?: string; help?: string; helpPage?: string; picture?: Picture; sources: Source[] }[]
   also: { text: string; sources: Source[] }[]
+  /** An issue about one story. It then has no items or also. */
+  topic?: PublishedTopic
   read: { count: number; headlines: Headline[] }
   /** Tells readers what was put right */
   correction?: string
@@ -116,6 +126,8 @@ export interface PublishedIssue {
 const words = text(5000)
 const needed = (what: string) => z.string().trim().min(1, `Enter ${what}.`).max(5000)
 const links = z.array(link.refine((v) => v !== '', 'Enter a full web address')).max(20).transform((urls) => [...new Set(urls)])
+
+const { story, nearby, moment, links: linkList, signoff } = TopicWordsSchema.shape
 
 /** What can be changed in an issue that is on the page. Its address and date stay, so links to it keep working. */
 export const IssueEditSchema = z.object({
@@ -137,12 +149,19 @@ export const IssueEditSchema = z.object({
         picture: z.boolean(),
       }),
     )
-    .min(1, 'Keep at least one story. To remove the whole issue, take it off the page.')
     .max(50),
+  /** For an issue about one story, in place of items */
+  topic: z.object({ story, nearby, moment, links: linkList, signoff, takeHeading: text(120), picture: z.boolean() }).optional(),
   also: z.array(z.object({ text: needed('some text'), sources: links })).max(50),
   headlines: z.array(z.object({ title: needed('a title'), mark: z.enum(['in', 'help']).optional() })).max(50),
-})
+}).refine(({ items, topic }) => topic !== undefined || items.length > 0, { path: ['items'], message: 'Keep at least one story. To remove the whole issue, take it off the page.' })
 export type IssueEdit = z.infer<typeof IssueEditSchema>
+
+const editedTopic = ({ picture: before }: PublishedTopic, { picture, takeHeading, ...words }: NonNullable<IssueEdit['topic']>): PublishedTopic => ({
+  ...words,
+  ...(takeHeading ? { takeHeading } : {}),
+  ...(picture && before ? { picture: before } : {}),
+})
 
 /** The issue with these changes. Pictures can only be kept or taken out. */
 export function applyEdit(issue: PublishedIssue, edit: IssueEdit): PublishedIssue {
@@ -169,6 +188,7 @@ export function applyEdit(issue: PublishedIssue, edit: IssueEdit): PublishedIssu
       }
     }),
     also: edit.also.map(({ text, sources }) => ({ text, sources: named(sources, issue.also.flatMap((a) => a.sources)) })),
+    ...(issue.topic ? { topic: edit.topic ? editedTopic(issue.topic, edit.topic) : issue.topic } : {}),
     read: { ...read, headlines: edit.headlines },
   }
 }

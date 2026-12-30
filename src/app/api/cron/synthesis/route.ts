@@ -4,14 +4,15 @@ import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { syntheses } from '@/lib/schema'
 import { runSynthesis } from '@/lib/synthesis'
-import { prepareNewsletter } from '@/lib/newsletter'
+import { askForTopic, prepareNewsletter, startWeek } from '@/lib/newsletter'
 import { pollAllDueFeeds } from '@/lib/feed-poller'
 import { sendWeeklySignals } from '@/lib/send-signals'
+import { needsTopic } from '@/lib/topic-issue'
 import { buildLetters } from '@/lib/weekly-email'
 
 export const maxDuration = 300
 
-/** Weekly: synthesize the last 7 days, email Signals to the team and draft the newsletter, which only goes out when someone approves it. Failures return a 500 so they show up in Vercel. */
+/** Weekly: synthesize the last 7 days, email Signals to the team and draft the newsletter or ask for its topic. It only goes out when someone approves it. Failures return a 500 so they show up in Vercel. */
 export async function GET(request: NextRequest) {
   if (!hasBearer(request, process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -33,13 +34,18 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    const [run] = await db.select().from(syntheses).where(eq(syntheses.id, result.synthesisId))
+    const [written] = await db.select().from(syntheses).where(eq(syntheses.id, result.synthesisId))
     const { origin } = request.nextUrl
+    // The signals still go out when an issue that was ready can't be put in
+    const run = await startWeek(written).catch((error) => {
+      console.error('[newsletter] the issue that was ready was not put in:', error)
+      return written
+    })
     const letters = await buildLetters(run, origin)
     // Signals goes out now. The newsletter is only a draft: someone reads it and sends it. Neither can stop the other.
     const [signals, newsletter] = await Promise.all([
       sendWeeklySignals(letters.signals, origin),
-      letters.newsletter ? prepareNewsletter(run, letters.newsletter, origin) : null,
+      letters.newsletter ? prepareNewsletter(run, letters.newsletter, origin) : needsTopic(run.overview?.newsletter) ? askForTopic(run, origin) : null,
     ])
     // News came in but the newsletter couldn't be written: that is a failure, not a quiet week
     const draftError = [

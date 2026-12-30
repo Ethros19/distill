@@ -15,6 +15,8 @@ export const DRAFT = 'newsletter_draft'
 export interface SavedIssue {
   /** The author's own few sentences */
   take?: string
+  /** Its heading, when it has one of its own */
+  takeHeading?: string
   /** Who wrote it. Without this it is from the author named on the page. */
   by?: TakeAuthor
   page?: PublishedIssue

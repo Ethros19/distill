@@ -17,6 +17,7 @@ import type { SynthesisInput } from './llm/types'
 import type { Graphic } from './story-graphic'
 import { chooseGraphics } from './choose-graphics'
 import { strategyRules } from './strategy'
+import type { Format, TopicIdea, TopicIssue } from './topic-issue'
 
 /** The front page: what happened outside, and what it means for this company */
 export interface OverviewItem {
@@ -75,6 +76,12 @@ export interface Newsletter {
   openingFor?: number
   /** The stories, by where they were written, that were already cut when the opening was written again */
   openingWithout?: number[]
+  /** What goes out this week. The survey is always written, so changing it takes nothing away. Missing on one from before there was a choice, which is a survey. */
+  format?: Format
+  /** What an issue about one story could be about */
+  topics?: TopicIdea[]
+  /** The issue about one story, once someone has chosen it */
+  issue?: TopicIssue
 }
 
 const line = z.string().trim().min(1)

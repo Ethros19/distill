@@ -112,6 +112,20 @@ describe('LinkedIn post', () => {
     await expect(writeLinkedInPost('ethan', 'me', choose(1))).rejects.toThrow('was cut')
   })
 
+  it('leads with the story of a single-topic issue, without the opinion or notes kept with it', async () => {
+    const week = run('run-1')
+    Object.assign(week.overview.newsletter, { format: 'topic', issue: { headline: 'Why not build it?', intro: 'A question.', story: '## Day one\n\nIt took [a day](https://a.example).', moment: 'PRIVATE PLAY', questions: ['PRIVATE QUESTION'], check: ['PRIVATE CHECK'], market: ['b'], writtenAt: 'w1' } })
+    runs.splice(0, 1, week)
+    generateText.mockResolvedValue(JSON.stringify({ stories: [1], paragraphs: ['First.'], image }))
+    expect((await writeLinkedInPost('ethan', 'me')).post).toMatchObject({ story: 1, sources: [{ url: 'https://news.example/oven' }] })
+    const { prompt } = generateText.mock.calls[0][0]
+    expect(prompt).toMatch(/1\. Why not build it\?\nDay one\n\nIt took a day\.[^]*2\. Flour is up/)
+    expect(prompt).not.toMatch(/PRIVATE/)
+    // As a survey its stories have other numbers, so the post starts again
+    Object.assign(week.overview.newsletter, { format: 'survey' })
+    expect((await getLinkedInPosts('ethan')).posts.me ?? null).toBeNull()
+  })
+
   it('still opens a post saved before there were tags', async () => {
     await writeLinkedInPost('ethan', 'me')
     const [[key, value]] = store

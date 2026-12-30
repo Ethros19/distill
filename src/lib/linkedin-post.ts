@@ -8,6 +8,7 @@ import { buildLinkedInPrompt, linkedInSystemPrompt } from './llm/linkedin-prompt
 import { getLLMProviderAsync } from './llm/provider-factory'
 import type { Newsletter, NewsletterStory } from './overview'
 import { helpPages } from './product-pages'
+import { isTopicWeek, plainWords } from './topic-issue'
 import { settings, syntheses } from './schema'
 import { strategyRules } from './strategy'
 import { getStrategy } from './strategy-settings'
@@ -76,6 +77,16 @@ async function save(userId: string, saved: Saved): Promise<void> {
 /** A story cut from the email keeps its number, but isn't written about */
 type Numbered = Omit<Newsletter, 'items'> & { items: (NewsletterStory & { cut?: boolean })[] }
 
+/** Enough of a long story to write a post from */
+const STORY_CHARS = 4_000
+
+/** When the issue is about one story, that comes first and the week's other stories follow. The person's own opinion stays theirs, so it isn't passed on. */
+function withTopic(newsletter: Newsletter): Newsletter {
+  if (!isTopicWeek(newsletter)) return newsletter
+  const { headline, intro, story, market } = newsletter.issue
+  return { ...newsletter, headline, intro, items: [{ title: headline, what: plainWords(story).slice(0, STORY_CHARS), why: '', market, written: 0 }, ...newsletter.items] }
+}
+
 /** The stories as they were written, whatever order the email has them in, so a saved post keeps its story. A newsletter that was written again counts as a new one. */
 async function latest(): Promise<{ id: string; newsletter: Numbered } | null> {
   const [run] = await db
@@ -84,10 +95,13 @@ async function latest(): Promise<{ id: string; newsletter: Numbered } | null> {
     .where(sql`jsonb_typeof(${syntheses.overview} -> 'newsletter') = 'object'`)
     .orderBy(desc(syntheses.createdAt))
     .limit(1)
-  const newsletter = run?.overview?.newsletter
-  if (!newsletter) return null
+  const written = run?.overview?.newsletter
+  if (!written) return null
+  const newsletter = withTopic(written)
   const items = [...newsletter.items, ...(newsletter.cut ?? []).map((item) => ({ ...item, cut: true }))].sort((a, b) => (a.written ?? 0) - (b.written ?? 0))
-  return { id: [run.id, newsletter.rewrittenAt].filter(Boolean).join(':'), newsletter: { ...newsletter, items } }
+  // Numbers mean something else once the issue has another format or topic
+  const topic = isTopicWeek(newsletter) ? `topic-${newsletter.issue.writtenAt}` : undefined
+  return { id: [run.id, newsletter.rewrittenAt, topic].filter(Boolean).join(':'), newsletter: { ...newsletter, items } }
 }
 
 /** In the order the prompt numbers them */
@@ -157,8 +171,10 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
     findTags([...(choice ? stories[choice.story - 1].market : []), ...stories.filter((s) => !s.cut).flatMap((s) => s.market)]),
   ])
   const tagsOf = ({ market }: { market: string[] }) => market.flatMap((id) => found.get(id) ?? [])
+  // An issue about one story leads to a post about it, unless they choose another
+  const about = choice?.story ?? (isTopicWeek(run.newsletter) ? 1 : undefined)
   const answer = parsePost(
-    await provider.generateText({ system: linkedInSystemPrompt(voice) + strategyRules(strategy) + wording, prompt: buildLinkedInPrompt(run.newsletter, { companyName, story: choice?.story, credits: stories.map((s) => creditLine(tagsOf(s))) }), quality: 'best' }),
+    await provider.generateText({ system: linkedInSystemPrompt(voice) + strategyRules(strategy) + wording, prompt: buildLinkedInPrompt(run.newsletter, { companyName, story: about, credits: stories.map((s) => creditLine(tagsOf(s))) }), quality: 'best' }),
   )
   const used = [...new Set([...(choice ? [choice.story] : []), ...answer.stories])].filter((n) => stories[n - 1] && !stories[n - 1].cut)
   if (used.length === 0) throw new Error('The post named no story from the newsletter')

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { FORMATS } from './topic-issue'
 
 /** How the weekly emails look and what goes in them. Safe to import from client components. */
 
@@ -39,6 +40,8 @@ export const EmailDesignSchema = z.object({
       senderName: text(80),
       replyTo: z.union([z.literal(''), z.email('Enter a valid email address')]).default(''),
       welcome: text(1000),
+      /** What each week starts as: one story in depth, or several in short. It can be changed for any issue. */
+      format: z.enum(FORMATS).default('topic'),
       stories: z.number().int().min(1).max(10).default(6),
       why: on,
       /** How the company's product helps, on the stories it answers */
