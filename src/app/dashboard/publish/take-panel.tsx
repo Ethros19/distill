@@ -6,7 +6,13 @@ import { FIELD, PRIMARY, type Act } from './act'
 import { Note } from './note'
 
 /** A person's own words, added to the draft and signed by them */
-export function TakePanel({ saved, take, setTake, by, setBy, name, setName, people, pageAuthor, former, changed, stale, act }: {
+export function TakePanel({ about = 'week', heading, setHeading, questions = [], saved, take, setTake, by, setBy, name, setName, people, pageAuthor, former, changed, stale, act }: {
+  /** 'story' when the issue is about one: the take is then as long as it needs to be, and has a heading of its own */
+  about?: 'week' | 'story'
+  heading: string
+  setHeading: (v: string) => void
+  /** To answer in the take. Readers never see them. */
+  questions?: string[]
   saved: string
   take: string
   setTake: (v: string) => void
@@ -33,8 +39,22 @@ export function TakePanel({ saved, take, setTake, by, setBy, name, setName, peop
     <section aria-labelledby="take-title" className="space-y-3 p-5">
       <div>
         <h4 id="take-title" className="text-sm font-medium text-ink">Personal take</h4>
-        <p id="take-help" className="mt-1 text-sm text-dim">Two or three sentences on what to make of this week. They go under the opening. Leave it empty to go without.</p>
+        <p id="take-help" className="mt-1 text-sm text-dim">
+          {about === 'story' ? "What you make of the story, and something you have seen yourself. It goes right after the story, and Distill never writes it for you. Leave it empty to go without." : 'Two or three sentences on what to make of this week. They go under the opening. Leave it empty to go without.'}
+        </p>
       </div>
+      {about === 'story' && questions.length > 0 && (
+        <div className="rounded-lg bg-panel-alt px-4 py-3 text-sm text-ink">
+          <p className="font-medium">To get you started</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-dim">{questions.map((q) => <li key={q}>{q}</li>)}</ul>
+        </div>
+      )}
+      {about === 'story' && (
+        <label className="block text-xs font-medium text-dim">
+          Heading
+          <input value={heading} maxLength={120} disabled={busy} placeholder="Leave it empty for your name, as in “Sam’s take”" onChange={(e) => setHeading(e.target.value)} className={`${FIELD} mt-1 block w-full font-normal`} />
+        </label>
+      )}
       <RichTextEditor compact firstName labelledBy="take-title" describedBy="take-help" value={take} onChange={setTake} disabled={busy} />
       {take.search(FIRST_NAME_TYPED) >= 0 && <p className="text-xs text-dim">Each reader sees their own first name. Without one, and on the web page, it says &ldquo;there&rdquo;, as in &ldquo;Hi there&rdquo;.</p>}
       {tooLong && <p role="alert" className="text-xs text-sig-high">That is {(take.trim().length - TAKE_MAX).toLocaleString('en')} characters too long, counting links and formatting.</p>}
@@ -69,7 +89,7 @@ export function TakePanel({ saved, take, setTake, by, setBy, name, setName, peop
       )}
       {(changed || stale) && (
         <div className="space-y-2">
-          <button onClick={() => run('take', { action: 'take', take, by: by ? { id: by, name } : null }, take.trim() ? 'The take is in the draft.' : 'The take is out of the draft.')} disabled={busy || tooLong || (nameless && !name.trim() && !!take.trim())} className={PRIMARY}>{busy && doing === 'take' ? 'Saving\u2026' : 'Save to the draft'}</button>
+          <button onClick={() => run('take', { action: 'take', take, heading, by: by ? { id: by, name } : null }, take.trim() ? 'The take is in the draft.' : 'The take is out of the draft.')} disabled={busy || tooLong || (nameless && !name.trim() && !!take.trim())} className={PRIMARY}>{busy && doing === 'take' ? 'Saving\u2026' : 'Save to the draft'}</button>
           <p className="text-xs text-dim">{stale && !changed ? "The draft doesn't have their newest name or photo yet. " : ''}This also replaces any changes made in Resend.</p>
         </div>
       )}

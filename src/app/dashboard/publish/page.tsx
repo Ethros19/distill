@@ -5,7 +5,7 @@ import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
-import { GONE, NewsletterError, getReview, getStoryPictures, isSettled, type Review } from '@/lib/newsletter'
+import { GONE, NewsletterError, getReview, getStoryPictures, getWeek, isSettled, nextHeadline, type Review } from '@/lib/newsletter'
 import { pageBehind } from '@/lib/issues'
 import { getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
@@ -42,6 +42,7 @@ export default async function NewsletterPage() {
       </div>
     )
   }
+  const [week, next] = await Promise.all([getWeek(), nextHeadline()])
   const { draft } = result.review
   // Once it has gone out, its pictures can't change
   const pictures = !draft || draft.status === 'draft' ? await getStoryPictures(draft?.html ?? null) : null
@@ -54,6 +55,8 @@ export default async function NewsletterPage() {
     <NewsletterReview
       review={result.review}
       pictures={pictures}
+      week={week}
+      next={next}
       people={people}
       you={access.userId}
       yourEmail={access.email}

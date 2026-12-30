@@ -3,15 +3,18 @@
 import Link from 'next/link'
 import { useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import type { Review, StoryPictures } from '@/lib/newsletter'
+import type { Review, StoryPictures, Week } from '@/lib/newsletter'
 import { showsAuthor } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
+import type { TopicWords } from '@/lib/topic-issue'
 import { SEND_WHEN, nextSend, sendLabel } from '@/lib/send-time'
 import { FIELD, PRIMARY, SECONDARY, people, type Act } from './act'
+import { FormatPanel, NextIssue } from './format-panel'
 import { Note, type NoteState } from './note'
 import { StoriesPanel } from './stories-panel'
 import { ReadersPanel } from './readers-panel'
 import { TakePanel } from './take-panel'
+import { TopicPanel, wordsOf } from './topic-panel'
 import { useKept } from './use-kept'
 
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
@@ -27,11 +30,16 @@ function Ask({ question, children }: { question: ReactNode; children: ReactNode 
   )
 }
 
-export function NewsletterReview({ review, pictures, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; pictures: StoryPictures | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
+export function NewsletterReview({ review, pictures, week, next, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; pictures: StoryPictures | null; week: Week | null; next: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
   const savedTake = review.draft?.take ?? ''
   const savedBy = review.draft?.takeBy ?? null
   // A new one is from whoever is writing it, until they say otherwise
-  const [{ take, by }, setForm] = useKept(`take:${review.draft?.id}`, { take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you) })
+  const savedHeading = review.draft?.takeHeading ?? ''
+  const [{ take, by, heading }, setForm] = useKept(`take:${review.draft?.id}`, { take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you), heading: savedHeading })
+  /** The issue about one story, when that is this week's format */
+  const issue = week?.format === 'topic' ? week.issue : null
+  const choosing = week?.format === 'topic' && !issue
+  const [words, setWords] = useKept<TopicWords | null>(`words:${week?.id}:${issue?.savedAt}`, issue && wordsOf(issue))
   const [name, setName] = useState('')
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
@@ -47,10 +55,12 @@ export function NewsletterReview({ review, pictures, people: team, you, yourEmai
   const { draft } = review
   const readers = review.readers.filter((r) => !r.unsubscribed).length
   const waiting = draft?.status === 'draft'
-  const takeUnsaved = take.trim() !== savedTake.trim() || (savedTake !== '' && by !== (savedBy?.id ?? ''))
+  const wordsUnsaved = issue !== null && JSON.stringify(words) !== JSON.stringify(wordsOf(issue))
+  const takeUnsaved = take.trim() !== savedTake.trim() || (savedTake !== '' && heading.trim() !== savedHeading.trim()) || (savedTake !== '' && by !== (savedBy?.id ?? ''))
   const author = team.find((p) => p.id === savedBy?.id)
   const takeStale = Boolean(savedTake && draft?.html && author && !showsAuthor(draft.html, author))
-  const canSend = waiting && !takeUnsaved && draft.html !== null && draft.ownList && readers > 0
+  const unsaved = takeUnsaved || wordsUnsaved
+  const canSend = waiting && !unsaved && !choosing && !week?.behind && draft.html !== null && draft.ownList && readers > 0
 
   const act: Act = {
     busy,
@@ -79,20 +89,46 @@ export function NewsletterReview({ review, pictures, people: team, you, yourEmai
   const makeDraft = (at: string) => act.run(at, { action: 'draft' }, 'The draft is up to date.')
   const cancel = <button onClick={() => setStep(null)} disabled={busy} className={SECONDARY}>Cancel</button>
   const readersLink = <a href="#readers" className={LINK}>{people(readers)}</a>
-  const editing = waiting || pictures !== null
+  const editing = (waiting || pictures !== null || issue !== null) && !choosing
+
+  const takePanel = waiting && (
+    <TakePanel
+      about={issue ? 'story' : 'week'}
+      heading={heading}
+      setHeading={(heading) => setForm({ take, by, heading })}
+      questions={issue?.questions}
+      saved={savedTake}
+      take={take}
+      setTake={(take) => setForm({ take, by, heading })}
+      by={by}
+      setBy={(id) => {
+        setForm({ take, by: id, heading })
+        setName('')
+      }}
+      name={name}
+      setName={setName}
+      people={team}
+      pageAuthor={pageAuthor}
+      former={savedBy && !team.some((p) => p.id === savedBy.id) ? savedBy : null}
+      changed={takeUnsaved}
+      stale={takeStale}
+      act={act}
+    />
+  )
 
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* This week's issue, named by the line readers see first */}
       <header className="grid items-start gap-x-10 gap-y-5 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0">
-          <h3 className="max-w-[52ch] text-balance break-words font-display text-3xl leading-[1.15] text-ink sm:text-4xl">{draft ? draft.subject || 'No subject' : 'No draft yet'}</h3>
+          <h3 className="max-w-[52ch] text-balance break-words font-display text-3xl leading-[1.15] text-ink sm:text-4xl">{choosing ? 'What is this week\u2019s issue about?' : draft ? draft.subject || 'No subject' : 'No draft yet'}</h3>
           <p role="status" className="mt-3 max-w-2xl text-sm text-dim" suppressHydrationWarning>
-            {!draft && 'The next weekly synthesis makes one. You can also make one now from the latest news.'}
-            {waiting && (
+            {choosing && 'Pick a topic below and Distill writes the issue. Or send a survey of the week instead.'}
+            {!choosing && !draft && (issue ? 'The issue is written. Create the draft to preview, test and send it.' : 'The next weekly synthesis makes one. You can also make one now from the latest news.')}
+            {!choosing && waiting && (
               <>
                 <span className="font-medium text-ink">Waiting for your review.</span>{' '}
-                {readers > 0 ? <>It goes to {readersLink} once you approve it. {!slot && `Monday's synthesis writes a newer draft, for you to approve for ${SEND_WHEN}.`}</> : <>Nobody is on the list yet. <a href="#readers" className={LINK}>Add readers</a></>}
+                {readers > 0 ? <>It goes to {readersLink} once you approve it. {!slot && (issue ? "If you haven't sent it by Monday, it stays on as next week's draft." : `Monday's synthesis writes a newer draft, for you to approve for ${SEND_WHEN}.`)}</> : <>Nobody is on the list yet. <a href="#readers" className={LINK}>Add readers</a></>}
               </>
             )}
             {draft && !waiting && (
@@ -104,22 +140,27 @@ export function NewsletterReview({ review, pictures, people: team, you, yourEmai
               </>
             )}
           </p>
+          {waiting && !choosing && week?.behind && (
+            <p className="mt-2 text-sm text-ink">
+              The draft doesn&apos;t have your latest changes yet. <button onClick={() => makeDraft('preview')} disabled={busy} className={LINK}>Update the draft</button>
+            </p>
+          )}
           {waiting && !draft.ownList && <p className="mt-2 text-sm text-sig-high">In Resend, this draft is set to go to a different list. <a href="#readers" className="underline">Choose the list again</a> to fix that.</p>}
           {waiting && draft.html === null && <p className="mt-2 text-sm text-dim">Its content can&apos;t be shown here. Open it in Resend to read and send it.</p>}
         </div>
 
         {/* Just above the preview, which is what they send */}
         <div className="space-y-3 lg:-mb-3 lg:max-w-sm lg:self-end">
-          {!draft && <button onClick={() => makeDraft('send')} disabled={busy} className={PRIMARY}>{busy && doing === 'send' ? 'Writing\u2026' : 'Create draft'}</button>}
-          {waiting && (step === null || step === 'refresh') && (
+          {!draft && !choosing && <button onClick={() => makeDraft('send')} disabled={busy} className={PRIMARY}>{busy && doing === 'send' ? 'Writing\u2026' : 'Create draft'}</button>}
+          {waiting && !choosing && (step === null || step === 'refresh') && (
             <div className="flex flex-wrap gap-2 lg:justify-end">
               {slot && <button onClick={() => setStep('approve')} disabled={!canSend || busy} className={PRIMARY}>Approve for Tuesday</button>}
               <button onClick={() => setStep('schedule')} disabled={!canSend || busy} className={SECONDARY}>{slot ? 'Another time' : 'Schedule'}</button>
               <button onClick={() => setStep('send')} disabled={!canSend || busy} className={SECONDARY}>Send now</button>
-              <button onClick={() => setStep('test')} disabled={takeUnsaved || draft.html === null || busy} className={SECONDARY}>Send a test</button>
+              <button onClick={() => setStep('test')} disabled={unsaved || week?.behind || draft.html === null || busy} className={SECONDARY}>Send a test</button>
             </div>
           )}
-          {waiting && takeUnsaved && <p className="text-sm text-ink lg:text-right">Save your personal take first.</p>}
+          {waiting && !choosing && unsaved && <p className="text-sm text-ink lg:text-right">{takeUnsaved ? 'Save your personal take first.' : 'Save your changes to the issue first.'}</p>}
           {waiting && step === 'approve' && slot && (
             <Ask question={<>Send this newsletter to {people(readers)} on {sendLabel(slot)}?{pictures?.stale && ' It goes without your latest changes to the stories.'}</>}>
               <button onClick={() => act.run('send', { action: 'send', version: draft.version, at: slot.toISOString() }, 'Approved.')} disabled={busy || !canSend} className={PRIMARY}>{busy && doing === 'send' ? 'Approving\u2026' : 'Approve'}</button>
@@ -165,30 +206,15 @@ export function NewsletterReview({ review, pictures, people: team, you, yourEmai
         </div>
       </header>
 
-      <div className={`grid items-start gap-6 ${editing ? 'lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]' : ''}`}>
+      {week ? <FormatPanel week={week} act={act} /> : <NextIssue headline={next} act={act} />}
+
+      <div className={`grid items-start gap-6 ${choosing ? 'hidden' : ''} ${editing ? 'lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]' : ''}`}>
         {/* In the order of the email: the take under the opening, then the stories */}
         {editing && (
           <div className="divide-y divide-edge rounded-xl border border-edge bg-panel">
-            {waiting && (
-              <TakePanel
-                saved={savedTake}
-                take={take}
-                setTake={(take) => setForm({ take, by })}
-                by={by}
-                setBy={(id) => {
-                  setForm({ take, by: id })
-                  setName('')
-                }}
-                name={name}
-                setName={setName}
-                people={team}
-                pageAuthor={pageAuthor}
-                former={savedBy && !team.some((p) => p.id === savedBy.id) ? savedBy : null}
-                changed={takeUnsaved}
-                stale={takeStale}
-                act={act}
-              />
-            )}
+            {issue && words ? (
+              <TopicPanel key={issue.savedAt} issue={issue} words={words} setWords={setWords} changed={wordsUnsaved} act={act}>{takePanel}</TopicPanel>
+            ) : takePanel}
             {pictures && <StoriesPanel pictures={pictures} act={act} onUpdate={makeDraft} />}
           </div>
         )}

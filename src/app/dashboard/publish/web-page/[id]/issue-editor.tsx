@@ -24,6 +24,8 @@ const formOf = (issue: PublishedIssue) => ({
   items: issue.items.map((i, from) => ({ from, title: i.title, what: i.what, why: i.why ?? '', help: i.help ?? '', helpPage: i.helpPage ?? '', links: lines(i.sources), picture: Boolean(i.picture) })),
   also: issue.also.map((a, from) => ({ from, text: a.text, links: lines(a.sources) })),
   headlines: issue.read.headlines.map((h, from) => ({ ...h, from })),
+  // An issue about one story has these in place of items
+  topic: issue.topic && { ...issue.topic, takeHeading: issue.topic.takeHeading ?? '', picture: Boolean(issue.topic.picture) },
 })
 type Form = ReturnType<typeof formOf>
 
@@ -64,6 +66,14 @@ function Group({ title, action, children }: { title: string; action?: ReactNode;
   )
 }
 
+const TOPIC_PARTS = [
+  ['story', 'The story', 'Each heading starts a new section.'],
+  ['nearby', 'Closer to home', 'Leave a part empty to leave it out.'],
+  ['moment', 'One human moment', ''],
+  ['links', 'Also worth a click', ''],
+  ['signoff', 'Sign-off', ''],
+] as const
+
 /** Corrects an issue people can already read. Nothing changes for them until it is saved. */
 export function IssueEditor({ id, issue, address }: { id: string; issue: PublishedIssue; address: string | null }) {
   const router = useRouter()
@@ -82,6 +92,7 @@ export function IssueEditor({ id, issue, address }: { id: string; issue: Publish
     setNote(null)
   }
   const story = (n: number, patch: Partial<Form['items'][number]>) => change({ items: form.items.map((item, i) => (i === n ? { ...item, ...patch } : item)) })
+  const topic = (patch: Partial<NonNullable<Form['topic']>>) => form.topic && change({ topic: { ...form.topic, ...patch } })
   const also = (n: number, patch: Partial<Form['also'][number]>) => change({ also: form.also.map((item, i) => (i === n ? { ...item, ...patch } : item)) })
 
   // Redraw shortly after typing stops
@@ -159,7 +170,19 @@ export function IssueEditor({ id, issue, address }: { id: string; issue: Publish
                 <p id="take-label" className="mb-1 text-xs font-medium text-dim">Personal take</p>
                 <RichTextEditor compact labelledBy="take-label" value={form.take} onChange={(take) => change({ take })} disabled={saving} />
               </div>
+              {form.topic && <Box label="Heading over the take" rows={1} hint="Empty shows whose take it is." value={form.topic.takeHeading} onChange={(takeHeading) => topic({ takeHeading })} />}
+              {form.topic?.picture && <button type="button" onClick={() => topic({ picture: false })} className={REMOVE}>Remove the picture under the opening</button>}
             </Group>
+
+            {form.topic && TOPIC_PARTS.map(([part, title, hint]) => (
+              <Group key={part} title={title}>
+                <div>
+                  <span id={`${part}-label`} className="sr-only">{title}</span>
+                  {hint && <p id={`${part}-hint`} className="mb-2 text-xs text-muted">{hint}</p>}
+                  <RichTextEditor compact labelledBy={`${part}-label`} {...(hint ? { describedBy: `${part}-hint` } : {})} value={form.topic![part]} onChange={(value) => topic({ [part]: value })} disabled={saving} />
+                </div>
+              </Group>
+            ))}
 
             {form.items.map((item, n) => (
               <Group key={item.from} title={`Story ${n + 1}`} action={form.items.length > 1 && <button type="button" aria-label={`Remove story ${n + 1}`} onClick={() => change({ items: form.items.filter((_, i) => i !== n) })} className={REMOVE}>Remove</button>}>
