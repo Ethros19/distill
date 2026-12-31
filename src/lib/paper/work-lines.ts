@@ -52,7 +52,7 @@ export async function plainLines(groups: WorkGroup[], provider: LLMProvider, wor
     try {
       return parseLines(await provider.generateText({ system: WORK_SYSTEM_PROMPT + wording, prompt: buildWorkPrompt(issues), quality: 'best' }), groups)
     } catch (error) {
-      console.error(`[paper] wording of the work, try ${attempt}:`, error instanceof Error ? error.message : error)
+      console.error('[paper] wording of the work, try', attempt, error instanceof Error ? error.message : error)
     }
   }
   return asTitles(groups)

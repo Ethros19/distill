@@ -49,7 +49,7 @@ export async function makePaper(edition: Edition, now = new Date()): Promise<Sav
   const missing: string[] = []
   const got = <T>(part: PromiseSettledResult<T>, without: T, says: string): T => {
     if (part.status === 'fulfilled') return part.value
-    console.error(`[paper] ${says}`, reason(part.reason))
+    console.error('[paper]', says, reason(part.reason))
     missing.push(says)
     return without
   }

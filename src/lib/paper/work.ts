@@ -91,7 +91,11 @@ async function all<T>(apiKey: string, query: string, filter: object): Promise<T[
 }
 
 /** Linear's address has the title in it, which would give away what is hidden */
-const plainUrl = (url: string, id: string) => url.replace(new RegExp(`(/issue/${id})/.*$`), '$1')
+const plainUrl = (url: string, id: string) => {
+  const issue = `/issue/${id}`
+  const at = url.indexOf(`${issue}/`)
+  return at < 0 ? url : url.slice(0, at + issue.length)
+}
 
 /** By its label, or by its title when nobody labelled it. Hiding one too many does no harm. */
 const SECURITY = /security|vulnerab|exploit|\bCVE-|\b(XSS|CSRF|SSRF|RLS|IDOR|RCE)\b|injection|bypass|privilege|penetration|\bpen ?test|(data|credential|token|key|password)s? (leak|expos)|(leak|expos)\w* (\w+ )?(data|credential|token|key|password)/i
