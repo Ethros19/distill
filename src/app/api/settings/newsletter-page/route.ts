@@ -10,6 +10,7 @@ import { NewsletterError, matchPage } from '@/lib/newsletter'
 import { IssueEditSchema, PageSettingsSchema, applyEdit } from '@/lib/newsletter-page'
 import { NEXT_ID } from '@/lib/next-id'
 import { getPhoto, isPhoto, savePage, savePhoto } from '@/lib/page-store'
+import { previewIssue, withPhoto } from '@/lib/post-preview'
 import { getEmailDesign, saveEmailDesign } from '@/lib/weekly-email'
 
 /** The name and colour are the email's too, so they are kept there */
@@ -34,10 +35,6 @@ const Schema = z.discriminatedUnion('action', [
 const OFF = 'This issue is no longer published, so it can\'t be changed here. Go back to Web page.'
 /** Where in an issue something is wrong, such as "Story 2: " */
 const place = ([, list, n]: PropertyKey[]) => (typeof n !== 'number' ? '' : `${list === 'items' ? 'Story' : list === 'also' ? 'Also worth knowing, line' : 'What you read, line'} ${n + 1}: `)
-
-/** The photo's own address only works once the page is on */
-const withPhoto = (html: string, { base, photo: path }: { base: string; photo: string | null }, photo: { type: string; bytes: Buffer } | null) =>
-  photo ? html.replaceAll(`${base}/${path}`, () => `data:${photo.type};base64,${photo.bytes.toString('base64')}`) : html
 
 /** The newsletter's public page. Content Admins only: see lib/permissions.ts. */
 export async function POST(request: NextRequest) {
@@ -69,8 +66,7 @@ export async function POST(request: NextRequest) {
       case 'preview-issue': {
         const [view, issue, photo] = await Promise.all([newsView(origin), body.edit ? liveIssue(body.id) : draftIssue(body.id), getPhoto()])
         if (!issue) return NextResponse.json({ error: body.edit ? OFF : 'That newsletter is gone. Reload the page.' }, { status: 404 })
-        const here = { ...view, base: `${origin}/news` }
-        return NextResponse.json({ html: withPhoto(renderIssue(here, body.edit ? applyEdit(issue, body.edit) : issue), here, photo) })
+        return NextResponse.json({ html: previewIssue(view, origin, body.edit ? applyEdit(issue, body.edit) : issue, photo) })
       }
       case 'edit': {
         const result = await editIssue(body.id, body.edit, body.was)

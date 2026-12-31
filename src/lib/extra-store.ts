@@ -24,6 +24,8 @@ export interface ExtraIssue {
   broadcastId?: string
   /** What that draft was made from */
   version?: string
+  /** The page its email leads to, when it doesn't hold the whole issue */
+  address?: string | null
   /** Someone sent or scheduled it here */
   approvedAt?: string
   /** The time it was scheduled for */

@@ -9,11 +9,11 @@ import type { Person } from '@/lib/people'
 import { SEND_WHEN } from '@/lib/send-time'
 import type { SeriesOption } from '@/lib/series'
 import type { TopicWords } from '@/lib/topic-issue'
-import { ScreenFrame } from '../../components/screen-frame'
 import { DANGER, DELETE, SECONDARY } from '../act'
 import { Ask } from '../ask'
 import { LastEdited } from '../last-edited'
 import { Note } from '../note'
+import { PostAndEmail } from '../post-and-email'
 import { SaveFile } from '../save-file'
 import { TakePanel } from '../take-panel'
 import { TopicPanel, wordsOf } from '../topic-panel'
@@ -25,7 +25,7 @@ const LINK = 'text-accent hover:text-ink'
 
 /** The issue that waits for its week, to read and change before it is a draft. on: the day it becomes one. */
 export function NextReview({ next, series, on, last, people, you, pageAuthor }: { next: NextView; series: SeriesOption[]; on: string; last: LastEdit | undefined; people: Person[]; you: string; pageAuthor: string }) {
-  const { issue, subject, html } = next
+  const { issue, subject, post: blogPost, html } = next
   const { take: savedTake, takeHeading: savedHeading, takeBy: savedBy } = next.take
   const [{ take, by, heading }, setForm] = useKept(`take:next:${JSON.stringify([savedTake, savedHeading, savedBy?.id])}`, { take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you), heading: savedHeading })
   const [words, setWords] = useKept<TopicWords>(`words:next:${issue.savedAt}`, wordsOf(issue))
@@ -110,7 +110,7 @@ export function NextReview({ next, series, on, last, people, you, pageAuthor }: 
             <p className="text-dim">{wordsUnsaved || takeUnsaved ? 'Preview, without the changes you haven\u2019t saved' : 'Preview'}</p>
             <Link href="/dashboard/settings/email" className={LINK}>Change how it looks</Link>
           </div>
-          <ScreenFrame title="Next issue preview" html={html} height="h-[75vh] lg:h-[calc(100vh-18.5rem)] lg:min-h-96" />
+          <PostAndEmail post={blogPost} email={html} height="h-[75vh] lg:h-[calc(100vh-18.5rem)] lg:min-h-96" />
         </section>
       </div>
     </div>

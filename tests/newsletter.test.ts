@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeResend } from './helpers/fake-resend'
 
 const { getPerson, renamePerson, store, letter, saved, writeNewsletter, issue, publishIssue, followBroadcast, rebuildPage } = vi.hoisted(() => ({
-  issue: { saved: {} as { take?: string; by?: object; off?: boolean } },
+  issue: { saved: {} as { take?: string; by?: object; off?: boolean; page?: object }, address: null as string | null },
   getPerson: vi.fn(),
   renamePerson: vi.fn(),
   publishIssue: vi.fn(),
@@ -38,7 +38,7 @@ vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => 
 vi.mock('@/lib/stream-config', () => ({ getStreams: async () => [] }))
 vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => 'Be direct' }))
 vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => 'British' }))
-vi.mock('@/lib/weekly-email', () => ({ buildLetters: async () => ({ newsletter: { ...letter, subject: 'Rewritten' } }), getEmailDesign: async () => ({ newsletter: { every: 1, start: '', name: 'The Weekly' } }) }))
+vi.mock('@/lib/weekly-email', () => ({ buildLetters: async () => ({ newsletter: { ...letter, subject: 'Rewritten' } }), pageOf: async () => issue.address, getEmailDesign: async () => ({ newsletter: { every: 1, start: '', name: 'The Weekly' } }) }))
 
 import { addReaders, approveDraft, canRewriteLatest, chooseList, getReview, joinList, matchPage, prepareNewsletter, removeReader, renameReader, rewriteLatest, saveTake, syncPage, testDraft } from '@/lib/newsletter'
 import type { Synthesis } from '@/lib/schema'
@@ -55,7 +55,11 @@ beforeEach(() => {
   store.clear()
   saved.length = 0
   issue.saved = {}
-  publishIssue.mockReset().mockResolvedValue(true)
+  issue.address = null
+  publishIssue.mockReset().mockImplementation(async () => {
+    issue.saved = { ...issue.saved, page: {} }
+    return true
+  })
   followBroadcast.mockReset().mockResolvedValue(undefined)
   writeNewsletter.mockReset().mockResolvedValue({ headline: 'New' })
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -203,9 +207,11 @@ describe('the public page', () => {
     expect(publishIssue).not.toHaveBeenCalled()
     await approveDraft(await version(), '2030-01-01T09:00:00Z')
     expect(publishIssue.mock.calls).toEqual([['run-1', '2030-01-01T09:00:00.000Z', true]])
+    issue.saved = {}
     await prepare('run-2')
     await approveDraft(await version())
-    expect(publishIssue.mock.calls[1]).toEqual(['run-2', undefined, false])
+    // Until Resend says that it went out, it can come off again
+    expect(publishIssue.mock.calls[1]).toEqual(['run-2', expect.stringMatching(/^2/), true])
   })
 
   it('does not get one that was refused or taken off by hand', async () => {
@@ -223,6 +229,104 @@ describe('the public page', () => {
     expect(resend.state.sent).toHaveLength(1)
   })
 
+  describe('when the email leads to it', () => {
+    const ADDRESS = 'https://acme.example/news/h'
+    const PAST = '2030-01-01T09:00:00Z'
+    const leading = async () => {
+      issue.address = ADDRESS
+      await prepareNewsletter({ id: 'run-1', overview: { newsletter: { items: [], headline: 'H' } } } as unknown as Synthesis, { ...letter, address: ADDRESS }, 'https://distill.example')
+    }
+    // The database gives back a run without its newsletter, so its version is the one without an address
+    const same = () => store.set('newsletter_draft', JSON.stringify({ ...JSON.parse(store.get('newsletter_draft')!), version: 'survey' }))
+
+    it('is there before the email goes', async () => {
+      await leading()
+      same()
+      publishIssue.mockImplementation(async () => {
+        expect(resend.state.sent).toEqual([])
+        issue.saved = { page: {} }
+        return true
+      })
+      await approveDraft(await version(), PAST)
+      expect(publishIssue).toHaveBeenCalledTimes(1)
+      expect(resend.state.sent).toHaveLength(1)
+    })
+
+    it.each([['cannot be made', () => publishIssue.mockRejectedValue(new Error('database down'))], ['has nothing to show', () => publishIssue.mockResolvedValue(false)]])('stops the email when the page %s', async (_why, breaks) => {
+      await leading()
+      same()
+      breaks()
+      issue.saved = { take: 'Mine' }
+      await expect(approveDraft(await version(), PAST)).rejects.toThrow("the email wasn't sent")
+      expect([resend.state.sent, issue.saved]).toEqual([[], { take: 'Mine' }])
+    })
+
+    it('refuses a draft that lists other stories than the page will have', async () => {
+      await leading()
+      store.set('newsletter_draft', JSON.stringify({ ...JSON.parse(store.get('newsletter_draft')!), version: 'survey', stories: [2, 1] }))
+      await expect(approveDraft(await version(), PAST)).rejects.toThrow('before your latest changes')
+      expect(resend.state.sent).toEqual([])
+    })
+
+    it('refuses a draft that leads somewhere else than the page is now', async () => {
+      await leading()
+      expect(JSON.parse(store.get('newsletter_draft')!)).toMatchObject({ version: `survey ${ADDRESS}`, address: ADDRESS })
+      await expect(approveDraft(await version())).rejects.toThrow('before your latest changes')
+      expect((await getReview()).draft!.address).toBe(ADDRESS)
+      expect([publishIssue.mock.calls, resend.state.sent]).toEqual([[], []])
+    })
+  })
+
+  it('comes off again when Resend refuses the email, but not when nobody can say', async () => {
+    await prepare()
+    const seen = await version()
+    const { handle } = resend
+    const failing = (gone: boolean) => {
+      let failed = false
+      resend.handle = (method, url, body) => {
+        if (method === 'POST' && url.endsWith('/send')) failed = true
+        else if (!(failed && gone)) return handle(method, url, body)
+        return { status: 422, json: { name: 'validation_error', message: 'No' } }
+      }
+    }
+    issue.saved = { take: 'Mine' }
+    failing(false)
+    await expect(approveDraft(seen, '2030-01-01T09:00:00Z')).rejects.toThrow()
+    expect(issue.saved).toEqual({ take: 'Mine' })
+    failing(true)
+    await expect(approveDraft(seen, '2030-01-01T09:00:00Z')).rejects.toThrow()
+    expect(issue.saved).toEqual({ take: 'Mine', page: {} })
+  })
+
+  it('says so when someone else scheduled it a moment earlier, and follows their time', async () => {
+    await prepare()
+    const seen = await version()
+    const { handle } = resend
+    const THEIRS = '2030-01-01T09:00:00Z'
+    resend.handle = (method, url, body) => {
+      if (method !== 'POST' || !url.endsWith('/send')) return handle(method, url, body)
+      Object.assign(resend.state.broadcasts[0], { status: 'scheduled', scheduled_at: THEIRS })
+      return { status: 422, json: { name: 'validation_error', message: 'Already scheduled' } }
+    }
+    await expect(approveDraft(seen)).rejects.toThrow('already been sent or scheduled')
+    expect(followBroadcast).toHaveBeenLastCalledWith('run-1', expect.objectContaining({ status: 'scheduled', scheduled_at: THEIRS }))
+    // The same time is an answer that got lost on the way
+    Object.assign(resend.state.broadcasts[0], { status: 'draft', scheduled_at: null })
+    await expect(approveDraft(seen, THEIRS)).resolves.toBeUndefined()
+  })
+
+  it('goes back on when someone who looked at the draft took it off while it was sent', async () => {
+    await prepare()
+    const seen = await version()
+    const { handle } = resend
+    resend.handle = (method, url, body) => {
+      if (method === 'POST' && url.endsWith('/send')) issue.saved = {}
+      return handle(method, url, body)
+    }
+    await approveDraft(seen)
+    expect(issue.saved).toHaveProperty('page')
+  })
+
   it('hears about what happened in Resend itself', async () => {
     await syncPage()
     expect(followBroadcast).not.toHaveBeenCalled()
@@ -230,6 +334,21 @@ describe('the public page', () => {
     Object.assign(resend.state.broadcasts[0], { status: 'sent' })
     await syncPage()
     expect(followBroadcast).toHaveBeenCalledWith('run-1', expect.objectContaining({ status: 'sent' }))
+  })
+
+  it('does not go up when its email was deleted in Resend before its time', async () => {
+    await prepare()
+    resend.state.broadcasts.length = 0
+    issue.saved = { page: { at: '2020-01-01T09:00:00Z', scheduled: true } }
+    await syncPage()
+    // It may have been sent
+    expect(followBroadcast).not.toHaveBeenCalled()
+    issue.saved = { page: { at: '2090-01-01T09:00:00Z', scheduled: true } }
+    for (const look of [syncPage, getReview]) {
+      followBroadcast.mockClear()
+      await look()
+      expect(followBroadcast).toHaveBeenCalledWith('run-1', expect.objectContaining({ status: 'canceled' }))
+    }
   })
 
   it('treats an email that Resend no longer has as sent, so a rebuild cannot change it', async () => {

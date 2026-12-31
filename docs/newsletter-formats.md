@@ -1,5 +1,22 @@
 # Newsletter formats
 
+## The web page leads
+
+Each issue is a post on your web page. The email and the LinkedIn posts lead people to it.
+
+- **The email** opens the issue and has a button to read it, then one line for each point. Each line leads to its own place in the post, found by its heading, so moving a part never sends readers to another one.
+- **Both go out at the same moment.** When you approve an issue, Distill first puts its post in place for that time and then schedules the email. If the post can't be made, the email isn't sent. If Resend turns the email down, the post comes off again.
+- **Its address comes from its headline**, such as `/why-not-build-it-yourself`, and is known before anything goes out. A new headline gives a draft a new address, so the draft has to be updated before it can be sent. Once the post is up, its address stays.
+- **Read both before you approve.** The preview shows the blog post first, with the email beside it.
+
+To stop both, cancel the email in Resend, then open the issue in Distill, which takes the post off. A daily check does the same.
+
+While the web page is off, or when someone took the issue off it, the email holds the whole issue. To send the whole issue every time, choose that under **Email settings > The email has**.
+
+Send it from Distill, not from Resend. From Resend, the post goes up once the first reader follows the link, or with the next daily check.
+
+## Two formats
+
 One newsletter, two formats. Whoever runs Distill chooses one for each issue under **Publish > Newsletter**. **Email settings > Each issue starts as** says which one a new issue begins with.
 
 | | Single topic | Survey |
@@ -21,7 +38,7 @@ If the synthesis fails in a week with an issue, choose the next Tuesday under **
 
 ## A single-topic issue
 
-In the order of the email:
+In the order of the web page, and of an email that holds the whole issue:
 
 1. **Opening:** subject, inbox preview, introduction and a picture.
 2. **The story:** each `##` heading starts a new block.
@@ -58,13 +75,13 @@ A company can have up to four kinds of issue that take turns, such as Finance, N
 
 ## From LinkedIn to the issue
 
-When the web page is on, each LinkedIn post says in one sentence that the whole issue is linked in the first comment. **First comment** has the text to paste, with the issue's address and the page where people sign up. The address exists once the issue has been sent, scheduled or published. While the web page is off, posts don't mention the newsletter.
+When the web page is on, each LinkedIn post says in one sentence that the whole article is linked in the first comment. **First comment** has the text to paste, with the issue's address and the page where people sign up. The address exists once the issue has been sent, scheduled or published. While the web page is off, posts don't mention the newsletter.
 
 ## Two or three issues to choose from
 
 **Email settings > Issues to choose from** makes Distill write two or three whole issues, each on a theme of its own and from a different series, if there are any. They are written after the weekly run, one every 10 minutes, and the people who can approve the newsletter get an email when they are ready.
 
-One is in the draft. The others wait under it on the Newsletter page, where you can read each as an email. **Use this one** swaps it with the one in the draft, as often as you like until it goes out. Each keeps its own words, pictures and take. After that, or between issues, it becomes the next issue instead. An issue that is already on the web page has to come off it before it can be swapped.
+One is in the draft. The others wait under it on the Newsletter page, where you can read each as a blog post and as an email. **Use this one** swaps it with the one in the draft, as often as you like until it goes out. Each keeps its own words, pictures and take. After that, or between issues, it becomes the next issue instead. An issue that is already on the web page has to come off it before it can be swapped.
 
 Every round brings that many new issues. The ones you don't pick stay for later under **From earlier rounds**, and never count towards the next round. Nor does an issue you prepared ahead, or one that moved into the new draft because nobody sent it: it keeps the draft, and the new ones wait beside it. **Write another** adds one at any time, on a theme you type or one that Distill finds, up to ten in a round.
 
@@ -78,7 +95,7 @@ A single-topic issue that is still waiting when the next issue is due moves into
 
 **Load it from a file** takes an issue that was written somewhere else. It becomes the draft of the current issue. When that has already gone out, it waits, and the Monday run of the next issue puts it in the new draft.
 
-You don't have to wait to read it. **Read and edit**, beside the waiting issue on the Newsletter page, opens it with a preview of the email. Its words, picture and take can be changed there until that run takes it, with the changes you saved. It has no draft in Resend yet, so it can't be tested or sent before then. It also shows under **Web page**, where it can be read but not published.
+You don't have to wait to read it. **Read and edit**, beside the waiting issue on the Newsletter page, opens it with a preview of the blog post and the email. Its words, picture and take can be changed there until that run takes it, with the changes you saved. It has no draft in Resend yet, so it can't be tested or sent before then. It also shows under **Web page**, where it can be read but not published.
 
 **Save as file**, at the top of a waiting single-topic issue, makes the same kind of file from what is on the screen, with its pictures. Use it to keep a good issue for later, or to turn the regular one into a special issue. A drawing is saved as a picture, and the articles behind the issue and the list of figures to check aren't kept.
 
@@ -141,4 +158,6 @@ Nothing here needs a database change. The regular issue is kept in `syntheses.ov
 - `src/lib/extra-store.ts` and `src/lib/extra-issues.ts`: issues beside the regular one
 - `src/lib/signal-topics.ts` and `src/lib/trend-issue.ts`: starting from a signal or a trend report
 - `src/lib/sent-issues.ts`: what went out
+- `src/lib/issue-address.ts`: where an issue is on the web page, and whether its email leads there
+- `src/lib/catch-up.ts`: the page of an issue that was sent from Resend itself
 - `src/lib/newsletter.ts`: choosing, saving, carrying over and drafting

@@ -314,10 +314,10 @@ function LinkedInPost({ ref, synthesisId, stories, cut, points, suggested: saved
                   <p className="font-medium text-ink">First comment</p>
                   {(issueLink || post.linked) && (
                     <p className="text-dim" suppressHydrationWarning>
-                      {post.linked && 'The post says that the link to the whole issue is here. '}
+                      {post.linked && 'The post says that the link to the whole article is here. '}
                       {issueLink?.comment
                         ? <>Add this right after you post.{issueLink.from && ` The issue goes on your web page on ${dayLabel(new Date(issueLink.from))}, so post after that.`}</>
-                        : issueLink ? 'It shows once the issue has been sent or is on your web page.' : "But the issue isn't on your web page, so there is nothing to link to. Take that sentence out, or write a new version."}
+                        : issueLink ? 'It shows once the issue has been sent, scheduled or published.' : "But the issue isn't on your web page, so there is nothing to link to. Take that sentence out, or write a new version."}
                     </p>
                   )}
                   {product && <p className="text-dim">Your product answers this story. The post doesn&apos;t mention it, so you can {issueLink ? 'leave that part out' : 'add this under it if you want to'}.</p>}

@@ -142,7 +142,7 @@ export function PageSetup({ settings: initial, every, hasPhoto, here }: { settin
         </div>
         {confirming ? (
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm text-ink">{saved.page.on ? 'Take it offline? Links people have saved will stop working.' : 'Anyone will be able to see it.'}</p>
+            <p className="text-sm text-ink">{saved.page.on ? 'Take it offline? Links to it stop working, also those in emails you have sent or scheduled and on LinkedIn.' : 'Anyone will be able to see it.'}</p>
             <button onClick={() => save('public', { ...settings, page: { ...page, on: !saved.page.on } }, saved.page.on ? 'The page is offline.' : 'The page is public.')} disabled={working} className={PRIMARY}>{saved.page.on ? 'Take it offline' : 'Make it public'}</button>
             <button onClick={() => setConfirming(false)} className={SECONDARY}>Cancel</button>
           </div>

@@ -28,7 +28,7 @@ export default async function KeptIssuePage({ params }: { params: Promise<{ id: 
   return (
     <div className="space-y-6 sm:space-y-8">
       <IssueNav extras={unsentExtras(extras)} current="weekly" />
-      <KeptView id={id} subject={view.subject} topic={view.issue.topic} html={view.html} place={week ? 'draft' : 'next'} survey={week !== null && week.format !== 'topic'} />
+      <KeptView id={id} subject={view.subject} topic={view.issue.topic} post={view.post} html={view.html} place={week ? 'draft' : 'next'} survey={week !== null && week.format !== 'topic'} />
     </div>
   )
 }

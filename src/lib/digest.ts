@@ -7,7 +7,7 @@ import { realStep, type Newsletter, type Overview } from './overview'
 import { brightness, textOn } from './text-on'
 import type { SeriesMark } from './series'
 import type { StoryExtras, StoryPicture } from './story-pictures'
-import { blocksOf, isTopicWeek } from './topic-issue'
+import { ALSO_ID, TAKE_ID, blocksOf, headedParts, isTopicWeek, partIds } from './topic-issue'
 
 /**
  * The weekly emails as HTML. Styles are inline and the layout is a table,
@@ -58,6 +58,8 @@ export interface NewsletterContent {
   take?: { title: string; text: string; name?: string; photo?: string }
   /** Where past issues are, when they are public */
   archive?: string
+  /** The issue on the web page. The email then only opens it and leads there. Without one, the email holds the whole issue. */
+  address?: string | null
 }
 
 export interface Brand {
@@ -153,6 +155,12 @@ export function kit({ look }: EmailDesign) {
       const portrait = photo ? `<td width="64" style="width:64px;padding:0 16px 14px 0;"><img src="${esc(photo)}" alt="" width="64" height="64" style="display:block;width:64px;height:64px;border:0;border-radius:50%;"></td>` : ''
       return `<table role="presentation" cellpadding="0" cellspacing="0"><tr>${portrait}<td valign="middle" style="padding:0 0 ${photo ? 14 : 10}px;">${heading}</td></tr></table>`
     },
+    /** The one thing to do, in the brand colour. As wide as a phone, so a thumb finds it. */
+    button: (url: string, label: string) =>
+      `<p style="margin:6px 0 14px;"><a class="button" href="${esc(url)}" style="display:block;padding:15px 28px;background:${look.color};color:${onColor};font-size:18px;line-height:1.3;font-weight:bold;text-align:center;text-decoration:none;border-radius:30px;">${esc(label)}</a></p>`,
+    /** Lines that each lead somewhere, tall enough to tap */
+    contents: (lines: { title: string; url: string }[]) =>
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${lines.map(({ title, url }) => `<tr><td style="border-top:1px solid #d3cfc6;"><a href="${esc(url)}" style="display:block;padding:13px 0;font-size:17px;line-height:1.4;font-weight:bold;color:${ink};text-decoration:none;">${esc(title)}</a></td></tr>`).join('')}</table>`,
     small: (html: string) => p(html, `font-size:14px;color:${QUIET};`),
     labelled: (label: string, text: string, after = '') => p(`<strong style="color:${ink};">${label}:</strong> ${esc(text)}${after}`),
     /** As wide as the panel's text. The width is for Outlook, which ignores the style. */
@@ -221,7 +229,7 @@ function withoutGreeting(text: string): string {
 const unsubscribe = (from: string) => `<a href="${UNSUBSCRIBE}" style="color:${QUIET};text-decoration:underline;">Unsubscribe</a> from this ${from}.`
 
 /** For anyone: takes nothing but the newsletter, links to published sources, and what the company typed in */
-export function renderNewsletter({ newsletter, label, periodStart, periodEnd, links, extras = [], take, archive, picture: topicPicture, series }: NewsletterContent, design: EmailDesign, brand: Brand): string {
+export function renderNewsletter({ newsletter, label, periodStart, periodEnd, links, extras = [], take, archive, address, picture: topicPicture, series }: NewsletterContent, design: EmailDesign, brand: Brand): string {
   const set = design.newsletter
   const k = kit(design)
   const sources = (ids: string[]) => {
@@ -242,28 +250,43 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
   const topic = isTopicWeek(newsletter) ? newsletter.issue : null
   const blocks = (markdown: string) => blocksOf(markdown).map(({ title, text }) => k.panel((title ? k.h2(title) : '') + k.formatted(text, base)))
 
-  const body = topic ? [
+  const greeting = k.typed(`Hello ${FIRST_NAME}! ${withoutGreeting((topic ?? newsletter).intro)}`.trim())
+  const shown = newsletter.items.slice(0, set.stories)
+  const headed = topic ? headedParts(topic) : shown
+  const ids = partIds(headed)
+  const parts = [
+    ...headed.map(({ title }, n) => ({ title, id: ids[n] })),
+    ...(take ? [{ title: take.title, id: TAKE_ID }] : []),
+    ...(!topic && set.also && newsletter.also.length > 0 ? [{ title: 'Also worth knowing', id: ALSO_ID }] : []),
+  ]
+  const ending = button || closing ? k.bold(button + closing) : ''
+
+  const body = address ? [
+    k.open((series ? k.series(series) : '') + k.h1((topic ?? newsletter).headline) + welcome + greeting + (topicPicture ? k.picture(topicPicture, address) : '') + k.button(address, `Read it on ${new URL(address).hostname.replace(/^www\./, '')}`)),
+    parts.length > 0 ? k.panel(k.h2('In this issue') + k.contents(parts.map(({ title, id }) => ({ title, url: `${address}#${id}` })))) : '',
+    topic?.signoff.trim() ? k.open(k.formatted(topic.signoff, base)) : '',
+    ending,
+  ].join('\n') : topic ? [
     k.open(
       (series ? k.series(series) : '') +
         k.h1(topic.headline) +
         welcome +
-        k.typed(`Hello ${FIRST_NAME}! ${withoutGreeting(topic.intro)}`.trim()) +
+        greeting +
         (topicPicture ? k.picture(topicPicture) : ''),
     ),
     ...blocks(topic.story),
     takePanel,
     ...[topic.nearby, topic.moment, topic.links].flatMap(blocks),
     topic.signoff.trim() ? k.open(k.formatted(topic.signoff, base)) : '',
-    button || closing ? k.bold(button + closing) : '',
+    ending,
   ].join('\n') : [
     k.open(
       k.h1(newsletter.headline) +
         welcome +
-        k.p(`Hello ${FIRST_NAME}! ${esc(withoutGreeting(newsletter.intro))}`),
+        greeting,
     ),
     takePanel,
-    ...newsletter.items
-      .slice(0, set.stories)
+    ...shown
       .map((item, i) => {
         const { page, picture } = extras[i] ?? {}
         return k.panel(k.h2(item.title) + (picture && picture.kind !== 'product' ? k.picture(picture) : '') + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + (set.help && item.help ? k.labelled('How we help', item.help, page ? ` ${k.a(page, 'See how it works')}` : '') : '') + (picture?.kind === 'product' && item.help ? k.picture(picture, page) : '') + sources(item.market))
@@ -271,7 +294,7 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
     set.also && newsletter.also.length > 0
       ? k.panel(k.h2('Also worth knowing') + newsletter.also.map((fact) => k.p(esc(fact.text)) + sources(fact.market)).join(k.line))
       : '',
-    button || closing ? k.bold(button + closing) : '',
+    ending,
   ].join('\n')
 
   // White pictures on the brand colour. The name shows instead when a mail app blocks pictures.

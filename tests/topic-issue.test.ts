@@ -6,7 +6,7 @@ import { FIRST_NAME, renderNewsletter, type NewsletterContent } from '@/lib/dige
 import { IssueFileSchema, LoadedIssueSchema, toIssueFile } from '@/lib/issue-file'
 import { renderForPasting, renderIssue, renderPage, type NewsView } from '@/lib/news-html'
 import { IssueEditSchema, PageSettingsSchema, applyEdit, type PublishedIssue } from '@/lib/newsletter-page'
-import { TopicWordsSchema, blocksOf, needsTopic, plainWords, pointsOf, type TopicIssue } from '@/lib/topic-issue'
+import { TopicWordsSchema, blocksOf, needsTopic, partIds, plainWords, pointsOf, type TopicIssue } from '@/lib/topic-issue'
 
 const words = {
   headline: 'Why not <build> it?',
@@ -39,6 +39,13 @@ describe('the parts of an issue', () => {
     ])
     expect(pointsOf({ ...topicIssue, story: 'No headings.', nearby: '' })).toEqual([{ title: words.headline, text: 'No headings.', market: ['m1'] }])
     expect(pointsOf({ ...topicIssue, story: 'No headings.' }).map((p) => p.title)).toEqual([words.headline, 'Closer to home'])
+  })
+
+  it('finds each part by its heading, so a link never opens another one', () => {
+    const at = (...titles: string[]) => partIds(titles.map((title) => ({ title })))
+    expect(at('First', 'Second')).toEqual(['story-first', 'story-second'])
+    expect(at('Second')).toEqual(['story-second'])
+    expect(at("It's 5% & <up>", 'Take', 'First', 'first!', '花の値段', '!?', 'First 2')).toEqual(['story-its-5-up', 'story-take', 'story-first', 'story-first--2', 'story-花の値段', 'story', 'story-first-2'])
   })
 
   it('has as many points as there are LinkedIn posts for an issue, when it is about one theme', () => {
@@ -110,6 +117,23 @@ describe('the email', () => {
     expect(email).toContain(`src="https://distill.example${photo}"`)
   })
 
+  it('is short when the issue is on the web page: its opening, and a line for each part that leads to it there', () => {
+    const address = 'https://www.acme.example/news/why-not'
+    const patch = { address, take: { title: 'My take: look closer', text: 'I like it.' }, picture: { kind: 'photo' as const, src: 'https://distill.example/x.png', alt: 'A day' } }
+    const email = html(patch)
+    expect(email).toContain('Read it on acme.example')
+    for (const text of ['Why not &lt;build&gt; it?', `Hello ${FIRST_NAME}! A question`, 'In this issue', 'Thanks!', 'https://distill.example/x.png']) expect(email).toContain(text)
+    for (const text of ['She built it', 'came late', 'I like it', 'A venue tried it too', 'news.example']) expect(email).not.toContain(text)
+
+    // Every line leads to a part that is there
+    const view: NewsView = { page: PageSettingsSchema.parse({ on: true }), base: 'https://www.acme.example/news', name: 'Weekly', company: 'Acme', every: 1, look: design().look, logo: null, photo: null }
+    const { story, nearby, moment, links, signoff } = topicIssue
+    const page = renderIssue(view, { slug: 'why-not', at: '2026-12-30T14:00:00Z', headline: 'H', intro: '', items: [], also: [], take: 'I like it.', topic: { story, nearby, moment, links, signoff }, read: { count: 0, headlines: [] } })
+    const ids = [...email.matchAll(/why-not#([\w-]+)"/g)].map(([, id]) => id)
+    expect(new Set(ids).size).toBe(4)
+    for (const id of ids) expect(page).toContain(`id="${id}"`)
+  })
+
   it('can be a survey again without losing the issue', () => {
     const email = html({ newsletter: { ...content().newsletter, format: 'survey' } })
     expect(email).toContain('SURVEY STORY')
@@ -163,11 +187,11 @@ describe('the web page', () => {
 
   it('has the same order as the email, and links to each part of the story', () => {
     const html = renderIssue(view, published)
-    const places = ['Why not &lt;build&gt; it?</h1>', 'alt="A &lt;day&gt;"', 'id="story-1"', 'id="story-2"', 'My take: look closer', 'Closer to home', 'Also worth a click', 'Thanks!'].map((text) => html.indexOf(text))
+    const places = ['Why not &lt;build&gt; it?</h1>', 'alt="A &lt;day&gt;"', 'id="story-the-first-day"', 'id="story-the-year-after"', 'My take: look closer', 'Closer to home', 'Also worth a click', 'Thanks!'].map((text) => html.indexOf(text))
     expect(places.every((at, i) => at > (places[i - 1] ?? -1))).toBe(true)
     expect(html).toContain('Mine, there.')
     const front = renderPage(view, [published])
-    expect(front).toContain('#story-2">The year after')
+    expect(front).toContain('#story-the-year-after">The year after')
     expect(front).toContain('<strong>Built in a day</strong>')
   })
 

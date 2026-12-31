@@ -278,6 +278,12 @@ export function EmailSettings({
                   <option value="theme">One theme, in {pointsPerIssue({ ...newsletter, theme: true })} points</option>
                 </select>
               </Field>
+              <Field label="The email has" hint={newsletter.email === 'short' ? 'It opens the issue, lists its points and leads to the blog post, which goes up at the same moment. While your web page is off, the email has the whole issue.' : 'Readers get everything in the email. If your web page is on, the issue goes there too.'}>
+                <select value={newsletter.email} onChange={(e) => setNewsletter({ email: e.target.value as EmailDesign['newsletter']['email'] })} className={FIELD}>
+                  <option value="short">The opening, and a link to the blog post</option>
+                  <option value="whole">The whole issue</option>
+                </select>
+              </Field>
               {newsletter.format === 'topic' && (
                 <Field label="Issues to choose from" hint={newsletter.choices > 1 ? `Written on the Monday of an issue, each on its own theme${newsletter.series.length > 1 ? ' and from a different series' : ''}. You pick the one to send. The others stay for later, and the next round brings new ones all the same.` : 'You choose a topic, and Distill writes that one.'}>
                   <select value={newsletter.choices} onChange={(e) => setNewsletter({ choices: Number(e.target.value) as 1 | 2 | 3 })} className={FIELD}>

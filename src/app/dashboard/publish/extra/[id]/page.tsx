@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 import { getCurrentAccess } from '@/lib/current-access'
@@ -9,6 +10,7 @@ import { changedOnPage, listIssues } from '@/lib/issues'
 import { getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
+import { previewPost } from '@/lib/post-preview'
 import { seriesOptions } from '@/lib/series'
 import { getEmailDesign } from '@/lib/weekly-email'
 import { noChoices, startChoices } from '@/lib/signal-topics'
@@ -33,6 +35,9 @@ export default async function ExtraIssuePage({ params }: { params: Promise<{ id:
   const [stale] = extra.out ? [] : await changedOnPage([id])
   const last = (await listIssues()).find((i) => i.id === id)?.last
   const choices = extra.out ? noChoices() : await startChoices()
+  const asked = await headers()
+  // Only for the preview's pictures, when Distill's own address isn't set
+  const post = await previewPost(extra.written ? id : null, `${asked.get('x-forwarded-proto') ?? 'http'}://${asked.get('host')}`, extra.out)
   const weekly = review.draft?.scheduledAt ?? review.draft?.sentAt ?? null
   const others = rows.flatMap((r) => (r.id !== id && r.at ? [{ name: r.label, at: r.at }] : []))
 
@@ -42,6 +47,7 @@ export default async function ExtraIssuePage({ params }: { params: Promise<{ id:
       <PageBehindNotice special={id} behind={stale ? { headline: stale.headline, changed: true, onPage: true, extra: [] } : null} isPublic={page.on} />
       <ExtraReview
         extra={extra}
+        post={post}
         series={seriesOptions(design)}
         rhythm={design.newsletter}
         last={last}

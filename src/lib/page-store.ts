@@ -26,12 +26,16 @@ export interface SavedIssue {
   off?: boolean
   /** Its page was deleted, so it is no longer offered. Goes with off. */
   deleted?: boolean
+  /** The address it had when it was taken off, so links to it work if it comes back */
+  slug?: string
 }
 
 async function get(key: string): Promise<string | undefined> {
   const [row] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, key))
   return row?.value
 }
+
+export { get as readSetting }
 
 async function put(key: string, value: string): Promise<void> {
   await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } })
@@ -60,6 +64,12 @@ function parse(value: string | undefined): SavedIssue {
 
 export const getSavedIssue = async (synthesisId: string): Promise<SavedIssue> => parse(await get(ISSUE + synthesisId))
 export const saveIssue = (synthesisId: string, issue: SavedIssue): Promise<void> => put(ISSUE + synthesisId, JSON.stringify(issue))
+
+/** Another article took its place, so the old one's address and corrections aren't its own. One that is on the page stays as it is. */
+export async function forgetPage(id: string): Promise<void> {
+  const { slug, edited, ...rest } = await getSavedIssue(id)
+  if (!rest.page && (slug || edited)) await saveIssue(id, rest)
+}
 
 export async function dropIssue(id: string): Promise<void> {
   await db.delete(settings).where(eq(settings.key, ISSUE + id))

@@ -6,8 +6,8 @@ const VOICES: Record<Voice, string> = {
   company: 'The post is from the company, on its own page. Write as "we". It should sound like a helpful expert, not an advert.',
 }
 
-/** rest: how many points the issue makes, or 0 for a survey. Only given when readers can open the issue, which the first comment then links to. */
-export const linkedInSystemPrompt = (voice: Voice, rest?: number) => `You write a LinkedIn post from a company's newsletter. Its readers are people in the same industry.
+/** rest: how many points the issue makes, or 0 for a survey. Only given when readers can open it on the web page, which the first comment then links to. */
+export const linkedInSystemPrompt = (voice: Voice, rest?: number) => `You write a LinkedIn post from an issue of a company's newsletter, which is also an article on its website. Its readers are people in the same industry.
 
 ${VOICES[voice]}
 
@@ -22,7 +22,7 @@ ${VOICES[voice]}
 - Every fact must be in the newsletter. Add none. Mark inference with words like "likely".
 - Never make up an experience, a conversation, a client or a result, and don't say you saw, heard or tried something. An opinion about the news is fine.
 - Never mention the company's product, plans, customers or sales, never sell${rest === undefined ? ", and don't mention the newsletter" : ''}.
-${rest === undefined ? '' : `- Just before the closing question, send readers to the newsletter in one short paragraph of its own: ${rest > 1 ? `this is one of ${rest} points in its latest issue, and the link to the rest` : 'it has more on this, and the link'} is in the first comment. One plain sentence in the voice of the post, put differently than in any earlier post. Mention the newsletter nowhere else.\n`}- Plain text only: no markdown, no links, no emoji. At most three hashtags, in the last paragraph.
+${rest === undefined ? '' : `- Just before the closing question, send readers to the full article on the company's website in one short paragraph of its own: ${rest > 1 ? `this is one of ${rest} points in it, and the link to the rest` : 'it has more on this, and the link'} is in the first comment. One plain sentence in the voice of the post, put differently than in any earlier post. Call it an article, not a newsletter or an issue, and mention it nowhere else.\n`}- Plain text only: no markdown, no links, no emoji. At most three hashtags, in the last paragraph.
 
 You also plan the picture that goes with the post. It is a card with a few large words on it, about the same story:
 - figure: the story's most striking number, copied exactly from the newsletter with its unit, at most 14 characters, such as "Nearly 1,000" or "30% more". Leave it "" if no number carries the story.

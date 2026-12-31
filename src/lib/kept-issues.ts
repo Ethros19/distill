@@ -87,12 +87,12 @@ async function swap(kept: Kept, old: (Next & Pick<Kept, 'web'>) | null, place: s
 async function intoWeek(run: Synthesis, kept: Kept, origin: string): Promise<void> {
   const { format, issue } = run.overview!.newsletter!
   if (format !== 'topic') throw new NewsletterError('This issue is a survey of the news. Choose Single topic first.')
-  const { take, takeHeading, by, page, edited, off, deleted } = await getSavedIssue(run.id)
+  const { take, takeHeading, by, page, edited, off, deleted, slug } = await getSavedIssue(run.id)
   // Its readers would keep the old one, and its corrections would sit under the new one
   if (page) throw new NewsletterError('This issue is already on your web page. Take it off there first, then swap it.')
   // One without an issue belongs to the survey
   if (!issue && take && kept.take) throw new NewsletterError('Your take on the survey is still in this draft, and this issue has a take of its own. Choose Survey, copy or delete your take there, then try again.')
-  await swap(kept, issue ? { issue, take, takeHeading, by, ...(edited || off || deleted ? { web: { edited, off, deleted } } : {}) } : null, run.id, async () => (await openRun()).overview!.newsletter!.issue, async () => {
+  await swap(kept, issue ? { issue, take, takeHeading, by, ...(edited || off || deleted || slug ? { web: { edited, off, deleted, slug } } : {}) } : null, run.id, async () => (await openRun()).overview!.newsletter!.issue, async () => {
     await saveWeek(run, { format: 'topic', issue: kept.issue }, issue?.savedAt ?? null)
     if (!issue && !kept.take) return
     try {

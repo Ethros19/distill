@@ -16,7 +16,7 @@ export interface Kept extends Next {
   id: string
   keptAt: string
   /** What was decided about its web page before it was swapped out */
-  web?: Pick<SavedIssue, 'edited' | 'off' | 'deleted'>
+  web?: Pick<SavedIssue, 'edited' | 'off' | 'deleted' | 'slug'>
 }
 
 function parse(value: string): Kept | null {
