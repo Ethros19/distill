@@ -47,6 +47,16 @@ A post belongs to its point's heading. When you change that heading after the po
 - The AI can only link to articles it was given. Any other address it writes is dropped.
 - Figures and quotes that aren't in the articles are listed above the story for you to check. It catches a number, unit or quote that no article holds. It can't tell whether a number belongs to the thing it is said about, or whether a sentence without one is right, so read the main article before you send.
 
+## Two or three issues to choose from
+
+**Email settings > Issues to choose from** makes Distill write two or three whole issues, each on a theme of its own. They are written after the weekly run, one every 10 minutes, and the people who can approve the newsletter get an email when they are ready.
+
+One is in the draft. The others wait under it on the Newsletter page, where you can read each as an email. **Use this one** swaps it with the one in the draft, as often as you like until it goes out. Each keeps its own words, pictures and take. After that, or between issues, it becomes the next issue instead. An issue that is already on the web page has to come off it before it can be swapped.
+
+The ones you don't pick stay for later, up to ten, and count towards the number the next time, as does an issue that moved into the new draft because nobody sent it. When the draft is empty, at least one new issue is written for it. **Write another** adds one at any time, on a theme you type or one that Distill finds.
+
+A LinkedIn post stays with the point it was written about, so write the posts after you have picked the issue.
+
 ## An issue that isn't sent
 
 A single-topic issue that is still waiting when the next issue is due moves into it, with your take. If the weekly synthesis finds nothing to read, or doesn't run, it stays where it is. A survey is replaced by the new one.

@@ -35,6 +35,12 @@ export async function saveNext(next: Next): Promise<void> {
   await db.insert(settings).values({ key: NEXT, value }).onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } })
 }
 
+/** Only when none is waiting. False when one is, which stays as it was. */
+export async function addNext(next: Next): Promise<boolean> {
+  const added = await db.insert(settings).values({ key: NEXT, value: JSON.stringify(next) }).onConflictDoNothing().returning({ key: settings.key })
+  return added.length > 0
+}
+
 export async function dropNext(): Promise<void> {
   await db.delete(settings).where(eq(settings.key, NEXT))
 }

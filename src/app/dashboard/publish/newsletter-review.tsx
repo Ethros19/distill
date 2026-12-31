@@ -2,13 +2,15 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import type { KeptRow } from '@/lib/kept-issues'
 import type { LastEdit } from '@/lib/last-edit'
 import type { Review, StoryPictures, Week } from '@/lib/newsletter'
 import { showsAuthor } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
-import type { TopicWords } from '@/lib/topic-issue'
+import { pointsOf, type TopicWords } from '@/lib/topic-issue'
 import { SEND_WHEN, closeSend, dayLabel, nextIssue, nextSend, type Rhythm, type Send } from '@/lib/send-time'
 import { PRIMARY, people } from './act'
+import { ChoicesPanel, type Picked } from './choices-panel'
 import { FormatPanel, NextIssue } from './format-panel'
 import { LastEdited } from './last-edited'
 import { Note } from './note'
@@ -25,7 +27,7 @@ import { when } from './when'
 
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 /** sends: the extra issues that went out or are scheduled */
-export function NewsletterReview({ review, rhythm, sends, pictures, week, last, next, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; rhythm: Rhythm; sends: Send[]; pictures: StoryPictures | null; week: Week | null; last: LastEdit | undefined; next: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
+export function NewsletterReview({ review, rhythm, sends, pictures, week, last, next, kept, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; rhythm: Rhythm; sends: Send[]; pictures: StoryPictures | null; week: Week | null; last: LastEdit | undefined; next: Omit<Picked, 'place'> | null; /** Null where there is no choosing */ kept: KeptRow[] | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
   const savedTake = review.draft?.take ?? ''
   const savedBy = review.draft?.takeBy ?? null
   const savedHeading = review.draft?.takeHeading ?? ''
@@ -155,7 +157,16 @@ export function NewsletterReview({ review, rhythm, sends, pictures, week, last, 
         </div>
       </header>
 
-      {week ? <FormatPanel week={week} act={act} /> : <NextIssue headline={next} on={nextDay} act={act} />}
+      {week ? <FormatPanel week={week} act={act} /> : <NextIssue headline={next?.headline ?? null} on={nextDay} act={act} />}
+
+      {kept && (
+        <ChoicesPanel
+          picked={issue ? { headline: issue.headline, topic: issue.topic, points: pointsOf(issue).length, place: 'In the draft' } : week ? null : next && { ...next, place: 'Up next' }}
+          kept={kept}
+          held={week && week.format !== 'topic' ? 'This issue is a survey of the news. Choose Single topic above to use one of these.' : week && unsaved ? 'Save your changes to this issue before you swap it.' : null}
+          act={act}
+        />
+      )}
 
       <div className={`grid items-start gap-6 ${choosing ? 'hidden' : ''} ${editing ? 'lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]' : ''}`}>
         {/* In the order of the email: the take under the opening, then the stories */}

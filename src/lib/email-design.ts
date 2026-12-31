@@ -69,6 +69,8 @@ export const EmailDesignSchema = z.object({
       theme: z.boolean().default(false),
       /** What each issue starts as: one story in depth, or several in short. It can be changed for any issue. */
       format: z.enum(FORMATS).default('topic'),
+      /** How many whole issues Distill writes for a person to choose from, each on a topic of its own. Only for a single topic. */
+      choices: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
       stories: z.number().int().min(1).max(10).default(6),
       why: on,
       /** How the company's product helps, on the stories it answers */

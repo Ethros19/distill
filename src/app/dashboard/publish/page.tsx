@@ -7,7 +7,9 @@ import { getCurrentAccess } from '@/lib/current-access'
 import { listExtras, unsentExtras } from '@/lib/extra-issues'
 import { GONE, getStoryPictures, getWeek, isSettled } from '@/lib/newsletter'
 import { listIssues, pageBehind } from '@/lib/issues'
+import { listKept } from '@/lib/kept-issues'
 import { readNext } from '@/lib/next-store'
+import { pointsOf } from '@/lib/topic-issue'
 import { draftRun, getPage } from '@/lib/page-store'
 import { getEmailDesign } from '@/lib/weekly-email'
 import { listPeople } from '@/lib/people'
@@ -29,7 +31,7 @@ export default async function NewsletterPage() {
   if ('problem' in result) {
     return <Problem text={result.problem} integrations={hasRole(access.role, 'accountAdmin')} />
   }
-  const [week, next, extras, { newsletter: { every, start } }] = await Promise.all([getWeek(), readNext(), listExtras(), getEmailDesign()])
+  const [week, next, kept, extras, { newsletter: { every, start, format } }] = await Promise.all([getWeek(), readNext(), listKept(), listExtras(), getEmailDesign()])
   const { draft } = result.review
   // Once it has gone out, its pictures can't change
   const pictures = !draft || draft.status === 'draft' ? await getStoryPictures(draft?.html ?? null) : null
@@ -48,7 +50,8 @@ export default async function NewsletterPage() {
       pictures={pictures}
       week={week}
       last={issues.find((i) => i.id === (current ?? week?.id))?.last}
-      next={next?.issue.headline ?? null}
+      next={next && { headline: next.issue.headline, topic: next.issue.topic, points: pointsOf(next.issue).length }}
+      kept={format === 'topic' || kept.length > 0 ? kept : null}
       people={people}
       you={access.userId}
       yourEmail={access.email}

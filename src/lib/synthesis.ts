@@ -15,6 +15,7 @@ import { getStrategy } from '@/lib/strategy-settings'
 import { getPage } from '@/lib/page-store'
 import { earlierNews } from '@/lib/earlier-news'
 import { pointsPerIssue } from '@/lib/email-design'
+import { allKept } from '@/lib/kept-store'
 import { isIssueWeek, weeksCovered } from '@/lib/send-time'
 import { suggestTopics } from '@/lib/topic-writer'
 import { getEmailDesign } from '@/lib/weekly-email'
@@ -291,10 +292,12 @@ async function tryOverview({ inside, market, productContext, about, publicAbout 
       .orderBy(desc(syntheses.createdAt))
       .limit(3)
     const alreadyTold = recent.flatMap((row) => row.overview?.items.map((item) => item.title) ?? [])
+    // Issues that are written already, and wait to be chosen
+    const waiting = due ? (await allKept().catch(orNothing('reading the issues that wait')))?.map(({ issue }) => issue.topic) : undefined
     const [overview, topics] = await Promise.all([
       writeOverview({ inside, market, about, publicAbout, productContext, alreadyTold, strategy, wording, covers, earlier }, provider),
       // Someone can still ask for suggestions on the Publish page
-      due && format === 'topic' && market.length > 0 ? suggestTopics({ strategy, wording, covers, publicAbout }, provider, { weeks: weeksCovered(now, set), points: pointsPerIssue(set) }).catch(orNothing('suggesting topics')) : null,
+      due && format === 'topic' && market.length > 0 ? suggestTopics({ strategy, wording, covers, publicAbout }, provider, { turnedDown: waiting, weeks: weeksCovered(now, set), points: pointsPerIssue(set) }).catch(orNothing('suggesting topics')) : null,
     ])
     return overview?.newsletter ? { ...overview, newsletter: { ...overview.newsletter, format, ...(topics ? { topics } : {}) } } : overview
   } catch (err) {

@@ -45,7 +45,11 @@ export interface NextView {
 
 export async function viewNext(origin: string): Promise<NextView | null> {
   const next = await readNext()
-  if (!next) return null
+  return next && viewIssue(next, origin)
+}
+
+/** An issue that isn't a draft yet, and the email it would make */
+export async function viewIssue(next: Next, origin: string): Promise<NextView> {
   const [design, letter] = await Promise.all([getEmailDesign(), buildNextLetter(next, origin)])
   const picture = topicPicture(next.issue, design, '')
   return {

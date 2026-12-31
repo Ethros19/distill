@@ -277,6 +277,15 @@ export function EmailSettings({
                   <option value="theme">One theme, in {pointsPerIssue({ ...newsletter, theme: true })} points</option>
                 </select>
               </Field>
+              {newsletter.format === 'topic' && (
+                <Field label="Issues to choose from" hint={newsletter.choices > 1 ? 'Written on the Monday of an issue, each on its own theme. You pick the one to send and the others stay for later.' : 'You choose a topic, and Distill writes that one.'}>
+                  <select value={newsletter.choices} onChange={(e) => setNewsletter({ choices: Number(e.target.value) as 1 | 2 | 3 })} className={FIELD}>
+                    <option value={1}>One, on a topic you choose</option>
+                    <option value={2}>2 whole issues</option>
+                    <option value={3}>3 whole issues</option>
+                  </select>
+                </Field>
+              )}
             </Card>
             <Card title="What a survey includes">
               <Field label="Main stories, at most">

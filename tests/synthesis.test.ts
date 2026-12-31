@@ -61,6 +61,8 @@ const { mockFormat, mockSuggestTopics } = vi.hoisted(() => ({ mockFormat: vi.fn(
 const rhythm = vi.hoisted(() => ({ every: 1, start: '' }))
 vi.mock('@/lib/earlier-news', () => ({ earlierNews: async () => null }))
 vi.mock('@/lib/weekly-email', () => ({ getEmailDesign: async () => ({ newsletter: { ...rhythm, format: mockFormat() } }) }))
+const mockAllKept = vi.hoisted(() => vi.fn(async () => [{ issue: { topic: 'Waiting' } }]))
+vi.mock('@/lib/kept-store', () => ({ allKept: mockAllKept }))
 vi.mock('@/lib/topic-writer', () => ({ suggestTopics: mockSuggestTopics }))
 
 const { mockMatchRelatedWork } = vi.hoisted(() => ({ mockMatchRelatedWork: vi.fn(async (): Promise<string[][]> => []) }))
@@ -311,6 +313,8 @@ describe('runSynthesis', () => {
         expect(overview.items).toHaveLength(1)
         expect('newsletter' in overview).toBe(due)
         expect(mockSuggestTopics).toHaveBeenCalledTimes(due ? 1 : 0)
+        // Not one that is written already
+        if (due) expect(mockSuggestTopics).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ turnedDown: ['Waiting'] }))
       })
 
       it('keeps the signals when the overview fails', async () => {

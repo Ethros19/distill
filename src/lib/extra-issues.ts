@@ -199,8 +199,11 @@ export async function approveExtra(id: string, version: string, at?: string): Pr
   const extra = await getExtra(id)
   if (!extra) throw new NewsletterError(MISSING)
   const { resend } = await connect()
-  const [broadcast, saved] = await Promise.all([broadcastFor(extra), getSavedIssue(id)])
-  await sendApproved(resend, broadcast, version, extra.version !== versionFor(extra, saved), at)
+  const behind = async () => {
+    const [now, saved] = await Promise.all([getExtra(id), getSavedIssue(id)])
+    return !now || now.version !== versionFor(now, saved)
+  }
+  await sendApproved(resend, await broadcastFor(extra), version, behind, at)
   // It is on its way, whatever happens to the record of it
   await updatePage(() => changeExtra(id, (now) => ({ ...now, approvedAt: new Date().toISOString(), goesAt: at })))
   await publishSent(id, at)
