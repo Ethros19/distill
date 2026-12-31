@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/db', () => ({ db: {} }))
-import { EmailDesignSchema } from '@/lib/email-design'
+import { EmailDesignSchema, pointsPerIssue } from '@/lib/email-design'
 import { FIRST_NAME, renderNewsletter, type NewsletterContent } from '@/lib/digest'
 import { IssueFileSchema, LoadedIssueSchema, toIssueFile } from '@/lib/issue-file'
 import { renderForPasting, renderIssue, renderPage, type NewsView } from '@/lib/news-html'
 import { IssueEditSchema, PageSettingsSchema, applyEdit, type PublishedIssue } from '@/lib/newsletter-page'
-import { TopicWordsSchema, blocksOf, needsTopic, plainWords, type TopicIssue } from '@/lib/topic-issue'
+import { TopicWordsSchema, blocksOf, needsTopic, plainWords, pointsOf, type TopicIssue } from '@/lib/topic-issue'
 
 const words = {
   headline: 'Why not <build> it?',
@@ -28,6 +28,25 @@ describe('the parts of an issue', () => {
       { title: 'Two', text: '' },
     ])
     expect(blocksOf(' \n\n')).toEqual([])
+  })
+
+  it('has a point for each heading, with the articles it links to', () => {
+    const sources = [{ id: 'a', url: 'https://news.example/a', label: '', title: '', full: true }]
+    expect(pointsOf({ ...topicIssue, story: `Before.\n\n${words.story}`, sources })).toEqual([
+      { title: 'The first day', text: 'Before.\n\nShe built it in a [day](https://news.example/a).', market: ['a'] },
+      { title: 'The year after', text: '- **Trust** came late.', market: ['m1'] },
+      { title: 'Closer to home', text: 'A venue tried it too.', market: ['m1'] },
+    ])
+    expect(pointsOf({ ...topicIssue, story: 'No headings.', nearby: '' })).toEqual([{ title: words.headline, text: 'No headings.', market: ['m1'] }])
+    expect(pointsOf({ ...topicIssue, story: 'No headings.' }).map((p) => p.title)).toEqual([words.headline, 'Closer to home'])
+  })
+
+  it('has as many points as there are LinkedIn posts for an issue, when it is about one theme', () => {
+    const points = (newsletter: object) => pointsPerIssue(EmailDesignSchema.parse({ newsletter }).newsletter)
+    expect(points({ every: 2 })).toBe(0)
+    expect(points({ every: 2, theme: true })).toBe(6)
+    expect(points({ theme: true })).toBe(3)
+    expect([points({ theme: true, postDays: [] }), points({ theme: true, every: 2, postDays: [0, 1, 2, 3, 4, 5, 6] })]).toEqual([3, 8])
   })
 
   it('reads Markdown as the words a reader sees', () => {

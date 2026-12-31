@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { EDITIONS, EDITION_INFO, type Edition } from '@/lib/editions'
-import { SOCIALS, type EmailDesign } from '@/lib/email-design'
+import { SOCIALS, pointsPerIssue, type EmailDesign } from '@/lib/email-design'
 import { SEND_TIME, isIssueWeek, startChoices } from '@/lib/send-time'
 
 /** Monday first */
@@ -256,6 +256,12 @@ export function EmailSettings({
                 <select value={newsletter.format} onChange={(e) => setNewsletter({ format: e.target.value as EmailDesign['newsletter']['format'] })} className={FIELD}>
                   <option value="topic">A single topic, told in depth</option>
                   <option value="survey">A survey of the news</option>
+                </select>
+              </Field>
+              <Field label="A single topic is" hint={newsletter.theme ? 'Each LinkedIn post takes one of the points. How many there are follows the days you post, under Timing.' : 'One person or company, and what happened to them.'}>
+                <select value={newsletter.theme ? 'theme' : 'story'} onChange={(e) => setNewsletter({ theme: e.target.value === 'theme' })} className={FIELD}>
+                  <option value="story">One real story</option>
+                  <option value="theme">One theme, in {pointsPerIssue({ ...newsletter, theme: true })} points</option>
                 </select>
               </Field>
             </Card>

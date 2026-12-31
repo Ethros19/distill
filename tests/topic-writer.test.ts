@@ -16,6 +16,7 @@ vi.mock('@/lib/choose-graphics', () => ({ chooseGraphics }))
 import type { LLMProvider } from '@/lib/llm/provider'
 import { formatted } from '@/lib/formatted'
 import { articleText } from '@/lib/read-page'
+import { pointsOf, type TopicIssue } from '@/lib/topic-issue'
 import { creditStory, linkSources, loadArticles, parseFound, parseIdeas, readArticle, suggestTopics, unsourced, writeTopicIssue } from '@/lib/topic-writer'
 
 const at = new Date('2026-12-28T00:00:00Z')
@@ -147,6 +148,22 @@ describe('writing the issue', () => {
     expect(generateText.mock.calls.map(([{ quality }]) => quality)).toEqual(['best', 'deep'])
     expect(generateText.mock.calls[1][0].prompt).toContain('Long text here.')
     expect(generateText.mock.calls[1][0].prompt).not.toContain('Title c')
+  })
+
+  it('makes points about one theme from more articles, crediting only those it used', async () => {
+    rows.queue = [['a', 'b', 'c', 'd', 'e'].map((id) => row(id))]
+    const story = '## One\n\nSee [this](S1).\n\n## Two\n\nAnd [that](S4).'
+    generateText.mockResolvedValueOnce('{"main":[1,2,3,4],"links":[5]}').mockResolvedValueOnce(JSON.stringify({ ...written, story }))
+    const issue = await writeTopicIssue('Build or buy?', voice, provider, [], 6)
+    expect(issue.story).toBe('## One\n\nSee [this](https://www.a-news.com/story).\n\n## Two\n\nAnd [that](https://www.d-news.com/story).')
+    expect(issue).toMatchObject({ nearby: '', market: ['a', 'b', 'c', 'd', 'e'] })
+    expect(issue.sources.at(-1)).toMatchObject({ id: 'e', link: true })
+    expect(pointsOf(issue as TopicIssue).map(({ title, market }) => [title, market])).toEqual([['One', ['a']], ['Two', ['d']]])
+    for (const [{ system }] of generateText.mock.calls) expect(system).toContain('makes 6 points about it')
+    // One that forgot every link still says where it is from
+    rows.queue = [[row('a'), row('b')]]
+    generateText.mockResolvedValueOnce('{"main":[1],"nearby":[],"links":[]}').mockResolvedValueOnce(JSON.stringify(written))
+    expect((await writeTopicIssue('T', voice, provider, [], 6)).story).toContain('Read the original: [Title a]')
   })
 
   it('says so when nothing was read about the topic', async () => {

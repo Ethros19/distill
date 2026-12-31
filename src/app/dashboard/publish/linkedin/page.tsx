@@ -29,7 +29,7 @@ export default async function LinkedInPage() {
       title="Your LinkedIn posts"
       help="Pick a day and a story, and Distill writes a post about it for you, with an image. Change anything you like, then copy it into LinkedIn. Distill never posts it, and only you see it here."
     >
-      <LinkedInPlan key={linkedIn.synthesisId} {...linkedIn} plan={linkedIn.plan.map(({ date, posts }) => ({ date, posts: { me: posts.me } }))} asCompany={false} />
+      <LinkedInPlan key={linkedIn.synthesisId} {...linkedIn} plan={linkedIn.plan.map(({ posts, ...rest }) => ({ ...rest, posts: { me: posts.me } }))} asCompany={false} />
     </Section>
   )
 }

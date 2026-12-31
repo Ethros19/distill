@@ -13,6 +13,7 @@ import { getLLMProviderAsync } from './llm/provider-factory'
 import { withEarlier, writeNewsletter, writeOpening, type Newsletter, type NewsletterStory } from './overview'
 import { copyEdit, dropEdit } from './last-edit'
 import { earlierNews } from './earlier-news'
+import { pointsPerIssue } from './email-design'
 import { weeksCovered } from './send-time'
 import { NEXT_ID } from './next-id'
 import { dropNext, readNext, saveNext, type Next } from './next-store'
@@ -573,7 +574,7 @@ export async function chooseFormat(format: Format, origin: string): Promise<void
 export async function findTopics(): Promise<void> {
   const run = await openRun()
   const [known, provider, { newsletter: rhythm }] = await Promise.all([voice(), getLLMProviderAsync(), getEmailDesign()])
-  const topics = await suggestTopics(known, provider, { turnedDown: (run.overview!.newsletter!.topics ?? []).map((t) => t.topic), weeks: weeksCovered(run.periodEnd, rhythm) })
+  const topics = await suggestTopics(known, provider, { turnedDown: (run.overview!.newsletter!.topics ?? []).map((t) => t.topic), weeks: weeksCovered(run.periodEnd, rhythm), points: pointsPerIssue(rhythm) })
   if (topics.length === 0) throw new NewsletterError("Distill couldn't find a story strong enough to carry an issue. Type a topic of your own, or send a survey instead.")
   await saveWeek(run, { topics })
 }
@@ -593,9 +594,9 @@ export async function lastSignoff(): Promise<string> {
 export async function writeTopic(topic: string, chosen: string[], origin: string): Promise<void> {
   const run = await openRun()
   const before = run.overview!.newsletter!.issue
-  const [known, provider, signoff] = await Promise.all([voice(), getLLMProviderAsync(), before?.signoff || lastSignoff()])
+  const [known, provider, signoff, { newsletter: set }] = await Promise.all([voice(), getLLMProviderAsync(), before?.signoff || lastSignoff(), getEmailDesign()])
   try {
-    const issue = await writeTopicIssue(topic, known, provider, chosen)
+    const issue = await writeTopicIssue(topic, known, provider, chosen, pointsPerIssue(set))
     // Writing takes a few minutes, and the newsletter may have gone out meanwhile
     if (await wentOut(run)) throw new NewsletterError(SETTLED)
     // What a person wrote about something else still stands

@@ -14,6 +14,7 @@ import { getStreams } from '@/lib/stream-config'
 import { getStrategy } from '@/lib/strategy-settings'
 import { getPage } from '@/lib/page-store'
 import { earlierNews } from '@/lib/earlier-news'
+import { pointsPerIssue } from '@/lib/email-design'
 import { isIssueWeek, weeksCovered } from '@/lib/send-time'
 import { suggestTopics } from '@/lib/topic-writer'
 import { getEmailDesign } from '@/lib/weekly-email'
@@ -293,7 +294,7 @@ async function tryOverview({ inside, market, productContext, about, publicAbout 
     const [overview, topics] = await Promise.all([
       writeOverview({ inside, market, about, publicAbout, productContext, alreadyTold, strategy, wording, covers, earlier }, provider),
       // Someone can still ask for suggestions on the Publish page
-      due && format === 'topic' && market.length > 0 ? suggestTopics({ strategy, wording, covers, publicAbout }, provider, { weeks: weeksCovered(now, set) }).catch(orNothing('suggesting topics')) : null,
+      due && format === 'topic' && market.length > 0 ? suggestTopics({ strategy, wording, covers, publicAbout }, provider, { weeks: weeksCovered(now, set), points: pointsPerIssue(set) }).catch(orNothing('suggesting topics')) : null,
     ])
     return overview?.newsletter ? { ...overview, newsletter: { ...overview.newsletter, format, ...(topics ? { topics } : {}) } } : overview
   } catch (err) {

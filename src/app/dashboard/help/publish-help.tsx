@@ -17,7 +17,7 @@ export function publishHelp(role: Role): HelpSection[] {
         <>
           <Steps
             steps={[
-              <>Open <To href="/dashboard/publish">Newsletter</To> on the Monday of an issue and choose a format. <strong>Single topic</strong> tells one real story in depth. <strong>Survey of the news</strong> tells several in short.</>,
+              <>Open <To href="/dashboard/publish">Newsletter</To> on the Monday of an issue and choose a format. <strong>Single topic</strong> takes one theme or story in depth. <strong>Survey of the news</strong> tells several in short.</>,
               <>For a single topic, pick one that Distill suggests or type your own, then choose <strong>Write this issue</strong>. It takes a few minutes. Read it as one of your readers would, and check the facts it asks you to.</>,
               <>Add a <strong>Personal take</strong>: what you make of the story, or of the news, and something you have seen yourself. It is the part only you can write.</>,
               <>In a survey, put the strongest story first. In either format, check the pictures. Draw another, upload your own, or remove one that doesn’t help.</>,
@@ -38,6 +38,7 @@ export function publishHelp(role: Role): HelpSection[] {
           rows={[
             ['How often', <>Every week or every 2 weeks, as set in <To href="/dashboard/settings/email">Email settings</To>. An issue covers the news since the one before. In a week without one, the synthesis and Signals carry on as usual, and the last issue stays here.</>],
             ['Format', <>Change it for any issue, back and forth. Both are kept, so nothing is lost. <To href="/dashboard/settings/email">Email settings</To> says what each issue starts as.</>],
+            ['One theme in points', <>In <To href="/dashboard/settings/email">Email settings</To>, a single topic can be one real story, or one theme that makes a point for each day you post on LinkedIn. With three days a week and an issue every 2 weeks, that is six points and six posts. Each heading in the story is a point, so when you change, move or add a heading, the posts you write from then on follow.</>],
             ['Choosing a topic', 'Distill suggests up to four from the articles it read lately. Suggest others brings different ones. If you type your own, Distill needs to have read an article about it in the last 45 days. You can add one yourself with Add Feedback on the front page, as a news article with its link. Without the link, readers couldn’t check it, so Distill leaves it out.'],
             ['What it writes', 'The opening, the story, a second story closer to your readers’ work when there is one, and a few links. It uses only published articles, reads each in full where the site allows it, and links to them. Figures and quotes it can’t find in those articles are listed for you to check. That is a help, not a guarantee, so read the main article before you send. Your take, one human moment and the sign-off are left for you.'],
             ['An issue from a file', <>If you have an issue that was written somewhere else, choose <strong>Load it from a file</strong>. It becomes the current draft, or waits for the next issue when that has gone out. While it waits, choose <strong>Read and edit</strong> to see it as an email and change its words, picture and take.</>],
@@ -91,7 +92,7 @@ export function publishHelp(role: Role): HelpSection[] {
           <Steps
             steps={[
               <>Open <To href="/dashboard/publish/linkedin">{admin ? 'LinkedIn' : 'Publish'}</To> and choose a day. {admin ? <>There is one post for each day you post until the next issue, as set in <To href="/dashboard/settings/email">Email settings</To>.</> : 'There is one post for each posting day until the next issue.'}</>,
-              <>Pick a story, or let Distill suggest the strongest one that has no post yet.</>,
+              <>When the newsletter is about a single topic, each day takes one of its points, in order. You can pick another. In a survey, pick a story, or let Distill suggest the strongest one that has no post yet.</>,
               admin ? <>Choose whether it is from you or from the company.</> : null,
               <>Change the post until it sounds like you. Add something you have seen yourself.</>,
               <>Download the image, or use a photo of your own.</>,
@@ -102,16 +103,6 @@ export function publishHelp(role: Role): HelpSection[] {
           <p>Distill never posts for you, and what you write here is only visible to you.</p>
           <p>You do the tagging yourself because pasted text can’t carry a tag. Distill finds the names in the articles behind the post and never opens LinkedIn, so check that you have the right person.</p>
           <p>If your product answers the story, you get a <strong>suggested first comment</strong> with a link. Putting it in a comment keeps the post itself about the news.</p>
-        </>
-      ),
-    },
-    admin && {
-      id: 'tone',
-      title: 'Tone',
-      body: (
-        <>
-          <p><To href="/dashboard/publish/tone">Tone</To> is where you say how your company talks and what it stands for. Rough notes are fine. <strong>Redraft</strong> turns them into a short guide, and nothing changes until you save it.</p>
-          <p>Only the newsletter and LinkedIn posts follow it. The Distillation, radar and chat don’t, so what you read inside Distill stays neutral. For words and spelling that apply everywhere, use <To href="/dashboard/settings">General settings</To>.</p>
         </>
       ),
     },
@@ -136,6 +127,16 @@ export function publishHelp(role: Role): HelpSection[] {
               ['If something is missing', 'The rest is still sent, and the last line says what is missing. If no paper could be made after two tries, its readers get a short note instead, and the next paper covers that day too.'],
             ]}
           />
+        </>
+      ),
+    },
+    admin && {
+      id: 'tone',
+      title: 'Tone',
+      body: (
+        <>
+          <p><To href="/dashboard/publish/tone">Tone</To> is where you say how your company talks and what it stands for. Rough notes are fine. <strong>Redraft</strong> turns them into a short guide, and nothing changes until you save it.</p>
+          <p>Only the newsletter and LinkedIn posts follow it. The Distillation, radar and chat don’t, so what you read inside Distill stays neutral. For words and spelling that apply everywhere, use <To href="/dashboard/settings">General settings</To>.</p>
         </>
       ),
     },

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { findSubscriber } from '@/lib/subscribers'
 
-export const metadata: Metadata = { title: 'Weekly email | Distill', robots: { index: false } }
+export const metadata: Metadata = { title: 'Unsubscribe | Distill', robots: { index: false } }
 
 export default async function UnsubscribePage({ searchParams }: { searchParams: Promise<{ id?: string; edition?: string; done?: string }> }) {
   const { id, edition, done } = await searchParams
@@ -13,7 +13,7 @@ export default async function UnsubscribePage({ searchParams }: { searchParams: 
   return (
     <main className="flex min-h-screen items-center justify-center bg-canvas px-4">
       <div className="w-full max-w-sm rounded-xl border border-edge bg-panel p-6 text-center">
-        <h1 className="font-display text-xl text-ink">Weekly email</h1>
+        <h1 className="font-display text-xl text-ink">Unsubscribe</h1>
         {subscriber && (newsletter || subscriber.active) ? (
           <form method="post" action={`/api/unsubscribe?id=${subscriber.id}${newsletter ? '&edition=newsletter' : ''}`}>
             <p className="mt-2 text-sm text-dim">Stop sending {newsletter ? 'the newsletter' : 'the Signals email'} to {subscriber.email}?</p>

@@ -138,7 +138,7 @@ describe('a week that starts as a single topic', () => {
     week('r0', { format: 'topic', issue: written({ signoff: 'Thanks, Ana' }) })
     week('r1', { format: 'topic' })
     await writeTopic('Why build?', ['m'], SITE)
-    expect(writeTopicIssue).toHaveBeenCalledWith('Why build?', expect.anything(), {}, ['m'])
+    expect(writeTopicIssue).toHaveBeenCalledWith('Why build?', expect.anything(), {}, ['m'], 0)
     expect(issueOf('r1')).toMatchObject({ topic: 'Why build?', signoff: 'Thanks, Ana' })
     expect(drafts()).toEqual([['Why build?', 'draft']])
     expect(resend.state.sent).toEqual([])
@@ -175,7 +175,7 @@ describe('a week that starts as a single topic', () => {
   it('brings other ideas, not the same again', async () => {
     week('r1', { format: 'topic', topics: [{ topic: 'Old', why: 'w', market: ['m'] }] })
     await findTopics()
-    expect(suggestTopics.mock.calls[0][2]).toEqual({ turnedDown: ['Old'], weeks: 1 })
+    expect(suggestTopics.mock.calls[0][2]).toEqual({ turnedDown: ['Old'], weeks: 1, points: 0 })
     expect((await getWeek())!.topics.map((t) => t.topic)).toEqual(['New'])
     suggestTopics.mockResolvedValue([])
     await expect(findTopics()).rejects.toThrow('Type a topic of your own')

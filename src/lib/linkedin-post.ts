@@ -9,7 +9,7 @@ import { getLLMProviderAsync } from './llm/provider-factory'
 import type { Newsletter, NewsletterStory } from './overview'
 import { draftRun } from './page-store'
 import { helpPages } from './product-pages'
-import { isTopicWeek, plainWords } from './topic-issue'
+import { isTopicWeek, plainWords, pointsOf } from './topic-issue'
 import { settings, syntheses } from './schema'
 import { strategyRules } from './strategy'
 import { postDates } from './send-time'
@@ -40,6 +40,8 @@ const PostSchema = z.object({
   text: z.string(),
   /** The story it is about, counted from 1 as in storiesOf */
   story: z.number().int(),
+  /** What that story or point was called. Missing on a post from before it was kept. */
+  title: z.string().optional(),
   /** Without a colour, the card is in the company's */
   image: ImageSchema.extend({ line: z.string(), color: z.string().regex(HEX).optional() }),
   /** Published pages behind the stories it uses */
@@ -94,11 +96,11 @@ type Numbered = Omit<Newsletter, 'items'> & { items: (NewsletterStory & { cut?: 
 /** Enough of a long story to write a post from */
 const STORY_CHARS = 4_000
 
-/** When the issue is about one story, that comes first and the other stories follow. The person's own opinion stays theirs, so it isn't passed on. */
+/** A single topic has its points in place of stories. The person's own opinion stays theirs, so it isn't passed on. */
 function withTopic(newsletter: Newsletter): Newsletter {
   if (!isTopicWeek(newsletter)) return newsletter
-  const { headline, intro, story, market } = newsletter.issue
-  return { ...newsletter, headline, intro, items: [{ title: headline, what: plainWords(story).slice(0, STORY_CHARS), why: '', market, written: 0 }, ...newsletter.items] }
+  const { headline, intro } = newsletter.issue
+  return { ...newsletter, headline, intro, items: pointsOf(newsletter.issue).map(({ title, text, market }, i) => ({ title, what: plainWords(text).slice(0, STORY_CHARS), why: '', market, written: i })), also: [], cut: [] }
 }
 
 /** The stories as they were written, whatever order the email has them in, so a saved post keeps its story. A newsletter that was written again counts as a new one. */
@@ -125,6 +127,15 @@ async function latest(): Promise<{ id: string; at: Date; newsletter: Numbered } 
   return { id: [run.id, newsletter.rewrittenAt, topic].filter(Boolean).join(':'), at: run.createdAt, newsletter: { ...newsletter, items } }
 }
 
+/** The posts take the points in order, and start again when there are more posts */
+const pointFor = (slot: number, points: number) => (slot % points) + 1
+
+/** Someone can add, move or rename points after a post was written, so it is found by its point's name. 0 when that name is gone. */
+function placed(posts: Posts, titles: string[]): Posts {
+  const place = ({ title, story }: Post) => (title === undefined ? (titles[story - 1] === undefined ? 0 : story) : titles.indexOf(title) + 1)
+  return Object.fromEntries(Object.entries(posts).map(([voice, post]) => [voice, { ...post, story: place(post) }]))
+}
+
 /** In the order the prompt numbers them */
 const storiesOf = ({ items, also }: Numbered) => [
   ...items.map(({ title, market, cut = false }) => ({ title, market, cut })),
@@ -138,10 +149,10 @@ export interface LinkedInPosts {
   stories: string[]
   /** The numbers of those that were cut from the newsletter, so not to choose */
   cut: number[]
-  /** The story Distill would pick for the first post, once it has been asked */
-  suggested: number | null
-  /** One for each posting day until the next issue, with the day it is for. Always at least one. */
-  plan: { date: string | null; posts: Posts }[]
+  /** The issue makes points about a single topic, and each post takes one */
+  points: boolean
+  /** One for each posting day until the next issue, with the day it is for. Always at least one. suggested: the point it takes, or the story Distill picked once it was asked. */
+  plan: { date: string | null; suggested: number | null; posts: Posts }[]
   /** For each story, a first comment that links to the product. Kept out of the post, and null where the product doesn't fit. */
   comments: (string | null)[]
   /** The company's colour, from the email settings */
@@ -160,13 +171,18 @@ export async function getLinkedInPosts(userId: string): Promise<LinkedInPosts> {
   const suggested = current?.suggested
   const dates = run ? postDates(run.at, design.newsletter.postDays, design.newsletter) : []
   const slots = slotsOf(current)
+  const points = isTopicWeek(run?.newsletter)
   return {
     synthesisId: run?.id ?? null,
     stories: stories.map((s) => s.title),
     cut: stories.flatMap((s, i) => (s.cut ? [i + 1] : [])),
-    suggested: suggested && !stories[suggested - 1]?.cut ? suggested : null,
+    points,
     // Posts that were written stay when there are fewer days
-    plan: Array.from({ length: Math.max(1, dates.length, slots.length) }, (_, n) => ({ date: dates[n]?.toISOString() ?? null, posts: slots[n] ?? {} })),
+    plan: Array.from({ length: Math.max(1, dates.length, slots.length) }, (_, n) => ({
+      date: dates[n]?.toISOString() ?? null,
+      suggested: points ? pointFor(n, stories.length) : n === 0 && suggested && !stories[suggested - 1]?.cut ? suggested : null,
+      posts: points ? placed(slots[n] ?? {}, stories.map((s) => s.title)) : slots[n] ?? {},
+    })),
     comments: run ? storiesOf(run.newsletter).map((_, i) => (pages[i] ? `${run.newsletter.items[i].help}\n\nSee how it works: ${pages[i].url}` : null)) : [],
     brandColor: design.look.color,
     companyName: companyName ?? null,
@@ -178,7 +194,7 @@ export function parsePost(answer: string): z.infer<typeof AnswerSchema> {
   return AnswerSchema.parse(JSON.parse(answer.match(/\{[\s\S]*\}/)?.[0] ?? 'null'))
 }
 
-/** About the story asked for, or the strongest one that no other post in this voice is about. slot: its place in the plan, from 0. */
+/** About the story asked for, or the strongest one that no other post in this voice is about. About a point when the issue makes those. slot: its place in the plan, from 0. */
 export async function writeLinkedInPost(userId: string, voice: Voice, choice?: { synthesisId: string; story: number }, slot = 0): Promise<{ post: Post; suggested: number | null }> {
   const run = await latest()
   if (!run) throw new LinkedInPostError("There isn't a newsletter yet. The next synthesis that starts an issue writes one.")
@@ -193,7 +209,8 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
   // A story gets its second post only once each has had one, or when someone asks for it
   const told = new Set(others.map((post) => post.story))
   const left = stories.some((s, i) => !s.cut && !told.has(i + 1))
-  const skipped = (n: number) => stories[n - 1].cut || (!choice && left && told.has(n))
+  const points = isTopicWeek(run.newsletter)
+  const skipped = (n: number) => stories[n - 1].cut || (!points && !choice && left && told.has(n))
 
   const [{ companyName }, provider, strategy, wording, found] = await Promise.all([
     getWorkspaceProfile(),
@@ -204,12 +221,11 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
     findTags([...(choice ? stories[choice.story - 1].market : []), ...stories.filter((s) => !s.cut).flatMap((s) => s.market)]),
   ])
   const tagsOf = ({ market }: { market: string[] }) => market.flatMap((id) => found.get(id) ?? [])
-  // An issue about one story leads to a post about it, unless they choose another
-  const about = choice?.story ?? (isTopicWeek(run.newsletter) && !skipped(1) ? 1 : undefined)
+  const about = choice?.story ?? (points ? pointFor(slot, stories.length) : undefined)
   const answer = parsePost(
-    await provider.generateText({ system: linkedInSystemPrompt(voice) + strategyRules(strategy) + wording, prompt: buildLinkedInPrompt(run.newsletter, { companyName, story: about, credits: stories.map((s) => creditLine(tagsOf(s))), skip: skipped, earlier: others.map((post) => post.text) }), quality: 'best' }),
+    await provider.generateText({ system: linkedInSystemPrompt(voice) + strategyRules(strategy) + wording, prompt: buildLinkedInPrompt(run.newsletter, { companyName, story: about, credits: stories.map((s) => creditLine(tagsOf(s))), skip: skipped, points, earlier: others.map((post) => post.text) }), quality: 'best' }),
   )
-  const used = [...new Set([...(choice ? [choice.story] : []), ...answer.stories])].filter((n) => stories[n - 1] && !skipped(n))
+  const used = (points ? [about!] : [...new Set([...(choice ? [choice.story] : []), ...answer.stories])]).filter((n) => stories[n - 1] && !skipped(n))
   if (used.length === 0) throw new Error('The post named no story from the newsletter')
   const links = [...(await publicLinks({ items: [], also: used.map((n) => ({ text: '', market: stories[n - 1].market })) })).values()]
   const saved = await readSaved(userId)
@@ -218,13 +234,14 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
   const post: Post = {
     text: answer.paragraphs.join('\n\n'),
     story: used[0],
+    title: stories[used[0] - 1].title,
     image: { ...answer.image, figure: answer.image.figure.slice(0, FIGURE_MAX), line: answer.image.line.slice(0, LINE_MAX), color },
     sources: [...new Map(links.map((l) => [l.url, l])).values()],
     tags: uniqueTags(used.flatMap((n) => tagsOf(stories[n - 1]))),
   }
 
   const current = saved?.synthesisId === run.id ? saved : null
-  const suggested = choice || slot > 0 ? current?.suggested : used[0]
+  const suggested = points || choice || slot > 0 ? current?.suggested : used[0]
   await save(userId, withPost({ synthesisId: run.id, suggested, posts: current?.posts ?? {}, more: current?.more ?? [] }, slot, voice, post))
   return { post, suggested: suggested ?? null }
 }

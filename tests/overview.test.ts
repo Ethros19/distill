@@ -76,8 +76,11 @@ describe('writeOverview', () => {
     expect(quiet.mock.calls.map(([c]) => c.prompt).join('')).not.toContain('Old news')
 
     const generateText = vi.fn().mockResolvedValueOnce(answer).mockResolvedValueOnce('{"connections": []}').mockResolvedValue(JSON.stringify({ headline: 'H', intro: 'I', items: [{ item: 3, title: 'T3', what: 'W3', why: 'Y3' }], also: [] }))
+    // What a call added to that week's news stays with the team
+    Object.assign(earlier.items[0], { why: 'Said on a call', action: 'Reply to them', inside: ['i9'] })
     const overview = (await writeOverview({ market, inside, earlier }, { generateText } as unknown as LLMProvider))!
     expect(generateText.mock.calls[2][0].prompt).toContain('Old news')
+    expect(generateText.mock.calls[2][0].prompt).not.toMatch(/Said on a call|Reply to them/)
     // The newsletter links to where the older story came from, and the team's own overview stays about this week
     expect(overview.newsletter!.items).toEqual([{ title: 'T3', what: 'W3', why: 'Y3', market: ['e1'] }])
     expect(overview.items.map((i) => i.market)).toEqual([['m1'], ['m2']])

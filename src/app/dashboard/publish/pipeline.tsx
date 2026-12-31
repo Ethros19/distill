@@ -19,7 +19,7 @@ const STEPS = [
     title: 'LinkedIn posts',
     href: '/dashboard/publish/linkedin',
     job: 'Reach people who have never heard of you.',
-    how: 'Any story in the issue can become a post, with an image to go with it.',
+    how: 'Each story or point in the issue can become a post, with an image to go with it.',
     forUsers: 'Any story in the issue can become a post from you, with an image to go with it.',
   },
 ]
@@ -30,7 +30,7 @@ export function Pipeline({ admin }: { admin: boolean }) {
     <div className="space-y-5 text-[15px] leading-relaxed text-ink">
       <p className="max-w-[70ch]">
         Distill reads your market every day, so your team already has something worth sharing. For each issue it picks the stories that matter to
-        the people you want to reach and writes them up. You tell that one story in three places, and each has its own job.
+        the people you want to reach and writes them up. You tell it in three places, and each has its own job.
       </p>
       {/* One line runs through all three: down the side on phones, across the top from tablets up */}
       <ol className="border-l-2 border-accent/30 sm:grid sm:grid-cols-3 sm:border-l-0 sm:border-t-2">

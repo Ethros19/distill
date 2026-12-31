@@ -12,7 +12,7 @@ import { Ideas, Options, TopicBox, TwoColumns, WRITING } from './start-parts'
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 
 const FORMATS: { value: Format; title: string; text: string }[] = [
-  { value: 'topic', title: 'Single topic', text: 'One real story in depth, with your take on it.' },
+  { value: 'topic', title: 'Single topic', text: 'One theme or story in depth, with your take on it.' },
   { value: 'survey', title: 'Survey of the news', text: 'Several stories in short.' },
 ]
 

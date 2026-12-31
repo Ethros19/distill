@@ -44,7 +44,7 @@ export function SaveFile({ words, topic, take, takeHeading, picture, disabled }:
 
   return (
     <>
-      <button type="button" onClick={save} disabled={disabled || working} title="Save this issue as a file, to use another week or as a special issue" className={SECONDARY}>{working ? 'Saving\u2026' : 'Save as file'}</button>
+      <button type="button" onClick={save} disabled={disabled || working} title="Save this issue as a file, to use another time or as a special issue" className={SECONDARY}>{working ? 'Saving\u2026' : 'Save as file'}</button>
       {problem && <p role="alert" className="order-last basis-full rounded-lg bg-sig-high/10 px-3 py-2 text-sm text-sig-high">{problem}</p>}
     </>
   )

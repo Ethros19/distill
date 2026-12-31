@@ -11,7 +11,7 @@ const STEPS = [
   ['Read the Distillation', 'What happened in your market this week, why it matters to you, and what to do next.'],
   ['Look at the signals', 'Patterns in your own calls and feedback, with the evidence behind each one.'],
   ['Add what you hear', 'Paste a customer comment with + Add Feedback. It counts in the next weekly synthesis.'],
-  ['Share the news', 'Publish turns the week\u2019s market news into something you can post.'],
+  ['Share the news', 'Publish turns your market news into something you can post.'],
 ]
 
 /** Opens the help for the page someone is on. A short welcome shows the first time. */
