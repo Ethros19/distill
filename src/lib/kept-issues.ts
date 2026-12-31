@@ -5,7 +5,7 @@ import { sendNotice } from './email'
 import { addKept, allKept, beingWritten, dropKept, getKept, holdTopic, type Kept } from './kept-store'
 import { copyEdit, dropEdit, markEdit } from './last-edit'
 import { getLLMProviderAsync } from './llm/provider-factory'
-import { NewsletterError, REPLACED_ISSUE, findTopics, followWeek, getWeek, hasList, lastSignoff, openRun, saveWeek, seriesById, voice, writeTopic, type Week } from './newsletter'
+import { NewsletterError, REPLACED_ISSUE, findTopics, followWeek, getWeek, hasList, lastSignoff, openRun, roundStart, saveWeek, seriesById, voice, writeTopic, type Week } from './newsletter'
 import { NEXT_ID } from './next-id'
 import { viewIssue, type NextView } from './next-issue'
 import { addNext, changeNext, readNext, type Next } from './next-store'
@@ -31,10 +31,22 @@ export interface KeptRow {
   series?: string
   points: number
   writtenAt: string
+  /** Left over from an earlier round */
+  earlier: boolean
 }
 
-export const listKept = async (): Promise<KeptRow[]> =>
-  (await allKept()).map(({ id, issue }) => ({ id, headline: issue.headline, topic: issue.topic, series: issue.series, points: pointsOf(issue).length, writtenAt: issue.writtenAt }))
+/** Every round brings its own, so what is left from earlier ones never counts */
+const isNew = ({ writtenAt }: TopicIssue, since: string) => writtenAt >= since
+
+async function newlyKept(): Promise<Kept[]> {
+  const [kept, since] = await Promise.all([allKept(), roundStart()])
+  return kept.filter(({ issue }) => isNew(issue, since))
+}
+
+export async function listKept(): Promise<KeptRow[]> {
+  const [kept, since] = await Promise.all([allKept(), roundStart()])
+  return kept.map(({ id, issue }) => ({ id, headline: issue.headline, topic: issue.topic, series: issue.series, points: pointsOf(issue).length, writtenAt: issue.writtenAt, earlier: !isNew(issue, since) }))
+}
 
 export async function viewKept(id: string, origin: string): Promise<NextView | null> {
   const kept = await getKept(id)
@@ -117,11 +129,11 @@ async function taken(week: Week | null): Promise<string[]> {
 
 const unused = (ideas: TopicIdea[], topics: string[]) => ideas.find(({ topic }) => !topics.some((t) => same(t, topic)))
 
-/** Which series one more issue could be in: first any that none of the issues there is in, then the one that waited longest. The issue in the draft is about the one that is due, whatever else is there. */
+/** Which series one more issue could be in: first any that none of this round's issues is in, then the one that waited longest. The issue in the draft is about the one that is due, whatever else is there. */
 export async function seriesToWrite(drafted: boolean): Promise<Series[]> {
   const { newsletter: { series } } = await getEmailDesign()
   if (series.length === 0) return []
-  const [kept, next, past] = await Promise.all([allKept(), readNext(), pastSeries()])
+  const [kept, next, past] = await Promise.all([newlyKept(), readNext(), pastSeries()])
   // This week's own issue is the newest of the past ones
   const there = drafted ? [next?.issue.series, ...kept.map(({ issue }) => issue.series)].flatMap((id) => id ?? []) : []
   return inTurn(series, [...there, ...past])
@@ -143,7 +155,7 @@ export async function anotherTopic(seriesId?: string | null): Promise<TopicIdea>
 
 /** Writes one more issue to choose from. chosen: the articles behind a suggestion. */
 export async function writeChoice(topic: string, chosen: string[], series?: string | null): Promise<void> {
-  const full = async () => (await allKept()).length >= KEPT_MAX
+  const full = async () => (await newlyKept()).length >= KEPT_MAX
   const FULL = `There are ${KEPT_MAX} issues waiting already. Use or delete one first.`
   if (await full()) throw new NewsletterError(FULL)
   const letGo = await holdTopic(topic)
@@ -162,11 +174,13 @@ export async function writeChoice(topic: string, chosen: string[], series?: stri
 
 const DAY = 24 * 60 * 60 * 1000
 
+/** ready: how many this round has brought so far */
 export type Filled = { status: 'off' | 'busy' | 'enough' | 'wrote' | 'failed'; ready: number; error?: string }
 
 /**
  * After the weekly run, in a week with an issue: writes one more issue each
- * time it is called, until there are as many as the email settings ask for.
+ * time it is called, until there are as many new ones as the email settings
+ * ask for, whatever is left from before or was prepared for the draft.
  * The first goes in the draft when that has none. Then it tells the people who
  * choose. last: writes nothing, and only tells them how far it got when there
  * are too few.
@@ -178,7 +192,8 @@ export async function fillChoices(origin: string, now: Date, last: boolean): Pro
   const week = await getWeek()
   // Without one from today the synthesis didn't run, or it has gone out already
   if (!week || week.format !== 'topic' || now.getTime() - (await openRun()).periodEnd.getTime() > DAY) return off
-  const ready = (week.issue ? 1 : 0) + (await allKept()).length
+  const since = await roundStart()
+  const ready = (week.issue && isNew(week.issue, since) ? 1 : 0) + (await newlyKept()).length
   if (week.issue && ready >= set.choices) return { status: 'enough', ready }
   if (last) {
     const error = await tell(ready, set.choices, origin)
@@ -218,22 +233,26 @@ export async function fillChoices(origin: string, now: Date, last: boolean): Pro
 
 async function tell(ready: number, wanted: number, origin: string): Promise<string | undefined> {
   const link = `${appUrl() ?? origin}/dashboard/publish`
-  const [week, kept, to] = await Promise.all([getWeek(), allKept(), contentAdmins()])
+  const [week, kept, all, to] = await Promise.all([getWeek(), newlyKept(), allKept(), contentAdmins()])
+  const left = all.length - kept.length
   const headlines = [week?.issue?.headline, ...kept.map(({ issue }) => issue.headline)].flatMap((h) => h ?? [])
   const drafted = Boolean(week?.issue)
-  const short = [...(ready < wanted ? [`Distill couldn't write all ${wanted} this time.`] : []), ...(ready > 0 && !drafted ? ['It wrote none for the draft, which is still empty. Put one of these in it, or write one about a topic of your own.'] : [])]
-  const notice = await sendNotice(to, ready > 0
+  const count = headlines.length
+  const short = [...(ready < wanted ? [`Distill couldn't write all ${wanted} this time.`] : []), ...(count > 0 && !drafted ? ['It wrote none for the draft, which is still empty. Put one of these in it, or write one about a topic of your own.'] : [])]
+  const earlier = left > 0 ? [`${left === 1 ? 'One from an earlier round is' : `${left} from earlier rounds are`} still there too.`] : []
+  const notice = await sendNotice(to, count > 0
     ? {
-        subject: ready === 1 ? 'The next newsletter is ready to review' : `${ready} newsletters to choose from`,
+        subject: count === 1 ? 'The next newsletter is ready to review' : `${count} newsletters to choose from`,
         lines: [
           ...short,
-          ...(ready > 1 ? [`Each is a whole issue on its own theme. ${drafted ? 'The first is in the draft. Swap it for another whenever you like, and the rest' : 'Those you don\'t use'} stay for later.`] : []),
+          ...(count > 1 ? [`Each is a whole issue on its own theme. ${drafted ? 'The first is in the draft. Swap it for another whenever you like, and the rest' : 'Those you don\'t use'} stay for later.`] : []),
           ...headlines.map((h, i) => `${i + 1}. ${h}`),
+          ...earlier,
           'Nobody gets anything until you or another admin sends it.',
         ],
         link,
-        label: ready === 1 ? 'Review the newsletter' : 'Choose one',
+        label: count === 1 ? 'Review the newsletter' : 'Choose one',
       }
-    : { subject: 'The newsletter needs your help', lines: [...short, 'Choose a topic yourself, or send a survey of the news instead.'], link, label: 'Open the newsletter page' })
+    : { subject: 'The newsletter needs your help', lines: [...short, 'Choose a topic yourself, or send a survey of the news instead.', ...earlier], link, label: 'Open the newsletter page' })
   return notice.error && `The email about it wasn't fully sent: ${notice.error}`
 }

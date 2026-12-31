@@ -536,6 +536,9 @@ export const seriesById = async (id: string | null | undefined): Promise<Series 
 /** The week that is being worked on */
 export const currentWeek = async (): Promise<string> => (await latestRun()).id
 
+/** The day the newest round of issues began. Whatever was written before it is left over from an earlier one. */
+export const roundStart = (): Promise<string> => latestRun().then((run) => run.periodEnd.toISOString().slice(0, 10), () => '')
+
 /** The same, as long as it can still change */
 export async function openRun(): Promise<Synthesis> {
   const run = await latestRun()
