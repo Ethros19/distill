@@ -19,7 +19,7 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('remove'), id: z.uuid() }),
   z.object({ action: z.literal('rebuild') }),
   z.object({ action: z.literal('copy'), id: z.uuid() }),
-  z.object({ action: z.literal('preview-issue'), id: z.uuid(), edit: IssueEditSchema }),
+  z.object({ action: z.literal('preview-issue'), id: z.uuid(), edit: IssueEditSchema.optional() }),
   z.object({ action: z.literal('edit'), id: z.uuid(), edit: IssueEditSchema, was: z.string().max(40).nullable() }),
 ])
 
@@ -59,10 +59,10 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ html: withPhoto(html, here, photo) })
       }
       case 'preview-issue': {
-        const [view, issue, photo] = await Promise.all([newsView(origin), liveIssue(body.id), getPhoto()])
-        if (!issue) return NextResponse.json({ error: OFF }, { status: 404 })
+        const [view, issue, photo] = await Promise.all([newsView(origin), body.edit ? liveIssue(body.id) : draftIssue(body.id), getPhoto()])
+        if (!issue) return NextResponse.json({ error: body.edit ? OFF : 'That newsletter is gone. Reload the page.' }, { status: 404 })
         const here = { ...view, base: `${origin}/news` }
-        return NextResponse.json({ html: withPhoto(renderIssue(here, applyEdit(issue, body.edit)), here, photo) })
+        return NextResponse.json({ html: withPhoto(renderIssue(here, body.edit ? applyEdit(issue, body.edit) : issue), here, photo) })
       }
       case 'edit': {
         const result = await editIssue(body.id, body.edit, body.was)

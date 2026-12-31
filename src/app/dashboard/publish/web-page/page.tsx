@@ -2,21 +2,19 @@ export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
-import { appUrl } from '@/lib/app-url'
 import { getCurrentAccess } from '@/lib/current-access'
 import { listExtras } from '@/lib/extra-issues'
-import { listIssues, pageBehind } from '@/lib/issues'
+import { listIssues, newestIssue, pageAddress, pageBehind } from '@/lib/issues'
 import { isSettled, syncPage } from '@/lib/newsletter'
-import { getPage, photoVersion } from '@/lib/page-store'
+import { draftRun, getPage } from '@/lib/page-store'
 import { hasRole } from '@/lib/permissions'
-import { getEmailDesign } from '@/lib/weekly-email'
-import { Section } from '../section'
 import { PageBehindNotice } from '../page-behind'
-import { WebPage } from './web-page'
+import { IssueView } from './issue-view'
+import { PageNav } from './page-nav'
 
 export const metadata: Metadata = { title: 'Web page | Distill' }
 
-export default async function WebPagePage() {
+export default async function WebPagePage({ searchParams }: { searchParams: Promise<{ issue?: string }> }) {
   const access = await getCurrentAccess()
   if (!access || !hasRole(access.role, 'contentAdmin')) redirect('/dashboard/publish/linkedin')
   // First, because an issue that went out from Resend belongs on the page. Without Resend there is none.
@@ -24,18 +22,22 @@ export default async function WebPagePage() {
     console.error('[news] not checked against Resend:', error instanceof Error ? error.message : error)
     return undefined
   })
-  await listExtras()
+  const extras = await listExtras()
   // When Resend can't say, it may have gone out, so only what is certain is reported
-  const [page, design, issues, photo, behind] = await Promise.all([getPage(), getEmailDesign(), listIssues(), photoVersion(), pageBehind(status === undefined || isSettled(status))])
+  const [{ issue: asked }, page, issues, draft, behind] = await Promise.all([searchParams, getPage(), listIssues(), draftRun(), pageBehind(status === undefined || isSettled(status))])
+  const unsent = [...(draft && status === 'draft' ? [{ id: draft, href: '/dashboard/publish' }] : []), ...extras.filter((e) => e.state === 'draft').map(({ id }) => ({ id, href: `/dashboard/publish/extra/${id}` }))]
 
   return (
-    <Section
-      titleId="page-title"
-      title="Web page"
-      help="A public page where people can read past issues and sign up. An issue goes on it when you send it, and never before."
-    >
+    <div className="space-y-6">
+      <PageNav current="issue" />
       <PageBehindNotice behind={behind} isPublic={page.on} />
-      <WebPage settings={{ page, name: design.newsletter.name, color: design.look.color }} issues={issues} hasPhoto={photo !== null} here={appUrl()} />
-    </Section>
+      <IssueView
+        issues={issues}
+        first={(issues.find((i) => i.id === asked) ?? newestIssue(issues, draft))?.id ?? null}
+        unsent={Object.fromEntries(unsent.map(({ id, href }) => [id, href]))}
+        unwritten={draft !== null && !issues.some((i) => i.id === draft)}
+        address={page.on ? pageAddress(page, '') : null}
+      />
+    </div>
   )
 }

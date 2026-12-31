@@ -280,6 +280,8 @@ export interface IssueRow {
   /** When it went on the page, or when it was written */
   date: string
   state: 'live' | 'scheduled' | 'off'
+  /** Someone took it off, so sending it doesn't put it back */
+  removed?: boolean
   slug?: string
 }
 
@@ -287,17 +289,22 @@ export interface IssueRow {
 export async function listIssues(now = Date.now()): Promise<IssueRow[]> {
   const [runs, saved, extras] = await Promise.all([recentRuns(), allSavedIssues(), allExtras()])
   const labels = new Map(extras.map((e) => [e.id, e.label]))
-  const rows = new Map<string, IssueRow>(runs.map((r) => [r.id, { id: r.id, headline: r.headline, date: r.createdAt.toISOString(), state: 'off' }]))
+  const rows = new Map<string, IssueRow>(runs.filter((r) => !r.unwritten).map((r) => [r.id, { id: r.id, headline: r.headline, date: r.createdAt.toISOString(), state: 'off' }]))
   for (const { id, issue, createdAt } of extras) if (issue?.headline) rows.set(id, { id, headline: issue.headline, date: createdAt, state: 'off' })
-  for (const [id, { page, edited }] of saved) {
+  for (const [id, { page, edited, off }] of saved) {
     if (edited) rows.set(id, { id, headline: edited.headline, date: edited.at, state: 'off' })
     if (page) rows.set(id, { id, headline: page.headline, date: page.at, slug: page.slug, state: Date.parse(page.at) <= now ? 'live' : 'scheduled' })
+    const row = rows.get(id)
+    if (row && off && !page) row.removed = true
   }
   return [...rows.values()].map((row) => (labels.has(row.id) ? { ...row, label: labels.get(row.id) } : row)).sort((a, b) => b.date.localeCompare(a.date))
 }
 
-/** Newsletters written lately, newest first */
-const recentRuns = () => db.select({ id: syntheses.id, createdAt: syntheses.createdAt, headline: sql<string>`case when ${syntheses.overview} #>> '{newsletter,format}' = 'topic' then coalesce(${syntheses.overview} #>> '{newsletter,issue,headline}', ${syntheses.overview} #>> '{newsletter,headline}') else ${syntheses.overview} #>> '{newsletter,headline}' end` }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(12)
+/** The one that is being worked on, or the newest weekly one */
+export const newestIssue = (rows: IssueRow[], draft: string | null): IssueRow | undefined => rows.find((r) => r.id === draft) ?? rows.find((r) => !r.label) ?? rows[0]
+
+/** Newsletters written lately, newest first. unwritten: its topic hasn't been chosen, so there is nothing to read yet. */
+const recentRuns = () => db.select({ id: syntheses.id, createdAt: syntheses.createdAt, unwritten: sql<boolean>`coalesce(${syntheses.overview} #>> '{newsletter,format}' = 'topic' and ${syntheses.overview} #> '{newsletter,issue}' is null, false)`, headline: sql<string>`case when ${syntheses.overview} #>> '{newsletter,format}' = 'topic' then coalesce(${syntheses.overview} #>> '{newsletter,issue,headline}', ${syntheses.overview} #>> '{newsletter,headline}') else ${syntheses.overview} #>> '{newsletter,headline}' end` }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(12)
 
 /** What readers would notice. The rest, such as its address and how much was read, may differ. */
 const contentOf = ({ headline, intro, take, takeBy, items, also, topic }: PublishedIssue) => JSON.stringify([headline, intro, take, takeBy, items, also, topic])

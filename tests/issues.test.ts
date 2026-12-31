@@ -25,7 +25,7 @@ vi.mock('@/lib/weekly-email', () => ({
   publicLinks: async () => new Map([['m1', { url: 'https://news.example/a', label: 'news.example' }]]),
 }))
 
-import { draftIssue, editIssue, followBroadcast, liveIssue, pageBehind, publicIssues, publishByHand, publishIssue, rebuildPage, unpublishIssue } from '@/lib/issues'
+import { draftIssue, editIssue, followBroadcast, listIssues, liveIssue, newestIssue, pageBehind, publicIssues, publishByHand, publishIssue, rebuildPage, unpublishIssue } from '@/lib/issues'
 import { IssueEditSchema } from '@/lib/newsletter-page'
 
 const story = (title: string, market: string[], help?: string) => ({ title, what: 'W', why: 'Y', market, ...(help ? { help, helpFrom: ['Secret: feature'] } : {}) })
@@ -249,5 +249,21 @@ describe('following the email', () => {
     await followBroadcast('r', cast('scheduled', '2026-12-30 09:00:00.000+00'))
     await followBroadcast('r', cast('sent', '2026-12-24 08:00:00.000+00'))
     expect(await live()).toEqual(['Roses'])
+  })
+})
+
+describe('choosing an issue to look at', () => {
+  it('leaves out a week without a topic, and says which were taken off', async () => {
+    state.runs = [{ id: 'new', headline: 'Survey words', createdAt: new Date(NOW), unwritten: true }, { id: 'r', headline: 'Roses', createdAt: new Date(NOW - 1) }]
+    state.saved.set('r', { off: true })
+    expect(await listIssues()).toMatchObject([{ id: 'r', state: 'off', removed: true }])
+  })
+
+  it('starts with the one being worked on, then the newest weekly one', () => {
+    const rows = [{ id: 'special', label: 'Q4' }, { id: 'b' }, { id: 'a' }].map((r) => ({ headline: '', date: '', state: 'off' as const, ...r }))
+    expect(newestIssue(rows, 'a')?.id).toBe('a')
+    expect(newestIssue(rows, null)?.id).toBe('b')
+    expect(newestIssue(rows.slice(0, 1), 'gone')?.id).toBe('special')
+    expect(newestIssue([], null)).toBeUndefined()
   })
 })

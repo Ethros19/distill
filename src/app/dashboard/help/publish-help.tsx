@@ -41,6 +41,7 @@ export function publishHelp(role: Role): HelpSection[] {
             ['What it writes', 'The opening, the story, a second story closer to your readers’ work when there is one, and a few links. It uses only published articles, reads each in full where the site allows it, and links to them. Figures and quotes it can’t find in those articles are listed for you to check. That is a help, not a guarantee, so read the main article before you send. Your take, one human moment and the sign-off are left for you.'],
             ['An issue from a file', <>If you have an issue that was written somewhere else, choose <strong>Load it from a file</strong>. It becomes this week’s draft, or waits for Monday when this week’s has gone out.</>],
             ['Special issues', <>Open <strong>Special issues</strong> to send something beside the weekly one on any day, such as a special on the quarter. Start from a topic, the quarter&apos;s Macro Trend Report, a file or a blank page, and give it a title of its own, which readers see in place of the newsletter&apos;s name, in the subject line and at the top of the email. It goes to the same readers with the same steps, and waits until you send it. The weekly issue carries on as usual. Distill warns you when two would go out less than a day apart.</>],
+            ['Using an issue another time', <>Choose <strong>Save as file</strong> at the top of a single-topic issue. The file holds its words, pictures and take. Load it into any week, or start a special issue from it.</>],
             ['Deleting a special issue', <>Press Delete at the top of the draft, or beside it under <To href="/dashboard/publish/extra">Special issues</To>, where Delete all removes every draft. Its words, your take and its draft in Resend go for good. One that is scheduled has to be stopped in Resend first, and one that was sent stays under Sent.</>],
             ['Issues you have sent', <>Every newsletter that went out, weekly or special, is under <To href="/dashboard/publish/sent">Sent</To>, newest first. Open one to read the email as it was sent. A scheduled one moves there when it goes out.</>],
             ['A special issue from a signal', 'Under From a topic, type your own or pick a question that comes from one of your strongest recent signals. Signals can name customers and deals, so Distill words the question behind each for outside readers, and you can change it. A signal with no question for them, such as a fault in your own product, isn\'t listed. Only the question is used to find articles and write the issue. Read it before you write, to be sure it gives nothing away.'],
@@ -65,15 +66,15 @@ export function publishHelp(role: Role): HelpSection[] {
       title: 'Web page',
       body: (
         <>
-          <p>A public page with the issues you have sent and a form to sign up. It is off until you choose <strong>Make it public</strong> on <To href="/dashboard/publish/web-page">Web page</To>. Check the preview first.</p>
+          <p>A public page with the issues you have sent and a form to sign up. <To href="/dashboard/publish/web-page">Web page</To> opens on your newest issue as it looks there, and you can choose another at the top. The page is off until you choose <strong>Make it public</strong> under <To href="/dashboard/publish/web-page/setup">Page setup</To>, where you also change how it looks and what it says.</p>
           <Terms
             rows={[
               ['What it’s about', 'Your subject, in a few words. It also decides which stories come first.'],
-              ['Correcting an issue', <>Choose <strong>Edit</strong> beside it. You can change the words and links, remove a story or picture, and add a note that tells readers what you put right. Its address stays the same. Emails already sent don’t change.</>],
+              ['Correcting an issue', <>Choose it under Web page, then <strong>Edit</strong>. You can change the words and links, remove a story or picture, and add a note that tells readers what you put right. Its address stays the same. Emails already sent don’t change.</>],
               ['Past issues', 'The page lists the last six under the newest one. Once there are more, it also links to a page with every issue by month.'],
               ['Rebuild the page', 'When the page no longer matches your newsletter, a notice says so on Newsletter and Web page. Rebuild the page brings it up to date. It takes off any issue that was never your newsletter, and leaves an issue you corrected by hand as it is.'],
               ['Signing up', 'New readers confirm from an email before they are added, so nobody can sign up someone else.'],
-              ['On your own website', <>Use <strong>Copy for my website</strong> to paste an issue into your blog. Or have your web developer show the page at your own address, then enter it under Address.</>],
+              ['On your own website', <>Use <strong>Copy for my website</strong> to paste an issue into your blog. Or have your web developer show the page at your own address, then enter it under Address in Page setup.</>],
             ]}
           />
         </>

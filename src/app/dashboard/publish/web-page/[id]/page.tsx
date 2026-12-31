@@ -20,7 +20,7 @@ export default async function EditIssuePage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="space-y-4">
-      <Link href="/dashboard/publish/web-page" className="inline-block py-1 text-sm text-accent hover:text-ink">Back to Web page</Link>
+      <Link href={issue ? `/dashboard/publish/web-page?issue=${id}` : '/dashboard/publish/web-page'} className="inline-block py-1 text-sm text-accent hover:text-ink">Back to Web page</Link>
       {issue ? (
         <IssueEditor id={id} issue={issue} address={page.on ? `${pageAddress(page, '')}/${issue.slug}` : null} />
       ) : (
