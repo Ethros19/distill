@@ -24,7 +24,7 @@ export function PublishIntro({ admin, startOpen }: { admin: boolean; startOpen: 
           <path d="M4 2l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         <span className="text-sm font-medium text-ink">How Publish works</span>
-        <span className="hidden text-sm text-dim group-open:hidden sm:inline">One week of market news, shared in three places</span>
+        <span className="hidden text-sm text-dim group-open:hidden sm:inline">Your market news, shared in three places</span>
       </summary>
       <div className="px-5 pb-5 pt-1">
         <Pipeline admin={admin} />

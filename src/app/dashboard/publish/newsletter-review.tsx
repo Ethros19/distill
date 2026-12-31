@@ -7,7 +7,7 @@ import type { Review, StoryPictures, Week } from '@/lib/newsletter'
 import { showsAuthor } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
 import type { TopicWords } from '@/lib/topic-issue'
-import { SEND_WHEN, closeSend, nextSend, type Send } from '@/lib/send-time'
+import { SEND_WHEN, closeSend, dayLabel, nextIssue, nextSend, type Rhythm, type Send } from '@/lib/send-time'
 import { PRIMARY, people } from './act'
 import { FormatPanel, NextIssue } from './format-panel'
 import { LastEdited } from './last-edited'
@@ -25,13 +25,13 @@ import { when } from './when'
 
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 /** sends: the extra issues that went out or are scheduled */
-export function NewsletterReview({ review, sends, pictures, week, last, next, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; sends: Send[]; pictures: StoryPictures | null; week: Week | null; last: LastEdit | undefined; next: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
+export function NewsletterReview({ review, rhythm, sends, pictures, week, last, next, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; rhythm: Rhythm; sends: Send[]; pictures: StoryPictures | null; week: Week | null; last: LastEdit | undefined; next: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
   const savedTake = review.draft?.take ?? ''
   const savedBy = review.draft?.takeBy ?? null
   const savedHeading = review.draft?.takeHeading ?? ''
   // A new one is from whoever is writing it, until they say otherwise. The key holds what is saved, so a take that was loaded from a file shows.
   const [{ take, by, heading }, setForm] = useKept(`take:${review.draft?.id}:${JSON.stringify([savedTake, savedHeading, savedBy?.id])}`, { take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you), heading: savedHeading })
-  /** The issue about one story, when that is this week's format */
+  /** The issue about one story, when that is its format */
   const issue = week?.format === 'topic' ? week.issue : null
   const choosing = week?.format === 'topic' && !issue
   const [words, setWords] = useKept<TopicWords | null>(`words:${week?.id}:${issue?.savedAt}`, issue && wordsOf(issue))
@@ -40,7 +40,9 @@ export function NewsletterReview({ review, sends, pictures, week, last, next, pe
   const [refreshing, startRefresh] = useTransition()
   const [step, setStep] = useState<Step | null>(null)
   /** The usual time, unless a newer draft is written before it */
-  const [slot] = useState(() => nextSend(new Date()))
+  const [slot] = useState(() => nextSend(new Date(), rhythm))
+  /** The Monday that starts the next issue */
+  const [nextDay] = useState(() => dayLabel(nextIssue(new Date(), rhythm)))
   const { draft } = review
   const readers = review.readers.filter((r) => !r.unsubscribed).length
   const waiting = draft?.status === 'draft'
@@ -95,17 +97,17 @@ export function NewsletterReview({ review, sends, pictures, week, last, next, pe
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      {/* This week's issue, named by the line readers see first */}
+      {/* The issue, named by the line readers see first */}
       <header className="grid items-start gap-x-10 gap-y-5 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0">
-          <h3 className="max-w-[52ch] text-balance break-words font-display text-3xl leading-[1.15] text-ink sm:text-4xl">{choosing ? 'What is this week\u2019s issue about?' : draft ? draft.subject || 'No subject' : 'No draft yet'}</h3>
+          <h3 className="max-w-[52ch] text-balance break-words font-display text-3xl leading-[1.15] text-ink sm:text-4xl">{choosing ? 'What is this issue about?' : draft ? draft.subject || 'No subject' : 'No draft yet'}</h3>
           <p role="status" className="mt-3 max-w-2xl text-sm text-dim" suppressHydrationWarning>
-            {choosing && 'Pick a topic below and Distill writes the issue. Or send a survey of the week instead.'}
-            {!choosing && !draft && (issue ? 'The issue is written. Create the draft to preview, test and send it.' : 'The next weekly synthesis makes one. You can also make one now from the latest news.')}
+            {choosing && 'Pick a topic below and Distill writes the issue. Or send a survey of the news instead.'}
+            {!choosing && !draft && (issue ? 'The issue is written. Create the draft to preview, test and send it.' : `The next one is made on ${nextDay}. You can also make one now from the latest news.`)}
             {!choosing && waiting && (
               <>
                 <span className="font-medium text-ink">Waiting for your review.</span>{' '}
-                {readers > 0 ? <>It goes to {readersLink} once you approve it. {!slot && (issue ? "If you haven't sent it by Monday, it stays on as next week's draft." : `Monday's synthesis writes a newer draft, for you to approve for ${SEND_WHEN}.`)}</> : <>Nobody is on the list yet. <a href="#readers" className={LINK}>Add readers</a></>}
+                {readers > 0 ? <>It goes to {readersLink} once you approve it. {!slot && (issue ? `If you haven't sent it by ${nextDay}, it stays on as the next draft.` : `A newer draft is written on ${nextDay}, for you to approve for ${SEND_WHEN}.`)}</> : <>Nobody is on the list yet. <a href="#readers" className={LINK}>Add readers</a></>}
               </>
             )}
             {draft && !waiting && (
@@ -113,7 +115,7 @@ export function NewsletterReview({ review, sends, pictures, week, last, next, pe
                 <span className="font-medium text-ink">{draft.status === 'scheduled' ? 'Scheduled.' : draft.status === 'canceled' ? 'Cancelled.' : draft.status === 'queued' ? 'Sending.' : 'Sent.'}</span>{' '}
                 {draft.status === 'scheduled' && draft.scheduledAt ? `Goes out ${when(draft.scheduledAt)}. To stop it, open it in Resend. ` : ''}
                 {draft.sentAt ? `Went out ${when(draft.sentAt)}. ` : ''}
-                The next weekly synthesis makes a new draft.
+                The next draft is made on {nextDay}.
               </>
             )}
           </p>
@@ -153,7 +155,7 @@ export function NewsletterReview({ review, sends, pictures, week, last, next, pe
         </div>
       </header>
 
-      {week ? <FormatPanel week={week} act={act} /> : <NextIssue headline={next} act={act} />}
+      {week ? <FormatPanel week={week} act={act} /> : <NextIssue headline={next} on={nextDay} act={act} />}
 
       <div className={`grid items-start gap-6 ${choosing ? 'hidden' : ''} ${editing ? 'lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]' : ''}`}>
         {/* In the order of the email: the take under the opening, then the stories */}

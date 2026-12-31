@@ -110,6 +110,31 @@ export function blocksOf(markdownText: string): Block[] {
   return blocks.map(({ title, lines }) => ({ title, text: lines.join('\n').trim() })).filter(({ title, text }) => title || text)
 }
 
+/** A bracket or a space in an address would end the link early */
+export const bracketed = (url: string) => url.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20')
+
+export interface Point {
+  title: string
+  /** Markdown */
+  text: string
+  /** Input ids of the articles it links to, or of all those behind the issue when it links to none */
+  market: string[]
+}
+
+/** What an issue is made of: each heading in its story, and the one closer to home. Without headings, the whole story is one. */
+export function pointsOf({ headline, story, nearby, sources, market }: Pick<TopicIssue, 'headline' | 'story' | 'nearby' | 'sources' | 'market'>): Point[] {
+  const behind = (text: string) => {
+    const linked = sources.filter(({ url }) => text.includes(`(${bracketed(url)})`)).map(({ id }) => id)
+    return linked.length > 0 ? linked : market
+  }
+  const inStory = blocksOf(story)
+  const blocks = [...(inStory.some(({ title }) => title) ? inStory : [{ title: headline, text: story }]), ...blocksOf(nearby)]
+  const titled = blocks.filter(({ title }) => title)
+  // Words before the first heading open the first point
+  const opening = blocks[0].title ? '' : `${blocks[0].text}\n\n`
+  return titled.map(({ title, text }, i) => ({ title, text: i === 0 ? opening + text : text, market: behind(i === 0 ? opening + text : text) }))
+}
+
 const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
 
 /** Markdown as the words a reader sees, for a heading, a LinkedIn prompt or a check */

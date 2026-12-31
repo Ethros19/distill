@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { store, runs, generateText, publicLinks, findTags, helpPages, getEmailLogo } = vi.hoisted(() => ({
   store: new Map<string, string>(),
@@ -27,7 +27,8 @@ vi.mock('@/lib/db', () => ({
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme', productContext: 'SECRET ROADMAP' }) }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({ generateText }) }))
 vi.mock('@/lib/product-pages', () => ({ helpPages }))
-vi.mock('@/lib/weekly-email', () => ({ publicLinks, getEmailLogo, getEmailDesign: async () => ({ look: { color: '#4f46e5', logo: true }, newsletter: { socials: { linkedin: '' } } }) }))
+const rhythm = vi.hoisted(() => ({ every: 1, start: '', postDays: [] as number[] }))
+vi.mock('@/lib/weekly-email', () => ({ publicLinks, getEmailLogo, getEmailDesign: async () => ({ look: { color: '#4f46e5', logo: true }, newsletter: { ...rhythm, socials: { linkedin: '' } } }) }))
 vi.mock('@/lib/who-to-tag', async (original) => ({ ...(await original<object>()), findTags }))
 
 const draftOf = vi.hoisted(() => ({ run: null as string | null }))
@@ -37,6 +38,7 @@ import { drawLinkedInImage, editLinkedInPost, getLinkedInPosts, writeLinkedInPos
 
 const run = (id: string) => ({
   id,
+  createdAt: new Date('2027-01-04T07:05:00Z'),
   overview: {
     bottomLine: 'PRIVATE BOTTOM LINE',
     items: [{ title: 'PRIVATE TITLE', what: 'w', why: 'PRIVATE WHY', action: 'PRIVATE STEP', market: ['a'], inside: ['call-1'] }],
@@ -68,7 +70,7 @@ beforeEach(() => {
 describe('LinkedIn post', () => {
   it('is written from the public newsletter alone, and lists the sources of the stories it used', async () => {
     expect(await writeLinkedInPost('ethan', 'me')).toEqual({
-      post: { text: 'First.\n\nSecond?', story: 2, image, sources: [{ url: 'https://news.example/oven', label: 'news.example' }], tags: [oven] },
+      post: { text: 'First.\n\nSecond?', story: 2, title: 'An oven recall.', image, sources: [{ url: 'https://news.example/oven', label: 'news.example' }], tags: [oven] },
       suggested: 2,
     })
     const { system, prompt } = generateText.mock.calls[0][0]
@@ -83,7 +85,7 @@ describe('LinkedIn post', () => {
     expect(generateText.mock.calls[0][0].prompt).toMatch(/1\. Flour is up[^]*Reported by: Bakery News[^]*2\. An oven recall\.\nReported by: Oven Digest/)
     expect(findTags.mock.calls[0][0]).toEqual(['a', 'a', 'b'])
     await editLinkedInPost('ethan', 'run-1', 'me', edit('Mine'))
-    expect((await getLinkedInPosts('ethan')).posts.me!.tags).toEqual([bakery, oven])
+    expect((await getLinkedInPosts('ethan')).plan[0].posts.me!.tags).toEqual([bakery, oven])
   })
 
   it('keeps its story when the stories in the email change places', async () => {
@@ -95,8 +97,8 @@ describe('LinkedIn post', () => {
     generateText.mockResolvedValue(JSON.stringify({ stories: [1], paragraphs: ['First.'], image }))
     await writeLinkedInPost('ethan', 'me')
     both.overview.newsletter.items = [{ ...eggs, written: 2 }, { ...flour, written: 1 }] as unknown as (typeof flour)[]
-    const { stories, posts } = await getLinkedInPosts('ethan')
-    expect(stories[posts.me!.story - 1]).toBe('Flour is up')
+    const { stories, plan } = await getLinkedInPosts('ethan')
+    expect(stories[plan[0].posts.me!.story - 1]).toBe('Flour is up')
     expect(helpPages.mock.lastCall![0].items[0].title).toBe('Flour is up')
   })
 
@@ -117,22 +119,24 @@ describe('LinkedIn post', () => {
 
   it('leads with the story of a single-topic issue, without the opinion or notes kept with it', async () => {
     const week = run('run-1')
-    Object.assign(week.overview.newsletter, { format: 'topic', issue: { headline: 'Why not build it?', intro: 'A question.', story: '## Day one\n\nIt took [a day](https://a.example).', moment: 'PRIVATE PLAY', questions: ['PRIVATE QUESTION'], check: ['PRIVATE CHECK'], market: ['b'], writtenAt: 'w1' } })
+    Object.assign(week.overview.newsletter, { format: 'topic', issue: { headline: 'Why not build it?', intro: 'A question.', story: '## Day one\n\nIt took [a day](https://a.example).', nearby: '', sources: [], moment: 'PRIVATE PLAY', questions: ['PRIVATE QUESTION'], check: ['PRIVATE CHECK'], market: ['b'], writtenAt: 'w1' } })
     runs.splice(0, 1, week)
     generateText.mockResolvedValue(JSON.stringify({ stories: [1], paragraphs: ['First.'], image }))
     expect((await writeLinkedInPost('ethan', 'me')).post).toMatchObject({ story: 1, sources: [{ url: 'https://news.example/oven' }] })
     const { prompt } = generateText.mock.calls[0][0]
-    expect(prompt).toMatch(/1\. Why not build it\?\nDay one\n\nIt took a day\.[^]*2\. Flour is up/)
+    expect(prompt).toMatch(/Why not build it\?\nA question\.\n\nITS POINTS:\n\n1\. Day one\nIt took a day\./)
+    // The other news of the week isn't what this issue is about
+    expect(prompt).not.toContain('Flour is up')
     expect(prompt).not.toMatch(/PRIVATE/)
     // Also after a synthesis that was run by hand
     runs.unshift({ ...run('run-2'), trigger: 'manual' } as (typeof runs)[number])
     draftOf.run = 'run-1'
-    expect((await getLinkedInPosts('ethan')).posts.me).toMatchObject({ story: 1 })
+    expect((await getLinkedInPosts('ethan')).plan[0].posts.me).toMatchObject({ story: 1 })
     draftOf.run = null
     runs.shift()
     // As a survey its stories have other numbers, so the post starts again
     Object.assign(week.overview.newsletter, { format: 'survey' })
-    expect((await getLinkedInPosts('ethan')).posts.me ?? null).toBeNull()
+    expect((await getLinkedInPosts('ethan')).plan[0].posts.me ?? null).toBeNull()
   })
 
   it('still opens a post saved before there were tags', async () => {
@@ -140,8 +144,10 @@ describe('LinkedIn post', () => {
     const [[key, value]] = store
     const saved = JSON.parse(value)
     delete saved.posts.me.tags
+    // Nor several posts
+    delete saved.more
     store.set(key, JSON.stringify(saved))
-    expect((await getLinkedInPosts('ethan')).posts.me).toMatchObject({ text: 'First.\n\nSecond?', tags: null })
+    expect((await getLinkedInPosts('ethan')).plan[0].posts.me).toMatchObject({ text: 'First.\n\nSecond?', tags: null })
   })
 
   it('offers a first comment with the link where the product fits, and keeps it out of the post', async () => {
@@ -156,14 +162,14 @@ describe('LinkedIn post', () => {
     await writeLinkedInPost('ethan', 'me')
     await writeLinkedInPost('ethan', 'company')
     expect(generateText.mock.calls.map(([c]) => /Write as "(I|we)"/.exec(c.system)![1])).toEqual(['I', 'we'])
-    expect(Object.keys((await getLinkedInPosts('ethan')).posts)).toEqual(['me', 'company'])
+    expect(Object.keys((await getLinkedInPosts('ethan')).plan[0].posts)).toEqual(['me', 'company'])
   })
 
   it("keeps edits, and doesn't show one person's post to another", async () => {
     await writeLinkedInPost('ethan', 'me')
     await editLinkedInPost('ethan', 'run-1', 'me', edit('Mine'))
-    expect((await getLinkedInPosts('ethan')).posts.me).toMatchObject({ text: 'Mine', image: { figure: '6%', line: 'l', credit: 'Bakery News' }, sources: [{ label: 'news.example' }] })
-    expect((await getLinkedInPosts('taylor')).posts).toEqual({})
+    expect((await getLinkedInPosts('ethan')).plan[0].posts.me).toMatchObject({ text: 'Mine', image: { figure: '6%', line: 'l', credit: 'Bakery News' }, sources: [{ label: 'news.example' }] })
+    expect((await getLinkedInPosts('taylor')).plan[0].posts).toEqual({})
   })
 
   it('writes about the story chosen, and remembers which one was suggested', async () => {
@@ -173,7 +179,7 @@ describe('LinkedIn post', () => {
     // Even when the answer puts another story first
     expect(await writeLinkedInPost('ethan', 'me', choose(1))).toMatchObject({ post: { story: 1 }, suggested: 2 })
     expect(generateText.mock.calls[1][0].prompt).toContain('AROUND STORY 1.')
-    expect((await getLinkedInPosts('ethan')).suggested).toBe(2)
+    expect((await getLinkedInPosts('ethan')).plan[0].suggested).toBe(2)
   })
 
   it('keeps the colour chosen for later posts, until the brand colour is picked again', async () => {
@@ -183,7 +189,7 @@ describe('LinkedIn post', () => {
     expect((await writeLinkedInPost('ethan', 'me')).post.image.color).toBe('#141414')
     expect((await writeLinkedInPost('ethan', 'company')).post.image.color).toBeUndefined()
     await editLinkedInPost('ethan', 'run-2', 'me', edit('T'))
-    expect((await getLinkedInPosts('ethan')).posts.me!.image.color).toBeUndefined()
+    expect((await getLinkedInPosts('ethan')).plan[0].posts.me!.image.color).toBeUndefined()
   })
 
   it('follows the saved strategy and words, and starts again when the newsletter is rewritten', async () => {
@@ -192,8 +198,91 @@ describe('LinkedIn post', () => {
     await writeLinkedInPost('ethan', 'me')
     expect(generateText.mock.calls[0][0].system).toMatch(/never as a source[\s\S]*We never use puns\.[\s\S]*British spelling/)
     Object.assign(runs[0].overview as object, { newsletter: { ...run('run-1').overview.newsletter, rewrittenAt: '2026-12-23T10:00:00.000Z' } })
-    expect((await getLinkedInPosts('ethan')).posts).toEqual({})
+    expect((await getLinkedInPosts('ethan')).plan[0].posts).toEqual({})
     await expect(writeLinkedInPost('ethan', 'me', choose(1))).rejects.toThrow('newer newsletter')
+  })
+
+  describe('three a week, for an issue every 2 weeks', () => {
+    beforeEach(() => void Object.assign(rhythm, { every: 2, start: '2027-01-04', postDays: [2, 3, 4] }))
+    afterEach(() => void Object.assign(rhythm, { every: 1, start: '', postDays: [] }))
+    const answer = (story: number, text: string) => generateText.mockResolvedValueOnce(JSON.stringify({ stories: [story], paragraphs: [text], image }))
+    const written = async () => (await getLinkedInPosts('ethan')).plan.map(({ posts }) => posts.me?.text ?? null)
+
+    it('has six, each with its day, and keeps them apart', async () => {
+      const { plan } = await getLinkedInPosts('ethan')
+      expect(plan.map(({ date }) => date?.slice(0, 10))).toEqual(['2027-01-05', '2027-01-06', '2027-01-07', '2027-01-12', '2027-01-13', '2027-01-14'])
+      answer(2, 'Third')
+      await writeLinkedInPost('ethan', 'me', undefined, 2)
+      answer(1, 'First')
+      await writeLinkedInPost('ethan', 'me')
+      expect(await written()).toEqual(['First', null, 'Third', null, null, null])
+      await editLinkedInPost('ethan', 'run-1', 'me', edit('Mine'), 2)
+      expect(await written()).toEqual(['First', null, 'Mine', null, null, null])
+      await expect(editLinkedInPost('ethan', 'run-1', 'me', edit('Lost'), 1)).rejects.toThrow('replaced')
+      expect(await drawLinkedInImage('ethan', 'me', 1)).toBeNull()
+      // Fewer days never hide one that was written
+      rhythm.postDays = [2]
+      expect(await written()).toEqual(['First', null, 'Mine'])
+    })
+
+    it('gives each day one of the points of the issue, in order', async () => {
+      const heads = ['One', 'Two', 'Three', 'Four', 'Five', 'Six']
+      const theme = run('run-1')
+      const sources = [{ id: 'b', url: 'https://news.example/oven', label: 'news.example', title: 'Oven', full: true }]
+      const issue = { headline: 'Build or buy?', intro: 'A question.', story: heads.map((h, i) => `## ${h}\n\n${i === 1 ? 'See [this](https://news.example/oven).' : `Fact ${h}.`}`).join('\n\n'), nearby: '', moment: '', market: ['a', 'b'], sources, writtenAt: 'w' }
+      Object.assign(theme.overview.newsletter, { format: 'topic', issue })
+      runs.splice(0, 1, theme)
+      const { points, stories, plan } = await getLinkedInPosts('ethan')
+      expect([points, stories, plan.map((p) => p.suggested)]).toEqual([true, heads, [1, 2, 3, 4, 5, 6]])
+      // Whatever numbers the answer names
+      answer(5, 'The second point')
+      expect((await writeLinkedInPost('ethan', 'me', undefined, 1)).post).toMatchObject({ story: 2, tags: [oven] })
+      expect(generateText.mock.lastCall![0].prompt).toContain('BUILD THE POST AROUND POINT 2.')
+      expect(publicLinks.mock.lastCall![0].also).toEqual([{ text: '', market: ['b'] }])
+      // Two points for six days: each is told from another side
+      issue.story = '## One\n\nA\n\n## Two\n\nB'
+      expect((await getLinkedInPosts('ethan')).plan.map((p) => p.suggested)).toEqual([1, 2, 1, 2, 1, 2])
+    })
+
+    it('keeps a post with its point when points are added, moved or renamed', async () => {
+      const theme = run('run-1')
+      const story = (...heads: string[]) => heads.map((h) => `## ${h}\n\nFact ${h}.`).join('\n\n')
+      const issue = { headline: 'Build or buy?', intro: 'A question.', story: story('One', 'Two'), nearby: '', moment: '', market: ['a'], sources: [], writtenAt: 'w' }
+      Object.assign(theme.overview.newsletter, { format: 'topic', issue })
+      runs.splice(0, 1, theme)
+      answer(1, 'About one')
+      await writeLinkedInPost('ethan', 'me')
+      const about = async () => (await getLinkedInPosts('ethan')).plan[0].posts.me!.story
+      expect(await about()).toBe(1)
+      issue.story = story('New', 'Two', 'One')
+      expect(await about()).toBe(3)
+      // The post stays, and can be edited and written again
+      issue.story = story('New', 'Two')
+      expect(await about()).toBe(0)
+      await editLinkedInPost('ethan', (await getLinkedInPosts('ethan')).synthesisId!, 'me', edit('Mine'))
+      expect((await getLinkedInPosts('ethan')).plan[0].posts.me).toMatchObject({ text: 'Mine', title: 'One' })
+      answer(1, 'About the new one')
+      expect((await writeLinkedInPost('ethan', 'me')).post).toMatchObject({ story: 1, title: 'New' })
+    })
+
+    it('tells each story once before any twice, and knows what the earlier posts said', async () => {
+      answer(2, 'About the oven')
+      await writeLinkedInPost('ethan', 'me')
+      answer(1, 'About flour')
+      await writeLinkedInPost('ethan', 'me', undefined, 1)
+      expect(generateText.mock.calls[1][0].prompt).not.toContain('2. An oven recall')
+      expect(generateText.mock.calls[1][0].prompt).toMatch(/EARLIER POSTS:\s+About the oven/)
+      // A story that has a post is refused while another has none
+      answer(2, 'The oven again')
+      await expect(writeLinkedInPost('ethan', 'me', undefined, 1)).rejects.toThrow('named no story')
+      answer(2, 'The oven, differently')
+      expect((await writeLinkedInPost('ethan', 'me', undefined, 2)).post.story).toBe(2)
+      expect(generateText.mock.lastCall![0].prompt).toMatch(/1\. Flour is up[^]*2\. An oven recall[^]*About the oven[^]*About flour/)
+      // The other voice has its own
+      answer(2, 'We, the oven')
+      await writeLinkedInPost('ethan', 'company')
+      expect(generateText.mock.lastCall![0].prompt).not.toContain('EARLIER POSTS')
+    })
   })
 
   it('refuses a story that is not in the current newsletter', async () => {
@@ -218,9 +307,9 @@ describe('LinkedIn post', () => {
   it('starts again with the next newsletter', async () => {
     await writeLinkedInPost('ethan', 'me')
     runs.unshift(run('run-2'))
-    expect(await getLinkedInPosts('ethan')).toMatchObject({ synthesisId: 'run-2', posts: {} })
+    expect(await getLinkedInPosts('ethan')).toMatchObject({ synthesisId: 'run-2', plan: [{ date: null, posts: {} }] })
     await writeLinkedInPost('ethan', 'company')
-    expect(Object.keys((await getLinkedInPosts('ethan')).posts)).toEqual(['company'])
+    expect(Object.keys((await getLinkedInPosts('ethan')).plan[0].posts)).toEqual(['company'])
     await expect(editLinkedInPost('ethan', 'run-1', 'me', edit('Late'))).rejects.toThrow('replaced')
   })
 

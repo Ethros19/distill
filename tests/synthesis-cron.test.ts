@@ -12,7 +12,8 @@ vi.mock('@/lib/synthesis', () => ({
 }))
 
 const mockBuildLetters = vi.fn()
-vi.mock('@/lib/weekly-email', () => ({ buildLetters: (...args: unknown[]) => mockBuildLetters(...args) }))
+const design = vi.hoisted(() => ({ newsletter: { every: 1, start: '' } }))
+vi.mock('@/lib/weekly-email', () => ({ getEmailDesign: async () => design, buildLetters: (...args: unknown[]) => mockBuildLetters(...args) }))
 
 const mockPrepareNewsletter = vi.fn()
 const mockStartWeek = vi.fn()
@@ -192,7 +193,7 @@ describe('Synthesis cron route', () => {
   // -------------------------------------------------------------------------
 
   describe('complete flow', () => {
-    const run = { id: 'test-uuid', overview: null as unknown }
+    const run = { id: 'test-uuid', periodEnd: new Date('2027-01-11T07:00:00Z'), overview: null as unknown }
     const letters = { signals: { subject: 'S', html: 's' }, newsletter: null }
 
     beforeEach(() => {
@@ -251,6 +252,24 @@ describe('Synthesis cron route', () => {
       expect((await GET(makeRequest('Bearer test-secret'))).status).toBe(200)
       expect(mockBuildLetters).toHaveBeenLastCalledWith(run, 'http://localhost')
       expect(mockSendSignals).toHaveBeenCalledTimes(2)
+    })
+
+    it('leaves the issue that is ready for its week, and still sends Signals', async () => {
+      design.newsletter = { every: 2, start: '2027-01-04' }
+      try {
+        mockStartWeek.mockClear()
+        const response = await GET(makeRequest('Bearer test-secret'))
+        expect(response.status).toBe(200)
+        expect(await response.json()).toMatchObject({ newsletter: 'none', signalsSentTo: 1 })
+        expect(mockStartWeek).not.toHaveBeenCalled()
+        expect(mockAskForTopic).not.toHaveBeenCalled()
+        expect(mockPrepareNewsletter).not.toHaveBeenCalled()
+        mockDbSelectWhere.mockResolvedValue([{ ...run, periodEnd: new Date('2027-01-18T07:00:00Z') }])
+        await GET(makeRequest('Bearer test-secret'))
+        expect(mockStartWeek).toHaveBeenCalledOnce()
+      } finally {
+        design.newsletter = { every: 1, start: '' }
+      }
     })
 
     it('still drafts the newsletter when Signals fails, and reports it', async () => {

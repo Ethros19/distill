@@ -40,7 +40,14 @@ export const EmailDesignSchema = z.object({
       senderName: text(80),
       replyTo: z.union([z.literal(''), z.email('Enter a valid email address')]).default(''),
       welcome: text(1000),
-      /** What each week starts as: one story in depth, or several in short. It can be changed for any issue. */
+      /** How often it goes out, in weeks, and the Monday of a week that has an issue */
+      every: z.union([z.literal(1), z.literal(2)]).default(1),
+      start: z.union([z.literal(''), z.iso.date()]).default(''),
+      /** The days to post on LinkedIn, 0 for Sunday */
+      postDays: z.array(z.number().int().min(0).max(6)).max(7).default([2, 3, 4]).transform((days) => [...new Set(days)].sort()),
+      /** A single topic makes one theme's points, one for each LinkedIn post, in place of telling one story */
+      theme: z.boolean().default(false),
+      /** What each issue starts as: one story in depth, or several in short. It can be changed for any issue. */
       format: z.enum(FORMATS).default('topic'),
       stories: z.number().int().min(1).max(10).default(6),
       why: on,
@@ -89,3 +96,8 @@ export function readDesign(saved: string | undefined): EmailDesign {
   }
   return EmailDesignSchema.parse({})
 }
+
+/** The points a single topic makes, one for each LinkedIn post until the next issue. 0 when it tells one story. */
+export const pointsPerIssue = ({ theme, postDays, every }: Pick<EmailDesign['newsletter'], 'theme' | 'postDays' | 'every'>): number =>
+  // Fewer don't make a theme, and more don't fit in an email
+  theme ? Math.min(8, Math.max(3, postDays.length * every)) : 0

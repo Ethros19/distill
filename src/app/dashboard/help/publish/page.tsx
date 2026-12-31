@@ -14,7 +14,7 @@ export default async function PublishHelpPage() {
   return (
     <HelpArticle
       title="One story, told in three places"
-      lead="Publish turns the week’s market news into something for people outside your company."
+      lead="Publish turns market news into something for people outside your company."
       sections={publishHelp(access.role)}
     />
   )

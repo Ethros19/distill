@@ -50,7 +50,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** here: this app's own address, when it is known */
-export function PageSetup({ settings: initial, hasPhoto, here }: { settings: Settings; hasPhoto: boolean; here: string | null }) {
+export function PageSetup({ settings: initial, every, hasPhoto, here }: { settings: Settings; every: 1 | 2; hasPhoto: boolean; here: string | null }) {
   const router = useRouter()
   const [saved, setSaved] = useState(initial)
   const [settings, setSettings] = useKept('web-page', saved)
@@ -64,7 +64,7 @@ export function PageSetup({ settings: initial, hasPhoto, here }: { settings: Set
   const firstPreview = useRef(true)
 
   const { page } = settings
-  const defaults = pageDefaults(page)
+  const defaults = pageDefaults(page, every)
   const dirty = JSON.stringify(settings) !== JSON.stringify(saved)
   const address = (p: PageSettings) => p.address || `${here ?? ''}/news`
   const set = (patch: Partial<PageSettings>) => change({ ...settings, page: { ...page, ...patch } })

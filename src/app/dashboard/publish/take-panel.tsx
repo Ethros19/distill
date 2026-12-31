@@ -44,7 +44,7 @@ export function TakePanel({ about = 'week', heading, setHeading, questions = [],
       <div>
         <h4 id="take-title" className="text-sm font-medium text-ink">Personal take</h4>
         <p id="take-help" className="mt-1 text-sm text-dim">
-          {about === 'story' ? "What you make of the story, and something you have seen yourself. It goes right after the story, and Distill never writes it for you. Leave it empty to go without." : 'Two or three sentences on what to make of this week. They go under the opening. Leave it empty to go without.'}
+          {about === 'story' ? "What you make of the story, and something you have seen yourself. It goes right after the story, and Distill never writes it for you. Leave it empty to go without." : 'Two or three sentences on what to make of the news. They go under the opening. Leave it empty to go without.'}
         </p>
       </div>
       {about === 'story' && questions.length > 0 && (

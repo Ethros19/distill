@@ -13,6 +13,9 @@ import { fitToRead } from '@/lib/reading-room'
 import { getStreams } from '@/lib/stream-config'
 import { getStrategy } from '@/lib/strategy-settings'
 import { getPage } from '@/lib/page-store'
+import { earlierNews } from '@/lib/earlier-news'
+import { pointsPerIssue } from '@/lib/email-design'
+import { isIssueWeek, weeksCovered } from '@/lib/send-time'
 import { suggestTopics } from '@/lib/topic-writer'
 import { getEmailDesign } from '@/lib/weekly-email'
 import { getWordingRules } from '@/lib/wording-settings'
@@ -177,7 +180,7 @@ export async function runSynthesis(options?: {
   const inputCount = read.inside.length + read.market.length
 
   // Both take minutes, so they run together. A failed overview does not lose the signals.
-  const [llmSignals, overview] = await Promise.all([findSignals(read, provider), tryOverview(read, provider)])
+  const [llmSignals, overview] = await Promise.all([findSignals(read, provider), tryOverview(read, provider, periodEnd)])
 
   // Insert synthesis record
   const [synthesisRecord] = await db
@@ -274,9 +277,13 @@ async function linkExistingWork(synthesisId: string, overview: Overview | null, 
   }
 }
 
-async function tryOverview({ inside, market, productContext, about, publicAbout }: SynthesisInputs, provider: LLMProvider): Promise<Overview | null> {
+async function tryOverview({ inside, market, productContext, about, publicAbout }: SynthesisInputs, provider: LLMProvider, now: Date): Promise<Overview | null> {
   try {
-    const [strategy, wording, { covers }, { newsletter: { format } }] = await Promise.all([getStrategy(), getWordingRules(), getPage(), getEmailDesign()])
+    const [strategy, wording, { covers }, { newsletter: set }] = await Promise.all([getStrategy(), getWordingRules(), getPage(), getEmailDesign()])
+    const { format } = set
+    // A week without an issue only has the overview for the team. The next issue tells its news.
+    const due = isIssueWeek(now, set)
+    const earlier = due ? await earlierNews(now, set) : undefined
     const recent = await db
       .select({ overview: syntheses.overview })
       .from(syntheses)
@@ -285,9 +292,9 @@ async function tryOverview({ inside, market, productContext, about, publicAbout 
       .limit(3)
     const alreadyTold = recent.flatMap((row) => row.overview?.items.map((item) => item.title) ?? [])
     const [overview, topics] = await Promise.all([
-      writeOverview({ inside, market, about, publicAbout, productContext, alreadyTold, strategy, wording, covers }, provider),
+      writeOverview({ inside, market, about, publicAbout, productContext, alreadyTold, strategy, wording, covers, earlier }, provider),
       // Someone can still ask for suggestions on the Publish page
-      format === 'topic' && market.length > 0 ? suggestTopics({ strategy, wording, covers, publicAbout }, provider).catch(orNothing('suggesting topics')) : null,
+      due && format === 'topic' && market.length > 0 ? suggestTopics({ strategy, wording, covers, publicAbout }, provider, { weeks: weeksCovered(now, set), points: pointsPerIssue(set) }).catch(orNothing('suggesting topics')) : null,
     ])
     return overview?.newsletter ? { ...overview, newsletter: { ...overview.newsletter, format, ...(topics ? { topics } : {}) } } : overview
   } catch (err) {

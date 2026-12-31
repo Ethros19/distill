@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
 import type { Week } from '@/lib/newsletter'
-import type { TopicWords } from '@/lib/topic-issue'
+import { blocksOf, type TopicWords } from '@/lib/topic-issue'
 import { RichTextEditor } from '../components/rich-text-editor'
 import { uploadPicture } from '../components/upload-picture'
 import { FIELD, PRIMARY, SECONDARY, type Act } from './act'
@@ -42,6 +42,7 @@ export function TopicPanel({ issue, words, setWords, changed, drafted = true, ac
   const [alt, setAlt] = useState(issue.photoAlt ?? '')
   const set = (patch: Partial<TopicWords>) => setWords({ ...words, ...patch })
   const told = issue.sources.filter((s) => !s.link)
+  const headings = [words.story, words.nearby].flatMap(blocksOf).filter(({ title }) => title).length
   const thin = told.filter((s) => !s.full)
 
   /** The picture is saved by itself, so words that aren't saved yet stay as they are */
@@ -123,7 +124,7 @@ export function TopicPanel({ issue, words, setWords, changed, drafted = true, ac
             <ul className="mt-1 list-disc space-y-1 pl-5">{issue.check.map((c) => <li key={c}>{c}</li>)}</ul>
           </div>
         )}
-        {text('story', 'The story', 'Each heading starts a new block in the email.')}
+        {text('story', 'The story', `Each heading is one point, and starts a new block in the email. In your regular issue, each LinkedIn post takes one. ${headings === 1 ? 'There is 1 now' : `There are ${headings} now`}${words.nearby.trim() ? ', with the one closer to home' : ''}.`)}
         {told.length > 0 && (
           <div className="text-sm text-dim">
             <p>Written from:</p>
@@ -143,7 +144,7 @@ export function TopicPanel({ issue, words, setWords, changed, drafted = true, ac
         {text('nearby', 'Closer to home', 'A second story, from your readers\u2019 own industry. Leave it empty when there isn\u2019t a good one.')}
       </Part>
       <Part title="One human moment" note={filled('moment') ?? 'Yours'} open={!words.moment.trim()}>
-        {text('moment', 'One human moment', 'Something you saw, read or did this week that has nothing to do with the news. Only you can write this, so Distill doesn\u2019t try. Start with a heading.', 'What did you see this week that made you stop?')}
+        {text('moment', 'One human moment', 'Something you saw, read or did lately that has nothing to do with the news. Only you can write this, so Distill doesn\u2019t try. Start with a heading.', 'What did you see lately that made you stop?')}
       </Part>
       <Part title="Also worth a click" note={filled('links')}>
         {text('links', 'Also worth a click', 'A few links on other subjects. Say so when an article is sponsored.')}

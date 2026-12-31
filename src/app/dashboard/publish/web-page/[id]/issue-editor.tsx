@@ -197,7 +197,7 @@ export function IssueEditor({ id, issue, address }: { id: string; issue: Publish
             ))}
 
             {form.also.length > 0 && (
-              <Group title="Also this week">
+              <Group title="Also worth knowing">
                 {form.also.map((item, n) => (
                   <div key={item.from} className="space-y-2">
                     <Box label={`Line ${n + 1}`} value={item.text} onChange={(text) => also(n, { text })} />

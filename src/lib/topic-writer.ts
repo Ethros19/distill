@@ -14,6 +14,9 @@ import {
   subjectRules,
   type ListedArticle,
   type Reading,
+  findForThemePrompt,
+  suggestThemesPrompt,
+  writeThemePrompt,
 } from './llm/topic-prompt'
 import { newsletterFocusRules, readableText } from './llm/overview-prompt'
 import { topicsOf } from './newsletter-page'
@@ -22,7 +25,7 @@ import { articleText, readPage } from './read-page'
 import { inputs, syntheses } from './schema'
 import { ARTICLE_SOURCES } from './source-roles'
 import { strategyRules } from './strategy'
-import { plainWords, type TopicIdea, type TopicIssue, type TopicSource, type TopicWords } from './topic-issue'
+import { bracketed, plainWords, type TopicIdea, type TopicIssue, type TopicSource, type TopicWords } from './topic-issue'
 
 /**
  * Writes an issue about one story, from the full articles behind it. Only
@@ -43,6 +46,10 @@ const MAX_MENTIONS = 100
 /** Shorter than this is a summary, however it is stored */
 export const FULL_CHARS = 1_800
 const MAX_CHARS = { main: 40_000, nearby: 20_000, links: 6_000 }
+/** The articles an issue is written from. One theme draws on more of them, and needs less of each. */
+const MAX_MAIN = 3
+const MAX_THEME_MAIN = 6
+const THEME_CHARS = 20_000
 
 export interface Article {
   id: string
@@ -102,9 +109,9 @@ const IdeasSchema = z.object({ topics: z.array(z.object({ topic: line, why: line
 const MAX_IDEAS = 4
 
 /** An idea that names no article is dropped */
-export function parseIdeas(answer: string, articles: { id: string }[]): TopicIdea[] {
+export function parseIdeas(answer: string, articles: { id: string }[], most = 4): TopicIdea[] {
   return IdeasSchema.parse(readJson(answer))
-    .topics.map(({ topic, why, articles: found }) => ({ topic, why, market: [...new Set(found.flatMap((n) => articles[n - 1]?.id ?? []))].slice(0, 4) }))
+    .topics.map(({ topic, why, articles: found }) => ({ topic, why, market: [...new Set(found.flatMap((n) => articles[n - 1]?.id ?? []))].slice(0, most) }))
     .filter(({ market }) => market.length > 0)
     .slice(0, MAX_IDEAS)
 }
@@ -116,16 +123,16 @@ export interface Voice {
   publicAbout?: string
 }
 
-/** What the next issue could be about. turnedDown: ideas someone has already seen. */
-export async function suggestTopics({ strategy, wording, covers, publicAbout }: Voice, provider: LLMProvider, turnedDown: string[] = []): Promise<TopicIdea[]> {
-  const [articles, told] = await Promise.all([loadArticles(NEW_DAYS), toldLately()])
+/** What the next issue could be about. turnedDown: ideas someone has already seen. weeks: how many the issue covers. points: how many it makes about one theme, or 0 to tell one story. */
+export async function suggestTopics({ strategy, wording, covers, publicAbout }: Voice, provider: LLMProvider, { turnedDown = [], weeks = 1, points = 0 }: { turnedDown?: string[]; weeks?: number; points?: number } = {}): Promise<TopicIdea[]> {
+  const [articles, told] = await Promise.all([loadArticles(NEW_DAYS + (weeks - 1) * 7), toldLately()])
   if (articles.length === 0) return []
   const answer = await provider.generateText({
-    system: SUGGEST_TOPICS_SYSTEM_PROMPT + newsletterFocusRules(covers) + strategyRules(strategy) + wording,
+    system: (points ? suggestThemesPrompt(points) : SUGGEST_TOPICS_SYSTEM_PROMPT) + newsletterFocusRules(covers) + strategyRules(strategy) + wording,
     prompt: buildSuggestPrompt(articles.map(toListed), publicAbout, told, turnedDown),
     quality: 'best',
   })
-  return parseIdeas(answer, articles)
+  return parseIdeas(answer, articles, points ? MAX_THEME_MAIN : undefined)
 }
 
 const FoundSchema = z.object({ main: places, nearby: places, links: places })
@@ -137,14 +144,14 @@ export interface Found {
 }
 
 /** Each article has one job. chosen: the articles behind an idea that was suggested. The first leads, and none is lost. */
-export function parseFound(answer: string, articles: { id: string }[], chosen: string[] = []): Found {
+export function parseFound(answer: string, articles: { id: string }[], chosen: string[] = [], most = MAX_MAIN): Found {
   const found = FoundSchema.parse(readJson(answer))
   const used = new Set<string>()
   const take = (list: string[], most: number) => list.filter((id) => !used.has(id)).slice(0, most).map((id) => (used.add(id), id))
   const ids = (list: number[]) => [...new Set(list.flatMap((n) => articles[n - 1]?.id ?? []))]
-  const main = take([...new Set([...chosen.slice(0, 1), ...ids(found.main)])], 3)
+  const main = take([...new Set([...chosen.slice(0, 1), ...ids(found.main)])], most)
   const nearby = take(ids(found.nearby), 2)
-  const left = take(chosen, 3 - main.length)
+  const left = take(chosen, most - main.length)
   return { main: [...main, ...left], nearby, links: take(ids(found.links), 4) }
 }
 
@@ -167,9 +174,6 @@ export const WrittenSchema = z.object({
   links: z.string().trim().default(''),
   questions: z.array(line).default([]),
 })
-
-/** A bracket or a space in an address would end the link early */
-export const bracketed = (url: string) => url.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20')
 
 const markdown = new Marked({ gfm: true, breaks: true })
 
@@ -242,8 +246,8 @@ export function unsourced(text: string, readings: string[]): string[] {
   return [...found]
 }
 
-/** From the topic a person chose. idea: the suggestion it came from, whose articles are used first. */
-export async function writeTopicIssue(topic: string, { strategy, wording, covers, publicAbout }: Voice, provider: LLMProvider, chosen: string[] = []): Promise<Omit<TopicIssue, 'signoff'>> {
+/** From the topic a person chose. chosen: the articles behind the suggestion it came from, which are used first. points: how many to make about it, or 0 to tell one story. */
+export async function writeTopicIssue(topic: string, { strategy, wording, covers, publicAbout }: Voice, provider: LLMProvider, chosen: string[] = [], points = 0): Promise<Omit<TopicIssue, 'signoff'>> {
   const mentioned = [...topicsOf(topic)].slice(0, 6)
   const [newest, mentions] = await Promise.all([loadArticles(LOOK_BACK_DAYS), mentioned.length > 0 ? loadArticles(LOOK_BACK_DAYS, { words: mentioned }) : []])
   const articles = [...newest, ...mentions.filter((m) => !newest.some((a) => a.id === m.id || a.url === m.url))]
@@ -255,30 +259,37 @@ export async function writeTopicIssue(topic: string, { strategy, wording, covers
   const byId = new Map(articles.map((a) => [a.id, a]))
   const known = chosen.filter((id) => byId.has(id))
   const found = parseFound(
-    await provider.generateText({ system: FIND_ARTICLES_SYSTEM_PROMPT + subjectRules(covers), prompt: buildFindPrompt(topic, articles.map(toListed), publicAbout, known.map((id) => articles.findIndex((a) => a.id === id) + 1)), quality: 'best' }),
+    await provider.generateText({ system: (points ? findForThemePrompt(points) : FIND_ARTICLES_SYSTEM_PROMPT) + subjectRules(covers), prompt: buildFindPrompt(topic, articles.map(toListed), publicAbout, known.map((id) => articles.findIndex((a) => a.id === id) + 1)), quality: 'best' }),
     articles,
     known,
+    points ? MAX_THEME_MAIN : MAX_MAIN,
   )
+  // Everything about the theme is in its points
+  if (points) found.nearby = []
   if (found.main.length === 0) throw new TopicError(`Distill hasn't read an article about "${topic}" in the last ${LOOK_BACK_DAYS} days. To add one, choose Add Feedback on the front page and paste it as a news article, with its link. Or choose another topic.`)
 
   const readings: (Reading & { article: Article })[] = await Promise.all(
     (['main', 'nearby', 'links'] as const).flatMap((role) =>
       found[role].map(async (id) => {
         const article = byId.get(id)!
-        return { role, article, publication: article.contributor || article.label, title: article.title, ...(await readArticle(article, MAX_CHARS[role])) }
+        return { role, article, publication: article.contributor || article.label, title: article.title, ...(await readArticle(article, points && role === 'main' ? THEME_CHARS : MAX_CHARS[role])) }
       }),
     ),
   )
   const written = WrittenSchema.parse(
-    readJson(await provider.generateText({ system: WRITE_TOPIC_SYSTEM_PROMPT + subjectRules(covers) + strategyRules(strategy) + wording, prompt: buildWritePrompt(topic, readings, publicAbout), quality: 'deep' })),
+    readJson(await provider.generateText({ system: (points ? writeThemePrompt(points) : WRITE_TOPIC_SYSTEM_PROMPT) + subjectRules(covers) + strategyRules(strategy) + wording, prompt: buildWritePrompt(topic, readings, publicAbout), quality: 'deep' })),
   )
 
   const sources = readings.map(({ article, full, role }) => sourceOf(article, full, role === 'links'))
+  const main = sources.slice(0, found.main.length)
+  const story = linkSources(written.story, sources)
+  // The points link to the articles they rest on, and one that wasn't needed isn't named
+  const credited = points > 0 && main.some(({ url }) => story.includes(`(${bracketed(url)})`))
   const words: Omit<TopicWords, 'signoff' | 'moment'> = {
     headline: plainWords(written.headline),
     preview: plainWords(written.preview),
     intro: plainWords(linkSources(written.intro, sources)),
-    story: creditStory(linkSources(written.story, sources), sources.slice(0, found.main.length)),
+    story: credited ? story : creditStory(story, main),
     // Without an article there is nothing it could be based on
     nearby: found.nearby.length > 0 ? linkSources(written.nearby, sources) : '',
     links: found.links.length > 0 ? linkSources(written.links, sources) : '',

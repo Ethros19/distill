@@ -41,7 +41,7 @@ export interface Overview {
   also: { text: string; market: string[] }[]
   /** How many market inputs were read */
   marketRead: number
-  /** The same news for people outside the company. Null when writing it failed. */
+  /** The same news for people outside the company. Null when writing it failed, and missing in a week without an issue. */
   newsletter?: Newsletter | null
 }
 
@@ -199,12 +199,16 @@ async function tryNewsletter(...args: Parameters<typeof writeNewsletter>): Promi
   }
 }
 
-/** Null when there is no market input to report on */
+/** The news of the weeks since the last issue, this week's first. earlier: from a week without an issue of its own. */
+export const withEarlier = (overview: Overview, earlier: Overview | null): Overview =>
+  earlier ? { ...overview, items: [...overview.items, ...earlier.items], also: [...overview.also, ...earlier.also] } : overview
+
+/** Null when there is no market input to report on. earlier: undefined in a week without an issue, which then has no newsletter. */
 export async function writeOverview(
-  input: { market: SynthesisInput[]; inside: SynthesisInput[]; about?: string; publicAbout?: string; productContext?: string; alreadyTold?: string[]; strategy?: string; wording?: string; covers?: string },
+  input: { market: SynthesisInput[]; inside: SynthesisInput[]; about?: string; publicAbout?: string; productContext?: string; alreadyTold?: string[]; strategy?: string; wording?: string; covers?: string; earlier?: Overview | null },
   provider: LLMProvider,
 ): Promise<Overview | null> {
-  const { inside, publicAbout, strategy = '', wording = '', covers, ...news } = input
+  const { inside, publicAbout, strategy = '', wording = '', covers, earlier, ...news } = input
   if (news.market.length === 0) return null
   const overview = parseOverview(
     await provider.generateText({ system: OVERVIEW_SYSTEM_PROMPT + wording, prompt: buildOverviewPrompt(news), quality: 'deep' }),
@@ -213,9 +217,9 @@ export async function writeOverview(
   if (overview.items.length === 0) return overview
   const [items, newsletter] = await Promise.all([
     connect(overview.items, inside, wording, provider),
-    tryNewsletter(overview, publicAbout, { strategy, wording, productContext: news.productContext, covers }, provider),
+    earlier === undefined ? undefined : tryNewsletter(withEarlier(overview, earlier), publicAbout, { strategy, wording, productContext: news.productContext, covers }, provider),
   ])
-  return { ...overview, items, newsletter }
+  return { ...overview, items, ...(newsletter === undefined ? {} : { newsletter }) }
 }
 
 async function connect(items: OverviewItem[], inside: SynthesisInput[], wording: string, provider: LLMProvider): Promise<OverviewItem[]> {

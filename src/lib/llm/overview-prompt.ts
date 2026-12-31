@@ -47,14 +47,15 @@ Write short, plain sentences. No jargon, no hype, no markdown.
 Respond with ONLY a JSON object in this exact format, listing connected items only:
 {"connections": [{"item": 1, "why": "...", "action": "...", "inside": ["id"]}]}`
 
-export const NEWSLETTER_SYSTEM_PROMPT = `You write a company's weekly newsletter. Its readers are the company's customers and followers: people in the same industry, outside the company. You get this week's numbered news stories, already chosen and checked.
+export const NEWSLETTER_SYSTEM_PROMPT = `You write a company's newsletter. Its readers are the company's customers and followers: people in the same industry, outside the company. You get the numbered news stories since the last issue, already chosen and checked.
 
 - Pick the 3 to 6 stories most useful to those readers and put the most useful first. The strongest of the rest can go in "also", one sentence each. Leave out any story that only matters to the company itself, that speaks badly of a competitor or customer, or that looks like a private message and not published news.
 - title: the point, in one plain sentence.
 - what: what happened, in 1-3 sentences, crediting who reported it. Every fact must be in the story you were given. Add none.
 - why: what it means for people in this industry, in 1-2 sentences. Mark your own inference with words like "likely".
-- headline: a short subject line for the week.
+- headline: a short subject line for the issue.
 - intro: one or two sentences that open the newsletter. Don't greet the reader: "Hello" and their name are added in front.
+- Don't say that something happened "this week" or "last week": the stories can be older than that.
 - This will be published. Never mention the company's plans, product, customers, sales or strategy, and never sell. Speak to the reader as "you".
 
 Write short, plain, friendly sentences. No jargon, no hype, no markdown.
@@ -76,7 +77,7 @@ export const NEWSLETTER_HELP_RULES = `
 WHERE THE COMPANY'S PRODUCT ANSWERS A STORY. You also get a numbered list of what the product can do today. Some stories are about the very problem it solves, and readers should be able to tell that this company knows that problem well:
 - For those stories, write "why" with that knowledge: name the part of the job that really goes wrong, and what good looks like. Still don't mention the product there.
 - Then add "help": one or two sentences, as "we", on how the product does that job today, starting from the reader's task and not the feature. This is the one place where you may name the product. It is exempt from the rule against mentioning the product, and from anything in the communication strategy that says not to name it or to leave out features.
-- Only add it where a listed feature does the same job the story is about. A shared topic is not enough. At most two stories, often one, and none in a week where nothing fits. Never pick or rank a story because of it.
+- Only add it where a listed feature does the same job the story is about. A shared topic is not enough. At most two stories, often one, and none when nothing fits. Never pick or rank a story because of it.
 - Say only what the listed features say. No results, savings, comparisons, prices or plans, no "coming soon", and no call to action such as "book a demo". If a person still has to check the result, say so.
 - "features" holds the numbers of the features you relied on.
 
@@ -84,9 +85,9 @@ So an item with help looks like this, and other items leave "help" out:
 {"item": 1, "title": "...", "what": "...", "why": "...", "help": {"text": "...", "features": [3]}}`
 
 /** For when someone puts another story first: the stories stay as they are */
-export const OPENING_SYSTEM_PROMPT = `You write the subject line and opening of a company's weekly newsletter. Its readers are the company's customers and followers: people in the same industry, outside the company. The stories are finished, and you get them in the order readers will see them.
+export const OPENING_SYSTEM_PROMPT = `You write the subject line and opening of a company's newsletter. Its readers are the company's customers and followers: people in the same industry, outside the company. The stories are finished, and you get them in the order readers will see them.
 
-- headline: a short subject line for the week. It starts with what the first story is about, and may name one or two of the others.
+- headline: a short subject line for the issue. It starts with what the first story is about, and may name one or two of the others.
 - intro: one or two sentences that open the newsletter. Start with the first story, then say briefly what else is covered. Don't greet the reader: "Hello" and their name are added in front.
 - Every fact must be in the stories you were given. Add none.
 - This will be published. Never mention the company's plans, product, customers, sales or strategy, and never sell. Speak to the reader as "you".
@@ -98,8 +99,8 @@ Respond with ONLY a JSON object in this exact format:
 
 /** last: an opening for the same first story that someone didn't want */
 export function buildOpeningPrompt(items: { title: string; what: string; why: string }[], also: string[], last?: { headline: string; intro: string }): string {
-  const parts = [`THIS WEEK'S STORIES, IN ORDER:\n\n${items.map(({ title, what, why }, i) => `${i + 1}. ${title}\n${what}\n${why}`).join('\n\n')}`]
-  if (also.length > 0) parts.push(`ALSO THIS WEEK:\n${also.map((text) => `- ${text}`).join('\n')}`)
+  const parts = [`THE STORIES, IN ORDER:\n\n${items.map(({ title, what, why }, i) => `${i + 1}. ${title}\n${what}\n${why}`).join('\n\n')}`]
+  if (also.length > 0) parts.push(`ALSO IN THIS ISSUE:\n${also.map((text) => `- ${text}`).join('\n')}`)
   if (last) parts.push(`They turned this one down, so write it differently:\n${JSON.stringify(last)}`)
   return parts.join('\n\n')
 }
@@ -157,5 +158,5 @@ export function buildConnectPrompt(
 /** Takes only what is already public: the news itself, the company's name and topics, and released features */
 export function buildNewsletterPrompt(stories: string[], publicAbout?: string, features: string[] = []): string {
   const list = stories.map((text, i) => `${i + 1}. ${text}`).join('\n\n')
-  return `${publicAbout ? `THE COMPANY:\n${publicAbout}\n\n` : ''}THIS WEEK'S STORIES:\n\n${list}${features.length > 0 ? `\n\nWHAT THE PRODUCT CAN DO TODAY:\n${features.map((f, i) => `${i + 1}. ${f}`).join('\n')}` : ''}`
+  return `${publicAbout ? `THE COMPANY:\n${publicAbout}\n\n` : ''}THE STORIES:\n\n${list}${features.length > 0 ? `\n\nWHAT THE PRODUCT CAN DO TODAY:\n${features.map((f, i) => `${i + 1}. ${f}`).join('\n')}` : ''}`
 }

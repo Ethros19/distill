@@ -11,6 +11,7 @@ const view = (page: object = {}): NewsView => ({
   base: 'https://acme.example/news',
   name: 'Gardens, Weekly',
   company: 'Acme',
+  every: 1,
   look: EmailDesignSchema.parse({}).look,
   logo: null,
   photo: null,
@@ -26,20 +27,20 @@ const issue = (patch: Partial<PublishedIssue> = {}): PublishedIssue => ({
   ...patch,
 })
 const NOW = Date.parse('2026-12-24T09:00:00Z')
-const helps = (...marks: ('in' | 'help' | undefined)[]) => renderPage(view(), [issue({ read: { count: 9, headlines: marks.map((mark, i) => ({ title: `Headline ${i}`, mark })) } })], NOW)
+const helps = (...marks: ('in' | 'help' | undefined)[]) => renderPage(view(), [issue({ read: { count: 9, headlines: marks.map((mark, i) => ({ title: `Headline ${i}`, mark })) } })])
 
 describe('the front page', () => {
-  it('says how much was read this week, and links to the issue', () => {
-    const html = renderPage(view(), [issue()], NOW)
-    expect(html).toContain('This week, we read 212 articles')
-    expect(html).toContain('href="https://acme.example/news/2026-12-23-roses">Read this week&#39;s issue'.replace('&#39;', "'"))
+  it('says how much was read for the latest issue, and links to the issue', () => {
+    const html = renderPage(view(), [issue()])
+    expect(html).toContain('For the latest issue, we read 212 articles')
+    expect(html).toContain('href="https://acme.example/news/2026-12-23-roses">Read the latest issue')
     expect(html).toContain('<strong>Roses are up</strong>')
   })
 
-  it('stops saying "this week" when the newest issue is old', () => {
-    const html = renderPage(view(), [issue()], NOW + 20 * 86_400_000)
-    expect(html).not.toContain('This week')
-    expect(html).toContain('For the latest issue, we read 212 articles')
+  it('says how often the email comes, until they write their own line', () => {
+    expect(renderPage(view(), [issue()])).toContain('One email a week.')
+    expect(renderPage({ ...view(), every: 2 }, [issue()])).toContain('One email every two weeks.')
+    expect(renderPage({ ...view({ note: 'Now and then.' }), every: 2 }, [issue()])).not.toContain('One email')
   })
 
   it('counts the stories the company can help with', () => {
@@ -54,7 +55,7 @@ describe('the front page', () => {
       also: [{ text: 'Compost prices doubled in Kent.', sources: [] }],
       read: { count: 9, headlines: [{ title: 'Hedges trimming costs climb', mark: 'help' }, { title: 'Compost prices doubled', mark: 'in' }, { title: 'Something unlike the rest', mark: 'in' }, { title: 'Tulips are down' }] },
     })
-    const html = renderPage(view(), [latest], NOW)
+    const html = renderPage(view(), [latest])
     const at = 'https://acme.example/news/2026-12-23-roses'
     for (const part of [`<a href="${at}#story-1">Roses are up</a>`, `<a href="${at}#story-2">Hedges need trimming</a>`, `<a href="${at}#story-2"><mark>Hedges trimming costs climb</mark></a>`, `<a href="${at}#also"><strong>Compost prices doubled</strong></a>`, `<a href="${at}"><strong>Something unlike the rest</strong></a>`]) expect(html).toContain(part)
     expect(html).not.toMatch(/<a [^>]*>Tulips are down/)
@@ -63,13 +64,13 @@ describe('the front page', () => {
   })
 
   it('works before there is an issue', () => {
-    const html = renderPage(view(), [], NOW)
+    const html = renderPage(view(), [])
     expect(html).toContain('Gardens, Weekly')
     expect(html).not.toMatch(/undefined|we read|Past issues/)
   })
 
   it('has no script, and keeps every form and link under its own address', () => {
-    const html = renderPage(view(), [issue(), issue({ slug: 'older' })], NOW)
+    const html = renderPage(view(), [issue(), issue({ slug: 'older' })])
     expect(html).not.toContain('<script')
     const own = [...html.matchAll(/(?:href|action|src)="([^"]+)"/g)].map((m) => m[1])
     expect(own.length).toBeGreaterThan(5)
@@ -83,7 +84,7 @@ describe('many issues', () => {
   const rows = (html: string) => html.match(/<h3>Headline/g)?.length ?? 0
 
   it('lists six past ones, and leads to the rest only when there are more', () => {
-    const [seven, twenty] = [renderPage(view(), many(7), NOW), renderPage(view(), many(20), NOW)]
+    const [seven, twenty] = [renderPage(view(), many(7)), renderPage(view(), many(20))]
     expect([rows(seven), rows(twenty)]).toEqual([6, 6])
     expect(seven).not.toContain('/news/issues')
     expect(twenty).toContain('href="https://acme.example/news/issues">All issues')
@@ -225,7 +226,7 @@ describe('an extra issue', () => {
   const special = issue({ slug: 'special', headline: 'The quarter', at: '2026-12-24T08:00:00.000Z', label: 'Special issue: <Q4>', items: [], topic: { story: '## One\n\nText', nearby: '', moment: '', links: '', signoff: '' }, read: { count: 0, headlines: [] } })
 
   it('goes by its name on the front page, in the archive and on its own page', () => {
-    for (const html of [renderPage(view(), [special, issue()], NOW), renderPage(view(), [issue(), special], NOW), renderArchive(view(), [special]), renderIssue(view(), special)]) {
+    for (const html of [renderPage(view(), [special, issue()]), renderPage(view(), [issue(), special]), renderArchive(view(), [special]), renderIssue(view(), special)]) {
       expect(html).toContain('Special issue: &lt;Q4&gt;')
       expect(html).not.toContain('<Q4>')
     }
@@ -234,12 +235,11 @@ describe('an extra issue', () => {
     expect(renderIssue(view(), issue())).toContain('23 December 2026</p>')
   })
 
-  it('leaves what was read to the last weekly issue', () => {
-    const html = renderPage(view(), [special, issue()], NOW)
-    expect(html).toContain('This week, we read 212 articles')
-    expect(html).toContain('/2026-12-23-roses">Read this week')
-    expect(renderPage(view(), [special, issue()], NOW + 20 * 86_400_000)).toContain('For the last weekly issue, we read 212 articles')
-    expect(renderPage(view(), [special], NOW)).not.toContain('we read')
+  it('leaves what was read to the last regular issue', () => {
+    const html = renderPage(view(), [special, issue()])
+    expect(html).toContain('For the last regular issue, we read 212 articles')
+    expect(html).toContain('/2026-12-23-roses">Read the last regular issue')
+    expect(renderPage(view(), [special])).not.toContain('we read')
   })
 
   it('keeps its name when it is corrected', () => {

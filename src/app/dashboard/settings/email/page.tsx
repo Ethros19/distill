@@ -21,7 +21,7 @@ export default async function EmailSettingsPage() {
       <div>
         <h2 className="font-display text-xl text-ink">Email settings</h2>
         <p className="mt-1 text-sm text-dim">
-          Choose what goes in each weekly email and how it looks. Signals goes to your team on {SIGNALS_WHEN}. The newsletter goes out on {SEND_WHEN}, once someone approves it.
+          Choose what goes in each email and how it looks. Signals goes to your team on {SIGNALS_WHEN}. The newsletter goes out on {SEND_WHEN}, {design.newsletter.every === 2 ? 'every 2 weeks' : 'every week'}, once someone approves it.
           {hasRole(access.role, 'accountAdmin') && (
             <>
               {' '}Choose who gets Signals on the{' '}

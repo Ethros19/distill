@@ -8,11 +8,12 @@ import { askForTopic, prepareNewsletter, startWeek } from '@/lib/newsletter'
 import { pollAllDueFeeds } from '@/lib/feed-poller'
 import { sendWeeklySignals } from '@/lib/send-signals'
 import { needsTopic } from '@/lib/topic-issue'
-import { buildLetters } from '@/lib/weekly-email'
+import { buildLetters, getEmailDesign } from '@/lib/weekly-email'
+import { isIssueWeek } from '@/lib/send-time'
 
 export const maxDuration = 300
 
-/** Weekly: synthesize the last 7 days, email Signals to the team and draft the newsletter or ask for its topic. It only goes out when someone approves it. Failures return a 500 so they show up in Vercel. */
+/** Weekly: synthesize the last 7 days and email Signals to the team. In a week with an issue, also draft the newsletter or ask for its topic. It only goes out when someone approves it. Failures return a 500 so they show up in Vercel. */
 export async function GET(request: NextRequest) {
   if (!hasBearer(request, process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -36,8 +37,9 @@ export async function GET(request: NextRequest) {
 
     const [written] = await db.select().from(syntheses).where(eq(syntheses.id, result.synthesisId))
     const { origin } = request.nextUrl
-    // The signals still go out when an issue that was ready can't be put in
-    const run = await startWeek(written).catch((error) => {
+    const { newsletter: rhythm } = await getEmailDesign()
+    // An issue that is ready waits for its week. The signals still go out when it can't be put in.
+    const run = !isIssueWeek(written.periodEnd, rhythm) ? written : await startWeek(written).catch((error) => {
       console.error('[newsletter] the issue that was ready was not put in:', error)
       return written
     })

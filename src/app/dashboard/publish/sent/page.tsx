@@ -37,7 +37,7 @@ export default async function SentPage({ searchParams }: { searchParams: Promise
       <IssueNav extras={unsentExtras(extras)} current="sent" />
       <div>
         <h3 className="font-display text-3xl leading-[1.15] text-ink sm:text-4xl">Sent</h3>
-        <p className="mt-3 max-w-2xl text-sm text-dim">Every newsletter that went out, weekly and special, newest first. Open one to read it as it was sent.</p>
+        <p className="mt-3 max-w-2xl text-sm text-dim">Every newsletter that went out, regular and special, newest first. Open one to read it as it was sent.</p>
       </div>
       {rows.length === 0 ? (
         <p className="max-w-3xl rounded-xl border border-edge bg-panel p-5 text-sm text-dim">Nothing has gone out yet.</p>

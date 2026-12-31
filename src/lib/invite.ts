@@ -29,7 +29,7 @@ const STEPS: Record<Role, Step[]> = {
     ['Look into Signals', 'Each signal is a pattern Distill found. Open one to see the evidence behind it.'],
     ['Ask in Chat', 'Ask a question in your own words, such as "What are customers asking for most?"'],
     ['Add what you hear', 'On Distillation, choose + Add Feedback and paste a customer quote or a note from a call.'],
-    ['Write a LinkedIn post', "Publish turns this week's news into a post in your voice. You copy it into LinkedIn yourself."],
+    ['Write a LinkedIn post', "Publish turns the latest news into a post in your voice. You copy it into LinkedIn yourself."],
   ],
   contentAdmin: [
     ['Sort the signals', 'Set the status of each signal, so everyone can see what is being acted on.'],

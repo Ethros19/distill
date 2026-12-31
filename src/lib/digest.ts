@@ -219,7 +219,7 @@ function withoutGreeting(text: string): string {
 }
 
 export const h1 = (text: string) => `<h1 class="title" style="margin:0 0 14px;font-size:34px;line-height:1.18;letter-spacing:-0.01em;color:${INK};">${esc(text)}</h1>`
-const unsubscribe = `<a href="${UNSUBSCRIBE}" style="color:${QUIET};text-decoration:underline;">Unsubscribe</a> from this weekly email.`
+const unsubscribe = (from: string) => `<a href="${UNSUBSCRIBE}" style="color:${QUIET};text-decoration:underline;">Unsubscribe</a> from this ${from}.`
 
 /** For anyone: takes nothing but the newsletter, links to published sources, and what the company typed in */
 export function renderNewsletter({ newsletter, label, periodStart, periodEnd, links, extras = [], take, archive, picture: topicPicture }: NewsletterContent, design: EmailDesign, brand: Brand): string {
@@ -236,7 +236,7 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
       : ''
   const closing = k.typed(set.closing, `font-size:17px;color:${k.onColor};`)
 
-  // The same words every week, kept apart from what is new
+  // The same words in every issue, kept apart from what is new
   const welcome = set.welcome.trim() ? k.typed(set.welcome, `font-size:18px;color:${INK};`) + k.line : ''
   const takePanel = take ? k.panel(k.signed(take) + k.formatted(take.text, brand.base ?? '')) : ''
   const base = brand.base ?? ''
@@ -269,7 +269,7 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
         return k.panel(k.h2(item.title) + (picture && picture.kind !== 'product' ? k.picture(picture) : '') + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + (set.help && item.help ? k.labelled('How we help', item.help, page ? ` ${k.a(page, 'See how it works')}` : '') : '') + (picture?.kind === 'product' && item.help ? k.picture(picture, page) : '') + sources(item.market))
       }),
     set.also && newsletter.also.length > 0
-      ? k.panel(k.h2('Also this week') + newsletter.also.map((fact) => k.p(esc(fact.text)) + sources(fact.market)).join(k.line))
+      ? k.panel(k.h2('Also worth knowing') + newsletter.also.map((fact) => k.p(esc(fact.text)) + sources(fact.market)).join(k.line))
       : '',
     button || closing ? k.bold(button + closing) : '',
   ].join('\n')
@@ -284,9 +284,9 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
     set.address ? k.small(esc(set.address).replace(/\n/g, '<br>')) : '',
     set.footer ? k.small(esc(set.footer).replace(/\n/g, '<br>')) : '',
     archive ? k.small(k.a(archive, 'Read past issues')) : '',
-    k.small(unsubscribe),
+    k.small(unsubscribe('newsletter')),
   ].join('\n')
-  return page(design, brand, label ?? (set.name || brand.companyName || 'Weekly newsletter'), label ? esc(brand.companyName ?? '') : formatDateRange(periodStart, periodEnd), body, footer, topic?.preview)
+  return page(design, brand, label ?? (set.name || brand.companyName || 'Newsletter'), label ? esc(brand.companyName ?? '') : formatDateRange(periodStart, periodEnd), body, footer, topic?.preview)
 }
 
 /** "Acme" for "Acme - Event Finance" */
@@ -382,7 +382,7 @@ export function renderSignals({ periodStart, periodEnd, inputCount, overview, si
   const product = [shortName(brand.companyName), 'Distill'].filter(Boolean).join(' ')
   const footer = [
     home ? k.p(`Read all this and more on ${k.a(home, product)}`, `color:${INK};`) : '',
-    k.small(unsubscribe),
+    k.small(unsubscribe('weekly email')),
   ].join('\n')
   return page(design, brand, brand.companyName || 'Distill', formatDateRange(periodStart, periodEnd), body, footer)
 }

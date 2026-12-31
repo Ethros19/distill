@@ -16,6 +16,8 @@ export interface NewsView {
   base: string
   name: string
   company: string
+  /** How often it comes, in weeks */
+  every: 1 | 2
   look: EmailDesign['look']
   /** Addresses under base */
   logo: string | null
@@ -107,13 +109,11 @@ ${body}
 </html>`
 }
 
-function signUp({ base, page }: NewsView): string {
-  const defaults = pageDefaults(page)
+function signUp({ base, page, every }: NewsView): string {
+  const defaults = pageDefaults(page, every)
   return `<form method="post" action="${esc(`${base}/join`)}"><input type="email" name="email" required maxlength="254" autocomplete="email" aria-label="Your email" placeholder="you@company.com"><span class="trap" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off" aria-label="Leave this empty"></span><button class="btn">${esc(page.button || defaults.button)}</button></form>
 <p class="small">${esc(page.note || defaults.note)}${page.privacyUrl ? ` ${a(page.privacyUrl, 'Privacy')}` : ''}</p>`
 }
-
-const WEEK = 8 * 24 * 60 * 60 * 1000
 
 const storyId = (n: number) => `story-${n + 1}`
 const ALSO = 'also'
@@ -137,11 +137,10 @@ function placeOf(title: string, issue: PublishedIssue): string {
 }
 
 /** newest: whether this is the issue that the page leads with */
-function readList({ base, company }: NewsView, issue: PublishedIssue, newest: boolean, now: number): string {
-  const { read, slug, at } = issue
+function readList({ base, company }: NewsView, issue: PublishedIssue, newest: boolean): string {
+  const { read, slug } = issue
   if (read.headlines.length === 0) return ''
-  const thisWeek = now - Date.parse(at) < WEEK
-  const last = newest ? 'the latest' : 'the last weekly'
+  const last = newest ? 'the latest' : 'the last regular'
   const helped = read.headlines.filter((h) => h.mark === 'help').length
   const we = company || 'we'
   const helps = helped === 0 ? '' : `<br>The highlighted ${helped === 1 ? 'one is' : 'ones are'} where ${esc(we)} can help.`
@@ -150,10 +149,10 @@ function readList({ base, company }: NewsView, issue: PublishedIssue, newest: bo
     const tag = mark === 'help' ? 'mark' : 'strong'
     return `<a href="${esc(`${base}/${slug}${placeOf(title, issue)}`)}"><${tag}>${esc(title)}</${tag}></a>`
   }
-  return `<div class="read"><h2>${thisWeek ? 'This week' : `For ${last} issue`}, we read ${read.count.toLocaleString('en')} article${read.count === 1 ? '' : 's'}</h2>
+  return `<div class="read"><h2>For ${last} issue, we read ${read.count.toLocaleString('en')} article${read.count === 1 ? '' : 's'}</h2>
 <p><strong>Bold</strong> ones made it into the issue.${helps}</p>
 <ul>${read.headlines.map((h) => `<li>${line(h)}</li>`).join('')}</ul>
-<a class="go" href="${esc(`${base}/${slug}`)}">Read ${thisWeek ? "this week's" : last} issue</a></div>`
+<a class="go" href="${esc(`${base}/${slug}`)}">Read ${last} issue</a></div>`
 }
 
 /** How many past issues the front page lists before it leads to the rest */
@@ -164,14 +163,14 @@ const hasArchive = (issues: PublishedIssue[]) => issues.length > RECENT + 1
 const archiveLink = ({ base }: NewsView) => `<a class="go" href="${esc(`${base}/issues`)}">All issues</a>`
 
 /** The front page: what it is, the newest issue, who makes it, and past issues */
-export function renderPage(view: NewsView, issues: PublishedIssue[], now = Date.now()): string {
-  const { page, base, name, photo } = view
-  const defaults = pageDefaults(page)
+export function renderPage(view: NewsView, issues: PublishedIssue[]): string {
+  const { page, base, name, photo, every } = view
+  const defaults = pageDefaults(page, every)
   const intro = page.intro || defaults.intro
   const [latest, ...past] = issues
-  // An extra issue doesn't come from one week's reading
-  const weekly = issues.find((i) => !i.label)
-  const list = weekly ? readList(view, weekly, weekly === latest, now) : ''
+  // An extra issue doesn't come from the week's reading
+  const regular = issues.find((i) => !i.label)
+  const list = regular ? readList(view, regular, regular === latest) : ''
   const who = page.author ? `<p><strong>${esc([page.author, page.role].filter(Boolean).join(', '))}.</strong>${page.bio ? ` ${esc(page.bio)}` : ''}</p>` : page.bio ? typed(page.bio) : ''
   const body = [
     `<section class="w hero${list ? '' : ' one'}"><div><h1>${esc(name)}</h1><p class="lead">${esc(intro)}</p>${signUp(view)}</div>${list}</section>`,
@@ -271,7 +270,7 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, issues: Publi
   }
   const body = `<article><p class="date">${issue.label ? `${esc(issue.label)}, ${date(issue.at)}` : `${a(base, name)}, ${dated(issue)}`}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}${correctionNote(issue)}
 ${issue.topic ? topicBody(view, issue.topic, take) : [take, ...stories].join('\n')}
-${issue.also.length > 0 ? `<section class="story" id="${ALSO}"><h2>Also this week</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
+${issue.also.length > 0 ? `<section class="story" id="${ALSO}"><h2>Also worth knowing</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
 <div class="end"><h2>Get the next one by email</h2>${signUp(view)}</div>
 ${others.length > 0 ? `<nav class="more" aria-label="More issues"><h2>More issues</h2><ul>${others.map((o) => `<li>${a(`${base}/${o.slug}`, o.headline)}</li>`).join('')}</ul>${hasArchive(issues) ? archiveLink(view) : ''}</nav>` : ''}</article>`
   return shell(
@@ -306,7 +305,7 @@ export function renderForPasting(view: NewsView, issue: PublishedIssue): string 
     issue.take ? h2(takeHeading(view, issue)) + (issue.takeBy?.photo ? `<p><img src="${esc(`${base}/headshot/${issue.takeBy.photo}`)}" alt="${esc(issue.takeBy.name)}" width="96" height="96"></p>` : '') + formatted(issue.take, { heading: 'h3', firstName: NO_NAME, base }) : '',
     ...(topic ? [topic.nearby, topic.moment, topic.links, topic.signoff].flatMap(text) : []),
     ...issue.items.map((i) => storyParts(view, i).replace(' class="src"', '').replace(' loading="lazy"', '')),
-    issue.also.length > 0 ? h2('Also this week') + issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources).replace(' class="src"', '')}`).join('') : '',
+    issue.also.length > 0 ? h2('Also worth knowing') + issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources).replace(' class="src"', '')}`).join('') : '',
     page.on ? `<p>${a(base, `Get ${name} by email`)}</p>` : '',
   ].join('\n')
 }

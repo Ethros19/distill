@@ -32,12 +32,13 @@ vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ com
 vi.mock('@/lib/issues', () => ({ publishIssue, followBroadcast, rebuildPage }))
 vi.mock('@/lib/page-store', () => ({ DRAFT: 'newsletter_draft', getPage: async () => ({ covers: 'gardens' }), getSavedIssue: async () => issue.saved, saveIssue: async (_id: string, next: object) => void (issue.saved = next) }))
 vi.mock('@/lib/people', () => ({ getPerson, renamePerson }))
-vi.mock('@/lib/overview', () => ({ writeNewsletter }))
+vi.mock('@/lib/overview', () => ({ writeNewsletter, withEarlier: (overview: object) => overview }))
+vi.mock('@/lib/earlier-news', () => ({ earlierNews: async () => null }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({}) }))
 vi.mock('@/lib/stream-config', () => ({ getStreams: async () => [] }))
 vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => 'Be direct' }))
 vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => 'British' }))
-vi.mock('@/lib/weekly-email', () => ({ buildLetters: async () => ({ newsletter: { ...letter, subject: 'Rewritten' } }), getEmailDesign: async () => ({ newsletter: { name: 'The Weekly' } }) }))
+vi.mock('@/lib/weekly-email', () => ({ buildLetters: async () => ({ newsletter: { ...letter, subject: 'Rewritten' } }), getEmailDesign: async () => ({ newsletter: { every: 1, start: '', name: 'The Weekly' } }) }))
 
 import { addReaders, approveDraft, canRewriteLatest, chooseList, getReview, joinList, matchPage, prepareNewsletter, removeReader, renameReader, rewriteLatest, saveTake, syncPage, testDraft } from '@/lib/newsletter'
 import type { Synthesis } from '@/lib/schema'

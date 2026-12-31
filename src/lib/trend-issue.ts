@@ -3,8 +3,8 @@ import type { LLMProvider } from './llm/provider'
 import { sharedTopics, topicsOf } from './newsletter-page'
 import { quarterLabel } from './quarter'
 import { strategyRules } from './strategy'
-import { plainWords, type TopicIssue } from './topic-issue'
-import { TopicError, WrittenSchema, bracketed, creditStory, finish, linkSources, loadArticles, readArticle, readJson, sourceOf, type Article, type Voice } from './topic-writer'
+import { bracketed, plainWords, type TopicIssue } from './topic-issue'
+import { TopicError, WrittenSchema, creditStory, finish, linkSources, loadArticles, readArticle, readJson, sourceOf, type Article, type Voice } from './topic-writer'
 import type { Trend, TrendReport } from './trends'
 
 /**

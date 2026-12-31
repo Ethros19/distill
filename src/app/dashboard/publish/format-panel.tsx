@@ -12,8 +12,8 @@ import { Ideas, Options, TopicBox, TwoColumns, WRITING } from './start-parts'
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 
 const FORMATS: { value: Format; title: string; text: string }[] = [
-  { value: 'topic', title: 'Single topic', text: 'One real story in depth, with your take on it.' },
-  { value: 'survey', title: 'Survey of the week', text: 'Several stories in short.' },
+  { value: 'topic', title: 'Single topic', text: 'One theme or story in depth, with your take on it.' },
+  { value: 'survey', title: 'Survey of the news', text: 'Several stories in short.' },
 ]
 
 /** What this issue is: its format and, for one story, which one */
@@ -37,7 +37,7 @@ export function FormatPanel({ week, act }: { week: Week; act: Act }) {
 
   const formats = (
     <div className="space-y-3">
-      <h4 id="format-title" className="text-sm font-medium text-ink">This week&apos;s format</h4>
+      <h4 id="format-title" className="text-sm font-medium text-ink">Format of this issue</h4>
       <Options name="format" labelledBy="format-title" options={FORMATS} value={format} busy={busy} across={!open} onChange={(to) => act.run('format', { action: 'format', format: to }, 'Changed.')} />
       {/* The choice itself shows that it worked */}
       {act.note?.bad && <Note note={act.note} at="format" />}
@@ -47,13 +47,13 @@ export function FormatPanel({ week, act }: { week: Week; act: Act }) {
     <div className="space-y-2 text-sm text-dim">
       <LoadIssue act={act} replaces={issue !== null} label="Load an issue from a file" />
       <Note note={act.note} at="load" />
-      <p>Each week starts as set in <Link href="/dashboard/settings/email" className={LINK}>Email settings</Link>.</p>
+      <p>Each issue starts as set in <Link href="/dashboard/settings/email" className={LINK}>Email settings</Link>.</p>
     </div>
   )
 
   if (open) {
     return (
-      <section aria-label="Start this week's issue" className="overflow-hidden rounded-xl border border-edge bg-panel">
+      <section aria-label="Start this issue" className="overflow-hidden rounded-xl border border-edge bg-panel">
         <TwoColumns left={<>{formats}{foot}</>}>
           <TopicBox topic={topic} setTopic={setTopic} busy={busy} button={writing ? 'Writing\u2026' : issue ? 'Write this one instead' : 'Write this issue'} write={write} />
           {issue && (
@@ -119,23 +119,23 @@ export function FormatPanel({ week, act }: { week: Week; act: Act }) {
   )
 }
 
-/** Between issues: what the next one starts with */
-export function NextIssue({ headline, act }: { headline: string | null; act: Act }) {
+/** Between issues: what the next one starts with. on: the day it does. */
+export function NextIssue({ headline, on, act }: { headline: string | null; on: string; act: Act }) {
   return (
     <section aria-labelledby="next-title" className="space-y-3 rounded-xl border border-edge bg-panel p-5 text-sm">
       <h4 id="next-title" className="font-medium text-ink">Next issue</h4>
       {headline ? (
         <>
-          <p className="text-ink">&ldquo;{headline}&rdquo; is ready. Monday&apos;s synthesis puts it in a draft for you to approve. You can read and change it now.</p>
+          <p className="text-ink">&ldquo;{headline}&rdquo; is ready. On {on}, the synthesis puts it in a draft for you to approve. You can read and change it now.</p>
           <div className="flex flex-wrap items-baseline gap-x-6 gap-y-3">
             <Link href="/dashboard/publish/next" className={PRIMARY}>Read and edit</Link>
             <LoadIssue act={act} replaces label="Load another in its place" />
-            <button type="button" disabled={act.busy} onClick={() => act.run('load', { action: 'drop-next' }, 'Taken out. Monday starts without it.')} className="text-dim hover:text-sig-high disabled:opacity-50">Take it out</button>
+            <button type="button" disabled={act.busy} onClick={() => act.run('load', { action: 'drop-next' }, 'Taken out. The next issue starts without it.')} className="text-dim hover:text-sig-high disabled:opacity-50">Take it out</button>
           </div>
         </>
       ) : (
         <>
-          <p className="text-dim">Monday&apos;s synthesis starts it. If you already have one written, load it now and it will be waiting for you.</p>
+          <p className="text-dim">It starts on {on}. If you already have one written, load it now and it will be waiting for you.</p>
           <LoadIssue act={act} label="Load an issue from a file" />
         </>
       )}

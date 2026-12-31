@@ -23,7 +23,7 @@ export default async function PublishLayout({ children }: { children: ReactNode 
       ) : (
         <div>
           <h2 className="font-display text-xl text-ink">Publish</h2>
-          <p className="mt-1 text-sm text-dim">Share the week&apos;s news with your own network.</p>
+          <p className="mt-1 text-sm text-dim">Share the news of your market with your own network.</p>
         </div>
       )}
       <PublishIntro admin={admin} startOpen={(await cookies()).get(INTRO_COOKIE)?.value !== 'closed'} />

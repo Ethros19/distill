@@ -3,23 +3,25 @@ import { z } from 'zod'
 import { getWorkspaceProfile } from './company-config'
 import { db } from './db'
 import { drawCard } from './linkedin-card'
-import { FIGURE_MAX, HEX, LINE_MAX, VOICES, type Voice } from './linkedin-voice'
+import { FIGURE_MAX, HEX, LINE_MAX, SLOTS_MAX, VOICES, type Voice } from './linkedin-voice'
 import { buildLinkedInPrompt, linkedInSystemPrompt } from './llm/linkedin-prompt'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import type { Newsletter, NewsletterStory } from './overview'
 import { draftRun } from './page-store'
 import { helpPages } from './product-pages'
-import { isTopicWeek, plainWords } from './topic-issue'
+import { isTopicWeek, plainWords, pointsOf } from './topic-issue'
 import { settings, syntheses } from './schema'
 import { strategyRules } from './strategy'
+import { postDates } from './send-time'
 import { getStrategy } from './strategy-settings'
 import { getWordingRules } from './wording-settings'
 import { getEmailDesign, getEmailLogo, publicLinks } from './weekly-email'
 import { creditLine, findTags, uniqueTags } from './who-to-tag'
 
 /**
- * A LinkedIn post written from the newsletter, for a person to copy. Distill
- * never posts it. Each person has their own, since most are in their own voice.
+ * LinkedIn posts written from the newsletter, for a person to copy. Distill
+ * never posts them. There is one for each posting day until the next issue, and
+ * each person has their own, since most are in their own voice.
  */
 
 /** A reason that can be shown to the person using Distill */
@@ -38,6 +40,8 @@ const PostSchema = z.object({
   text: z.string(),
   /** The story it is about, counted from 1 as in storiesOf */
   story: z.number().int(),
+  /** What that story or point was called. Missing on a post from before it was kept. */
+  title: z.string().optional(),
   /** Without a colour, the card is in the company's */
   image: ImageSchema.extend({ line: z.string(), color: z.string().regex(HEX).optional() }),
   /** Published pages behind the stories it uses */
@@ -47,8 +51,19 @@ const PostSchema = z.object({
 })
 export type Post = z.infer<typeof PostSchema>
 
-const SavedSchema = z.object({ synthesisId: z.string(), suggested: z.number().int().optional(), posts: z.partialRecord(z.enum(VOICES), PostSchema) })
+const PostsSchema = z.partialRecord(z.enum(VOICES), PostSchema)
+export type Posts = z.infer<typeof PostsSchema>
+/** more: the posts after the first, in order. Missing from before there could be several. */
+const SavedSchema = z.object({ synthesisId: z.string(), suggested: z.number().int().optional(), posts: PostsSchema, more: z.array(PostsSchema).default([]) })
 type Saved = z.infer<typeof SavedSchema>
+
+const slotsOf = (saved: Saved | null): Posts[] => (saved ? [saved.posts, ...saved.more] : [])
+
+/** The same, with one post changed */
+function withPost(saved: Saved, slot: number, voice: Voice, post: Post): Saved {
+  const [posts, ...more] = Array.from({ length: Math.max(slotsOf(saved).length, slot + 1) }, (_, n) => ({ ...slotsOf(saved)[n], ...(n === slot ? { [voice]: post } : {}) }))
+  return { ...saved, posts, more }
+}
 
 const AnswerSchema = z.object({
   stories: z.array(z.number().int()).min(1),
@@ -81,23 +96,23 @@ type Numbered = Omit<Newsletter, 'items'> & { items: (NewsletterStory & { cut?: 
 /** Enough of a long story to write a post from */
 const STORY_CHARS = 4_000
 
-/** When the issue is about one story, that comes first and the week's other stories follow. The person's own opinion stays theirs, so it isn't passed on. */
+/** A single topic has its points in place of stories. The person's own opinion stays theirs, so it isn't passed on. */
 function withTopic(newsletter: Newsletter): Newsletter {
   if (!isTopicWeek(newsletter)) return newsletter
-  const { headline, intro, story, market } = newsletter.issue
-  return { ...newsletter, headline, intro, items: [{ title: headline, what: plainWords(story).slice(0, STORY_CHARS), why: '', market, written: 0 }, ...newsletter.items] }
+  const { headline, intro } = newsletter.issue
+  return { ...newsletter, headline, intro, items: pointsOf(newsletter.issue).map(({ title, text, market }, i) => ({ title, what: plainWords(text).slice(0, STORY_CHARS), why: '', market, written: i })), also: [], cut: [] }
 }
 
 /** The stories as they were written, whatever order the email has them in, so a saved post keeps its story. A newsletter that was written again counts as a new one. */
-async function latest(): Promise<{ id: string; newsletter: Numbered } | null> {
-  const chosen = { id: syntheses.id, trigger: syntheses.trigger, overview: syntheses.overview }
+async function latest(): Promise<{ id: string; at: Date; newsletter: Numbered } | null> {
+  const chosen = { id: syntheses.id, createdAt: syntheses.createdAt, trigger: syntheses.trigger, overview: syntheses.overview }
   let [run] = await db
     .select(chosen)
     .from(syntheses)
     .where(sql`jsonb_typeof(${syntheses.overview} -> 'newsletter') = 'object'`)
     .orderBy(desc(syntheses.createdAt))
     .limit(1)
-  // A synthesis that was run by hand doesn't take the place of the week's issue about one story
+  // A synthesis that was run by hand doesn't take the place of the issue about one story
   if (run && run.trigger !== 'cron') {
     const issueRun = await draftRun()
     const [other] = issueRun && issueRun !== run.id ? await db.select(chosen).from(syntheses).where(eq(syntheses.id, issueRun)).limit(1) : []
@@ -109,7 +124,16 @@ async function latest(): Promise<{ id: string; newsletter: Numbered } | null> {
   const items = [...newsletter.items, ...(newsletter.cut ?? []).map((item) => ({ ...item, cut: true }))].sort((a, b) => (a.written ?? 0) - (b.written ?? 0))
   // Numbers mean something else once the issue has another format or topic
   const topic = isTopicWeek(newsletter) ? `topic-${newsletter.issue.writtenAt}` : undefined
-  return { id: [run.id, newsletter.rewrittenAt, topic].filter(Boolean).join(':'), newsletter: { ...newsletter, items } }
+  return { id: [run.id, newsletter.rewrittenAt, topic].filter(Boolean).join(':'), at: run.createdAt, newsletter: { ...newsletter, items } }
+}
+
+/** The posts take the points in order, and start again when there are more posts */
+const pointFor = (slot: number, points: number) => (slot % points) + 1
+
+/** Someone can add, move or rename points after a post was written, so it is found by its point's name. 0 when that name is gone. */
+function placed(posts: Posts, titles: string[]): Posts {
+  const place = ({ title, story }: Post) => (title === undefined ? (titles[story - 1] === undefined ? 0 : story) : titles.indexOf(title) + 1)
+  return Object.fromEntries(Object.entries(posts).map(([voice, post]) => [voice, { ...post, story: place(post) }]))
 }
 
 /** In the order the prompt numbers them */
@@ -125,9 +149,10 @@ export interface LinkedInPosts {
   stories: string[]
   /** The numbers of those that were cut from the newsletter, so not to choose */
   cut: number[]
-  /** The story Distill would pick, once it has been asked */
-  suggested: number | null
-  posts: Partial<Record<Voice, Post>>
+  /** The issue makes points about a single topic, and each post takes one */
+  points: boolean
+  /** One for each posting day until the next issue, with the day it is for. Always at least one. suggested: the point it takes, or the story Distill picked once it was asked. */
+  plan: { date: string | null; suggested: number | null; posts: Posts }[]
   /** For each story, a first comment that links to the product. Kept out of the post, and null where the product doesn't fit. */
   comments: (string | null)[]
   /** The company's colour, from the email settings */
@@ -144,12 +169,20 @@ export async function getLinkedInPosts(userId: string): Promise<LinkedInPosts> {
   const pages = run ? await helpPages(run.newsletter) : []
   const stories = run ? storiesOf(run.newsletter) : []
   const suggested = current?.suggested
+  const dates = run ? postDates(run.at, design.newsletter.postDays, design.newsletter) : []
+  const slots = slotsOf(current)
+  const points = isTopicWeek(run?.newsletter)
   return {
     synthesisId: run?.id ?? null,
     stories: stories.map((s) => s.title),
     cut: stories.flatMap((s, i) => (s.cut ? [i + 1] : [])),
-    suggested: suggested && !stories[suggested - 1]?.cut ? suggested : null,
-    posts: current?.posts ?? {},
+    points,
+    // Posts that were written stay when there are fewer days
+    plan: Array.from({ length: Math.max(1, dates.length, slots.length) }, (_, n) => ({
+      date: dates[n]?.toISOString() ?? null,
+      suggested: points ? pointFor(n, stories.length) : n === 0 && suggested && !stories[suggested - 1]?.cut ? suggested : null,
+      posts: points ? placed(slots[n] ?? {}, stories.map((s) => s.title)) : slots[n] ?? {},
+    })),
     comments: run ? storiesOf(run.newsletter).map((_, i) => (pages[i] ? `${run.newsletter.items[i].help}\n\nSee how it works: ${pages[i].url}` : null)) : [],
     brandColor: design.look.color,
     companyName: companyName ?? null,
@@ -161,14 +194,23 @@ export function parsePost(answer: string): z.infer<typeof AnswerSchema> {
   return AnswerSchema.parse(JSON.parse(answer.match(/\{[\s\S]*\}/)?.[0] ?? 'null'))
 }
 
-/** About the story asked for, or the one the AI finds strongest */
-export async function writeLinkedInPost(userId: string, voice: Voice, choice?: { synthesisId: string; story: number }): Promise<{ post: Post; suggested: number | null }> {
+/** About the story asked for, or the strongest one that no other post in this voice is about. About a point when the issue makes those. slot: its place in the plan, from 0. */
+export async function writeLinkedInPost(userId: string, voice: Voice, choice?: { synthesisId: string; story: number }, slot = 0): Promise<{ post: Post; suggested: number | null }> {
   const run = await latest()
-  if (!run) throw new LinkedInPostError("There isn't a newsletter yet. One is written with each weekly synthesis that finds market news.")
+  if (!run) throw new LinkedInPostError("There isn't a newsletter yet. The next synthesis that starts an issue writes one.")
   const stories = storiesOf(run.newsletter)
   // Numbers only mean something within one newsletter
   if (choice && (choice.synthesisId !== run.id || !stories[choice.story - 1])) throw new LinkedInPostError('A newer newsletter has been written. Reload the page and choose a story again.')
   if (choice && stories[choice.story - 1].cut) throw new LinkedInPostError('That story was cut from the newsletter. Choose another one.')
+
+  if (slot >= SLOTS_MAX) throw new LinkedInPostError('Reload the page and try again.')
+  const before = await readSaved(userId)
+  const others = before?.synthesisId === run.id ? slotsOf(before).flatMap((posts, n) => (n !== slot && posts[voice]) || []) : []
+  // A story gets its second post only once each has had one, or when someone asks for it
+  const told = new Set(others.map((post) => post.story))
+  const left = stories.some((s, i) => !s.cut && !told.has(i + 1))
+  const points = isTopicWeek(run.newsletter)
+  const skipped = (n: number) => stories[n - 1].cut || (!points && !choice && left && told.has(n))
 
   const [{ companyName }, provider, strategy, wording, found] = await Promise.all([
     getWorkspaceProfile(),
@@ -179,43 +221,43 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
     findTags([...(choice ? stories[choice.story - 1].market : []), ...stories.filter((s) => !s.cut).flatMap((s) => s.market)]),
   ])
   const tagsOf = ({ market }: { market: string[] }) => market.flatMap((id) => found.get(id) ?? [])
-  // An issue about one story leads to a post about it, unless they choose another
-  const about = choice?.story ?? (isTopicWeek(run.newsletter) ? 1 : undefined)
+  const about = choice?.story ?? (points ? pointFor(slot, stories.length) : undefined)
   const answer = parsePost(
-    await provider.generateText({ system: linkedInSystemPrompt(voice) + strategyRules(strategy) + wording, prompt: buildLinkedInPrompt(run.newsletter, { companyName, story: about, credits: stories.map((s) => creditLine(tagsOf(s))) }), quality: 'best' }),
+    await provider.generateText({ system: linkedInSystemPrompt(voice) + strategyRules(strategy) + wording, prompt: buildLinkedInPrompt(run.newsletter, { companyName, story: about, credits: stories.map((s) => creditLine(tagsOf(s))), skip: skipped, points, earlier: others.map((post) => post.text) }), quality: 'best' }),
   )
-  const used = [...new Set([...(choice ? [choice.story] : []), ...answer.stories])].filter((n) => stories[n - 1] && !stories[n - 1].cut)
+  const used = (points ? [about!] : [...new Set([...(choice ? [choice.story] : []), ...answer.stories])]).filter((n) => stories[n - 1] && !skipped(n))
   if (used.length === 0) throw new Error('The post named no story from the newsletter')
   const links = [...(await publicLinks({ items: [], also: used.map((n) => ({ text: '', market: stories[n - 1].market })) })).values()]
   const saved = await readSaved(userId)
   // The last colour chosen for this voice, also from an earlier week
-  const color = saved?.posts[voice]?.image.color
+  const color = [slotsOf(saved)[slot], ...slotsOf(saved)].find((posts) => posts?.[voice])?.[voice]?.image.color
   const post: Post = {
     text: answer.paragraphs.join('\n\n'),
     story: used[0],
+    title: stories[used[0] - 1].title,
     image: { ...answer.image, figure: answer.image.figure.slice(0, FIGURE_MAX), line: answer.image.line.slice(0, LINE_MAX), color },
     sources: [...new Map(links.map((l) => [l.url, l])).values()],
     tags: uniqueTags(used.flatMap((n) => tagsOf(stories[n - 1]))),
   }
 
   const current = saved?.synthesisId === run.id ? saved : null
-  const suggested = choice ? current?.suggested : used[0]
-  await save(userId, { synthesisId: run.id, suggested, posts: { ...current?.posts, [voice]: post } })
+  const suggested = points || choice || slot > 0 ? current?.suggested : used[0]
+  await save(userId, withPost({ synthesisId: run.id, suggested, posts: current?.posts ?? {}, more: current?.more ?? [] }, slot, voice, post))
   return { post, suggested: suggested ?? null }
 }
 
 /** Keep someone's edits. Refused once a newer newsletter has replaced the one they were written from. */
-export async function editLinkedInPost(userId: string, synthesisId: string, voice: Voice, edit: { text: string; figure: string; line: string; color?: string }): Promise<void> {
+export async function editLinkedInPost(userId: string, synthesisId: string, voice: Voice, edit: { text: string; figure: string; line: string; color?: string }, slot = 0): Promise<void> {
   const saved = await readSaved(userId)
-  const post = saved?.posts[voice]
+  const post = slotsOf(saved)[slot]?.[voice]
   if (!saved || !post || saved.synthesisId !== synthesisId) throw new LinkedInPostError("Your changes weren't saved because this post was replaced. Copy your text, then reload the page.")
   const { text, figure, line, color } = edit
-  await save(userId, { ...saved, posts: { ...saved.posts, [voice]: { ...post, text, image: { ...post.image, figure, line, color } } } })
+  await save(userId, withPost(saved, slot, voice, { ...post, text, image: { ...post.image, figure, line, color } }))
 }
 
 /** The card for a saved post, as a PNG. Null when there is no post. */
-export async function drawLinkedInImage(userId: string, voice: Voice): Promise<ArrayBuffer | null> {
-  const post = (await readSaved(userId))?.posts[voice]
+export async function drawLinkedInImage(userId: string, voice: Voice, slot = 0): Promise<ArrayBuffer | null> {
+  const post = slotsOf(await readSaved(userId))[slot]?.[voice]
   if (!post) return null
   const [{ companyName }, { look }, logo] = await Promise.all([getWorkspaceProfile(), getEmailDesign(), getEmailLogo()])
   const card = { ...post.image, color: post.image.color ?? look.color, companyName }

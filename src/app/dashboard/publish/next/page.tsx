@@ -11,6 +11,8 @@ import { viewNext } from '@/lib/next-issue'
 import { getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
+import { dayLabel, nextIssue } from '@/lib/send-time'
+import { getEmailDesign } from '@/lib/weekly-email'
 import { IssueNav } from '../issue-nav'
 import { NextReview } from './next-review'
 
@@ -23,14 +25,14 @@ export default async function NextIssuePage() {
   const asked = await headers()
   // Only for the preview's pictures, when Distill's own address isn't set
   const origin = `${asked.get('x-forwarded-proto') ?? 'http'}://${asked.get('host')}`
-  const [next, extras, page, people, issues] = await Promise.all([viewNext(origin), listExtras(), getPage(), listPeople(), listIssues()])
-  // Monday put it in the draft, or someone took it out
+  const [next, extras, page, people, issues, { newsletter }] = await Promise.all([viewNext(origin), listExtras(), getPage(), listPeople(), listIssues(), getEmailDesign()])
+  // Its week put it in the draft, or someone took it out
   if (!next) redirect('/dashboard/publish')
 
   return (
     <div className="space-y-6 sm:space-y-8">
       <IssueNav extras={unsentExtras(extras)} current="weekly" />
-      <NextReview next={next} last={issues.find((i) => i.id === NEXT_ID)?.last} people={people} you={access.userId} pageAuthor={page.author} />
+      <NextReview next={next} on={dayLabel(nextIssue(new Date(), newsletter))} last={issues.find((i) => i.id === NEXT_ID)?.last} people={people} you={access.userId} pageAuthor={page.author} />
     </div>
   )
 }

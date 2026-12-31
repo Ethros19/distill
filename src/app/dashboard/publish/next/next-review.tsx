@@ -21,8 +21,8 @@ import { useKept } from '../use-kept'
 const WEEKLY = '/api/settings/newsletter'
 const LINK = 'text-accent hover:text-ink'
 
-/** The issue that waits for Monday, to read and change before it is a draft */
-export function NextReview({ next, last, people, you, pageAuthor }: { next: NextView; last: LastEdit | undefined; people: Person[]; you: string; pageAuthor: string }) {
+/** The issue that waits for its week, to read and change before it is a draft. on: the day it becomes one. */
+export function NextReview({ next, on, last, people, you, pageAuthor }: { next: NextView; on: string; last: LastEdit | undefined; people: Person[]; you: string; pageAuthor: string }) {
   const { issue, subject, html } = next
   const { take: savedTake, takeHeading: savedHeading, takeBy: savedBy } = next.take
   const [{ take, by, heading }, setForm] = useKept(`take:next:${JSON.stringify([savedTake, savedHeading, savedBy?.id])}`, { take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you), heading: savedHeading })
@@ -43,11 +43,11 @@ export function NextReview({ next, last, people, you, pageAuthor }: { next: Next
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      <Link href="/dashboard/publish" className={`inline-block text-sm ${LINK}`}>Back to the weekly issue</Link>
+      <Link href="/dashboard/publish" className={`inline-block text-sm ${LINK}`}>Back to the newsletter</Link>
       <header className="grid items-start gap-x-10 gap-y-5 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0">
           <h3 className="max-w-[52ch] text-balance break-words font-display text-3xl leading-[1.15] text-ink sm:text-4xl">{subject}</h3>
-          <p className="mt-3 max-w-2xl text-sm text-dim"><span className="font-medium text-ink">Ready for Monday.</span> Monday&apos;s synthesis puts it in a draft, with the changes you save here. Then you can test it and approve it for {SEND_WHEN}. Nothing goes out before that.</p>
+          <p className="mt-3 max-w-2xl text-sm text-dim"><span className="font-medium text-ink">Ready for {on}.</span> The synthesis then puts it in a draft, with the changes you save here. Then you can test it and approve it for {SEND_WHEN}. Nothing goes out before that.</p>
           <p className="mt-3"><LastEdited last={last} /></p>
         </div>
         <div className="space-y-3 lg:-mb-3 lg:max-w-sm lg:self-end">
@@ -56,7 +56,7 @@ export function NextReview({ next, last, people, you, pageAuthor }: { next: Next
             <button type="button" onClick={() => setAsking(true)} disabled={busy} aria-expanded={asking} className={`${DELETE} px-4 py-2`}>Take it out</button>
           </div>
           {asking && (
-            <Ask question="Take this issue out? Its words and your take are deleted, and Monday starts without it. To keep it, choose Save as file first.">
+            <Ask question="Take this issue out? Its words and your take are deleted, and the next issue starts without it. To keep it, choose Save as file first.">
               <button
                 type="button"
                 disabled={busy}
@@ -98,7 +98,7 @@ export function NextReview({ next, last, people, you, pageAuthor }: { next: Next
               changed={takeUnsaved}
               stale={false}
               drafted={false}
-              undrafted="Saved. Monday’s draft will have it."
+              undrafted="Saved. The draft will have it."
               act={act}
             />
           </TopicPanel>

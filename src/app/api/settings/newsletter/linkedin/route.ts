@@ -2,18 +2,22 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAccess, type Access } from '@/lib/auth'
 import { LinkedInPostError, drawLinkedInImage, editLinkedInPost, writeLinkedInPost } from '@/lib/linkedin-post'
-import { FIGURE_MAX, HEX, LINE_MAX, VOICES, type Voice } from '@/lib/linkedin-voice'
+import { FIGURE_MAX, HEX, LINE_MAX, SLOTS_MAX, VOICES, type Voice } from '@/lib/linkedin-voice'
 import { LLMError } from '@/lib/llm/errors'
 import { hasRole } from '@/lib/permissions'
 
 export const maxDuration = 120
 
+/** Which post in the plan */
+const slot = z.coerce.number().int().min(0).max(SLOTS_MAX - 1).default(0)
+
 const Schema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('write'), voice: z.enum(VOICES), choice: z.object({ synthesisId: z.string().min(1).max(100), story: z.number().int().min(1).max(100) }).optional() }),
+  z.object({ action: z.literal('write'), voice: z.enum(VOICES), slot, choice: z.object({ synthesisId: z.string().min(1).max(100), story: z.number().int().min(1).max(100) }).optional() }),
   // Longer than LinkedIn allows, so an edit in progress isn't lost
   z.object({
     action: z.literal('edit'),
     voice: z.enum(VOICES),
+    slot,
     synthesisId: z.string().min(1).max(100),
     text: z.string().max(20_000),
     figure: z.string().trim().max(FIGURE_MAX),
@@ -31,10 +35,11 @@ export async function GET(request: NextRequest) {
   const access = await getAccess(request.headers)
   if (!access) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const voice = z.enum(VOICES).safeParse(request.nextUrl.searchParams.get('voice'))
-  if (!voice.success) return NextResponse.json({ error: 'Reload the page and try again.' }, { status: 422 })
+  const place = slot.safeParse(request.nextUrl.searchParams.get('slot') ?? undefined)
+  if (!voice.success || !place.success) return NextResponse.json({ error: 'Reload the page and try again.' }, { status: 422 })
   if (!maySpeakAs(voice.data, access)) return NextResponse.json({ error: NOT_COMPANY }, { status: 403 })
   try {
-    const png = await drawLinkedInImage(access.userId, voice.data)
+    const png = await drawLinkedInImage(access.userId, voice.data, place.data)
     if (!png) return NextResponse.json({ error: 'There is no post yet.' }, { status: 404 })
     return new NextResponse(png, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store' } })
   } catch (error) {
@@ -52,8 +57,8 @@ export async function POST(request: NextRequest) {
   const body = parsed.data
   if (!maySpeakAs(body.voice, access)) return NextResponse.json({ error: NOT_COMPANY }, { status: 403 })
   try {
-    if (body.action === 'write') return NextResponse.json(await writeLinkedInPost(access.userId, body.voice, body.choice))
-    await editLinkedInPost(access.userId, body.synthesisId, body.voice, body)
+    if (body.action === 'write') return NextResponse.json(await writeLinkedInPost(access.userId, body.voice, body.choice, body.slot))
+    await editLinkedInPost(access.userId, body.synthesisId, body.voice, body, body.slot)
     return NextResponse.json({ ok: true })
   } catch (error) {
     if (error instanceof LinkedInPostError) return NextResponse.json({ error: error.message }, { status: 409 })

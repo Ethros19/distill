@@ -33,7 +33,7 @@ const Schema = z.discriminatedUnion('action', [
 
 const OFF = 'This issue is no longer published, so it can\'t be changed here. Go back to Web page.'
 /** Where in an issue something is wrong, such as "Story 2: " */
-const place = ([, list, n]: PropertyKey[]) => (typeof n !== 'number' ? '' : `${list === 'items' ? 'Story' : list === 'also' ? 'Also this week, line' : 'What you read, line'} ${n + 1}: `)
+const place = ([, list, n]: PropertyKey[]) => (typeof n !== 'number' ? '' : `${list === 'items' ? 'Story' : list === 'also' ? 'Also worth knowing, line' : 'What you read, line'} ${n + 1}: `)
 
 /** The photo's own address only works once the page is on */
 const withPhoto = (html: string, { base, photo: path }: { base: string; photo: string | null }, photo: { type: string; bytes: Buffer } | null) =>

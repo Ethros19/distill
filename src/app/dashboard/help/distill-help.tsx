@@ -18,7 +18,7 @@ export function distillHelp(role: Role): HelpSection[] {
               <><strong>All week, Distill collects.</strong> News and industry newsletters come in on their own. So do your calls and customer feedback, once they are connected.</>,
               <><strong>On Monday, it makes sense of it all.</strong> This is the weekly synthesis. It picks out what happened in your market and looks for patterns in what customers told you.{admin && <> You can also start one from the settings menu, with <strong>Run synthesis now</strong>.</>}</>,
               <><strong>You read the Distillation.</strong> It takes a few minutes and tells you what changed, why it matters to you and what to do next.</>,
-              <><strong>You act on it.</strong> {admin ? 'Work through the signals, and approve the newsletter for Tuesday.' : 'Look into the signals behind a story, or share one on LinkedIn.'}</>,
+              <><strong>You act on it.</strong> {admin ? 'Work through the signals, and approve the newsletter when there is an issue.' : 'Look into the signals behind a story, or share one on LinkedIn.'}</>,
             ]}
           />
           <p>Two kinds of information come in, and Distill keeps them apart. <strong>Market news</strong> is public. <strong>Your side</strong> is private: calls, feedback and customers. What you publish is written from market news and public facts about your product, never from your side.</p>
@@ -37,7 +37,7 @@ export function distillHelp(role: Role): HelpSection[] {
             [<To key="t" href="/dashboard/streams">Streams</To>, 'The same topics over time: how much is being written, which themes keep coming up, and where the news backs up what customers say.'],
             [<To key="m" href="/dashboard/trends">Trends</To>, 'The Macro Trend Report, written after each quarter. It puts the weeks side by side to show slow changes that no single week does.'],
             [<To key="c" href="/dashboard/chat">Chat</To>, 'Ask a question in your own words. It answers from your news and signals.'],
-            [<To key="p" href="/dashboard/publish">Publish</To>, <>{admin ? 'Turn the week’s news into a newsletter, a web page and LinkedIn posts.' : 'Turn a story from the week’s newsletter into your own LinkedIn post.'} It has <To href="/dashboard/help/publish">its own help</To>.</>],
+            [<To key="p" href="/dashboard/publish">Publish</To>, <>{admin ? 'Turn the news into a newsletter, a web page and LinkedIn posts.' : 'Turn a story from the newsletter into your own LinkedIn post.'} It has <To href="/dashboard/help/publish">its own help</To>.</>],
           ]}
         />
       ),
@@ -71,13 +71,13 @@ export function distillHelp(role: Role): HelpSection[] {
     },
     {
       id: 'emails',
-      title: 'The two weekly emails',
+      title: 'The two emails',
       body: (
         <>
           <Terms
             rows={[
               ['Signals', `For your team only. It includes calls, customer names and revenue, so please don’t forward it. It goes out by itself on ${SIGNALS_WHEN}.`],
-              ['Newsletter', `For people outside your company. It is market news, and nobody gets it until an admin approves it. The usual time is ${SEND_WHEN}.`],
+              ['Newsletter', `For people outside your company. It is market news, and nobody gets it until an admin approves it. It comes every week or every 2 weeks. The usual time is ${SEND_WHEN}.`],
             ]}
           />
           <p>To stop or start your own Signals email, open your account menu at the top right. You can add your photo there too.</p>
@@ -94,7 +94,7 @@ export function distillHelp(role: Role): HelpSection[] {
             rows={[
               [<To key="pc" href="/dashboard/product-context">Product Context</To>, 'What you make, who it is for, and what is available (✓) or planned (✗). Distill checks your website for changes and suggests updates. List documents you already have there too, so Distill links to them instead of asking you to write them again.'],
               [<To key="g" href="/dashboard/settings">General</To>, 'Your name and logo, the topics you follow (streams), and words and spelling to use everywhere.'],
-              [<To key="e" href="/dashboard/settings/email">Email settings</To>, 'What goes in each weekly email and how it looks.'],
+              [<To key="e" href="/dashboard/settings/email">Email settings</To>, 'What goes in each email, how it looks and how often the newsletter comes.'],
               [<To key="s" href="/dashboard/sources">Sources</To>, 'Where news and calls come from. Distill can recommend new ones, and Source doctor finds ones that stop working or go quiet, and looks for a new address for them.'],
               [<To key="a" href="/dashboard/accounts">Accounts</To>, 'Your customers and what they are worth to you. This is how signals are ranked by revenue.'],
               [<To key="i" href="/dashboard/inputs">Inputs</To>, 'Everything that has come in, item by item.'],

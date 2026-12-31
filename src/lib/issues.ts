@@ -7,6 +7,7 @@ import type { NewsView } from './news-html'
 import { applyEdit, sharedTopics, topicsOf, type Headline, type IssueEdit, type PageSettings, type Picture, type PublishedIssue } from './newsletter-page'
 import { allEdits, lastEdit, type Known, type LastEdit } from './last-edit'
 import { NEXT_ID } from './next-id'
+import { newsStart } from './send-time'
 import { readNext } from './next-store'
 import { allSavedIssues, draftRun, getPage, getSavedIssue, photoVersion, saveIssue, type SavedIssue } from './page-store'
 import { storyExtras, topicPicture, type StoryExtras } from './story-pictures'
@@ -146,12 +147,12 @@ const pictureOf = ({ picture }: StoryExtras = {}): { picture?: Picture } => (pic
 const written = ({ take, takeHeading, by }: SavedIssue): SavedIssue => (take ? { take, ...(takeHeading ? { takeHeading } : {}), ...(by ? { by } : {}) } : {})
 
 /** Everything read for this issue, newest first */
-const articlesFor = (run: Run): Promise<Article[]> =>
+const articlesFor = (run: Run, { newsletter: rhythm }: EmailDesign): Promise<Article[]> =>
   db
     // One added by hand can start with anything, so its first line isn't shown as a title
     .select({ id: inputs.id, title: sql<string>`case when ${inputs.source} = 'rss' or ${inputs.feedSourceId} is not null then split_part(${inputs.rawContent}, chr(10), 1) else '' end`, stream: inputs.stream, feedUrl: inputs.feedUrl })
     .from(inputs)
-    .where(and(inArray(inputs.source, ARTICLE_SOURCES), eq(inputs.status, 'processed'), gte(inputs.createdAt, run.periodStart), lt(inputs.createdAt, run.periodEnd)))
+    .where(and(inArray(inputs.source, ARTICLE_SOURCES), eq(inputs.status, 'processed'), gte(inputs.createdAt, newsStart(run, rhythm)), lt(inputs.createdAt, run.periodEnd)))
     .orderBy(desc(inputs.createdAt))
 
 const takeOf = async (saved: SavedIssue) => (saved.take ? { take: saved.take, ...(saved.by ? { takeBy: await authorNow(saved.by) } : {}) } : {})
@@ -160,7 +161,7 @@ const takeOf = async (saved: SavedIssue) => (saved.take ? { take: saved.take, ..
 async function freezeTopic(run: Run, issue: TopicIssue, design: EmailDesign, at: string, saved: SavedIssue): Promise<PublishedIssue> {
   const picture = topicPicture(issue, design, '')
   // An extra issue doesn't come from one week's reading, so it doesn't say how much was read
-  const articles = run.label ? [] : await articlesFor(run)
+  const articles = run.label ? [] : await articlesFor(run, design)
   const { headline, intro, story, nearby, moment, links, signoff } = issue
   // One line for each article behind it
   const stories = issue.sources.map((s) => ({ title: s.title, market: [s.id] }))
@@ -188,7 +189,7 @@ async function freeze(run: Run, design: EmailDesign, at: string, saved: SavedIss
   const [links, extras, articles] = await Promise.all([
     publicLinks({ items: shown, also }),
     storyExtras({ items: shown }, design, ''),
-    articlesFor(run),
+    articlesFor(run, design),
   ])
   const sources = (ids: string[]) => (set.sources ? ids.flatMap((id) => links.get(id) ?? []) : [])
   return {
@@ -434,8 +435,9 @@ export async function newsView(origin: string, trying?: { page: PageSettings; na
   return {
     page: saved,
     base: pageAddress(saved, origin),
-    name: (trying?.name ?? design.newsletter.name) || (company ? `${company} newsletter` : 'Weekly newsletter'),
+    name: (trying?.name ?? design.newsletter.name) || (company ? `${company} newsletter` : 'Newsletter'),
     company,
+    every: design.newsletter.every,
     look: { ...design.look, ...(trying ? { color: trying.color } : {}) },
     logo: design.look.logo && brand.logoUrl ? `logo?v=${new URL(brand.logoUrl).searchParams.get('v')}` : null,
     photo: photo ? `photo?v=${photo}` : null,
