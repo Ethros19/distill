@@ -31,6 +31,26 @@ export function publishHelp(role: Role): HelpSection[] {
       ),
     },
     admin && {
+      id: 'web-page',
+      title: 'Web page',
+      body: (
+        <>
+          <p>A public page with the issues you have sent and a form to sign up. <To href="/dashboard/publish/web-page">Web page</To> opens on your newest issue as it looks there, and you can choose another at the top. The page is off until you choose <strong>Make it public</strong> under <To href="/dashboard/publish/web-page/setup">Page setup</To>, where you also change how it looks and what it says.</p>
+          <Terms
+            rows={[
+              ['What it’s about', 'Your subject, in a few words. It also decides which stories come first.'],
+              ['Publishing an issue', <>An issue publishes by itself at the moment its email goes out, and the email leads to it. To do it sooner, choose it under Web page, then <strong>Publish</strong>. <strong>Unpublish</strong> takes it off again, and links to it stop working, also those in its email. An unpublished one can then be deleted for good, once its email has gone out. The email stays under Sent.</>],
+              ['Correcting an issue', <>Choose it under Web page, then <strong>Edit</strong>. You can change the words and links, remove a story or picture, and add a note that tells readers what you put right. Its address stays the same. Emails already sent don’t change.</>],
+              ['Past issues', 'The page leads with the newest one, then the form to sign up and the last six. Once there are more, it also links to a page with every issue by month.'],
+              ['Rebuild the page', 'When the page no longer matches your newsletter or a special issue, a notice says so there and on Web page. Rebuild the page brings it up to date. It takes off any issue that was never your newsletter, and leaves an issue you corrected by hand as it is.'],
+              ['Signing up', 'New readers confirm from an email before they are added, so nobody can sign up someone else. They can give a first name there, for emails that greet people by name.'],
+              ['On your own website', <>Use <strong>Copy article</strong> to paste an issue into your blog. Or have your web developer show the page at your own address, then enter it under Address in Page setup.</>],
+            ]}
+          />
+        </>
+      ),
+    },
+    admin && {
       id: 'newsletter',
       title: 'Newsletter',
       body: (
@@ -65,26 +85,6 @@ export function publishHelp(role: Role): HelpSection[] {
             ['How it looks', <>Name, contents, colours, fonts and social links are in <To href="/dashboard/settings/email">Email settings</To>. Headlines are in a serif font and the text in a plain one, unless you choose others. You can send yourself a sample from there. Previews open as on a phone, where most people read, and from a tablet up you can switch to a computer.</>],
           ]}
         />
-      ),
-    },
-    admin && {
-      id: 'web-page',
-      title: 'Web page',
-      body: (
-        <>
-          <p>A public page with the issues you have sent and a form to sign up. <To href="/dashboard/publish/web-page">Web page</To> opens on your newest issue as it looks there, and you can choose another at the top. The page is off until you choose <strong>Make it public</strong> under <To href="/dashboard/publish/web-page/setup">Page setup</To>, where you also change how it looks and what it says.</p>
-          <Terms
-            rows={[
-              ['What it’s about', 'Your subject, in a few words. It also decides which stories come first.'],
-              ['Publishing an issue', <>An issue publishes by itself at the moment its email goes out, and the email leads to it. To do it sooner, choose it under Web page, then <strong>Publish</strong>. <strong>Unpublish</strong> takes it off again, and links to it stop working, also those in its email. An unpublished one can then be deleted for good, once its email has gone out. The email stays under Sent.</>],
-              ['Correcting an issue', <>Choose it under Web page, then <strong>Edit</strong>. You can change the words and links, remove a story or picture, and add a note that tells readers what you put right. Its address stays the same. Emails already sent don’t change.</>],
-              ['Past issues', 'The page leads with the newest one, then the form to sign up and the last six. Once there are more, it also links to a page with every issue by month.'],
-              ['Rebuild the page', 'When the page no longer matches your newsletter or a special issue, a notice says so there and on Web page. Rebuild the page brings it up to date. It takes off any issue that was never your newsletter, and leaves an issue you corrected by hand as it is.'],
-              ['Signing up', 'New readers confirm from an email before they are added, so nobody can sign up someone else. They can give a first name there, for emails that greet people by name.'],
-              ['On your own website', <>Use <strong>Copy article</strong> to paste an issue into your blog. Or have your web developer show the page at your own address, then enter it under Address in Page setup.</>],
-            ]}
-          />
-        </>
       ),
     },
     {
