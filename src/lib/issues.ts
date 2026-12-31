@@ -202,15 +202,17 @@ async function freeze(run: Run, design: EmailDesign, at: string, saved: SavedIss
   }
 }
 
-/** Puts an issue on the page, from this moment on. False when there is no such newsletter. */
+/** Puts an issue on the page, from this moment on. One that readers can already see stays there when its email is scheduled. False when there is no such newsletter. */
 export async function publishIssue(id: string, at = new Date().toISOString(), scheduled = false): Promise<boolean> {
   const [run, saved, design] = await Promise.all([getRun(id), getSavedIssue(id), getEmailDesign()])
   if (!run) return false
   // Someone put this one on the page and corrected it before the email went out
   if (saved.page?.editedAt) return true
+  const stays = scheduled && saved.page !== undefined && !saved.page.scheduled
+  const from = stays ? saved.page!.at : at
   // Its corrections were kept when it came off
-  const page = saved.edited ? { ...saved.edited, at } : await freeze(run, design, at, saved)
-  await saveIssue(id, { ...written(saved), page: { ...page, ...(scheduled ? { scheduled } : {}) } })
+  const page = saved.edited ? { ...saved.edited, at: from } : await freeze(run, design, from, saved)
+  await saveIssue(id, { ...written(saved), page: { ...page, ...(scheduled && !stays ? { scheduled } : {}) } })
   return true
 }
 

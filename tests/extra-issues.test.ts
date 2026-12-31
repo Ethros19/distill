@@ -153,6 +153,7 @@ describe('an extra issue', () => {
     await approveExtra(id, (await view(id)).draft!.version, at)
     expect(await publicIssues()).toEqual([])
     expect(await listExtras()).toMatchObject([{ state: 'scheduled', at }])
+    await expect(deleteExtra(id)).rejects.toThrow("can't be deleted")
     // Cancelled in Resend, it can be changed and scheduled again
     Object.assign(resend.state.broadcasts.at(-1)!, { status: 'draft', scheduled_at: null })
     await listExtras()

@@ -69,6 +69,18 @@ describe('publishing an issue', () => {
     expect((await publicIssues())[0]).toMatchObject({ at: '2026-12-14T07:00:00.000Z', slug: '2026-12-14-roses' })
   })
 
+  it('stays where readers can see it when its email is scheduled, or cancelled again', async () => {
+    Object.assign(state.run as object, { createdAt: new Date('2026-12-14T07:00:00Z') })
+    await publishByHand('r')
+    Object.assign((state.run as { newsletter: object }).newsletter, { headline: 'Tulips' })
+    await publishIssue('r', '2026-12-29T14:00:00.000Z', true)
+    // With the words that were approved
+    expect((await publicIssues())[0]).toMatchObject({ headline: 'Tulips', at: '2026-12-14T07:00:00.000Z', slug: '2026-12-14-roses' })
+    await followBroadcast('r', cast('scheduled', '2026-12-29T14:00:00Z'))
+    await followBroadcast('r', cast('canceled'))
+    expect(await live()).toEqual(['Tulips'])
+  })
+
   it('does nothing without a newsletter', async () => {
     state.run = null
     expect(await publishIssue('r')).toBe(false)

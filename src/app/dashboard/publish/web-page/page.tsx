@@ -25,7 +25,8 @@ export default async function WebPagePage({ searchParams }: { searchParams: Prom
   const extras = await listExtras()
   // When Resend can't say, it may have gone out, so only what is certain is reported
   const [{ issue: asked }, page, issues, draft, behind] = await Promise.all([searchParams, getPage(), listIssues(), draftRun(), pageBehind(status === undefined || isSettled(status))])
-  const unsent = [...(draft && status === 'draft' ? [{ id: draft, href: '/dashboard/publish' }] : []), ...extras.filter((e) => e.state === 'draft').map(({ id }) => ({ id, href: `/dashboard/publish/extra/${id}` }))]
+  // Also when Resend can't say, because asking once too often does no harm
+  const unsent = [...(draft && !isSettled(status) ? [{ id: draft, href: '/dashboard/publish' }] : []), ...extras.filter((e) => e.state === 'draft').map(({ id }) => ({ id, href: `/dashboard/publish/extra/${id}` }))]
 
   return (
     <div className="space-y-6">
