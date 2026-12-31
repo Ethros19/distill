@@ -3,6 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Place } from '@/lib/paper/issue'
 
+/** A place in the paper, as a person knows it */
+export interface PlaceName {
+  value: Place
+  label: string
+}
+
 interface Known {
   id: string
   headline: string
@@ -18,6 +24,8 @@ export interface ReportArticle extends Known {
   forUs: string
   plain: boolean
   hasPicture: boolean
+  /** A person wrote it here, so it has no source */
+  own: boolean
   place: Place
 }
 export type Article = ReportArticle | (Known & { kind: 'brief' })
@@ -28,6 +36,8 @@ export interface Proof {
   date: string
   madeAt: string
   sentAt: string | null
+  /** It is being handed over right now */
+  sending: boolean
   /** When it reaches its readers */
   arrives: string
   /** Who gets it when it is sent now. Once it is sent, those who still haven't got it. */
@@ -40,6 +50,10 @@ export interface Proof {
   subject: string
   html: string
   articles: Article[]
+  /** The sections inside, in the order they are printed */
+  sections: PlaceName[]
+  /** Where an article can go */
+  places: PlaceName[]
   /** Headlines that don't fit in an email */
   noRoom: string[]
 }

@@ -179,17 +179,20 @@ function print(paper: Paper, marks: boolean): Printed {
   const { name, edition, company, news, subjectOf, ticker, line, work, missing } = paper
   const pictures: Attached[] = line && ticker?.chart ? [{ id: 'graph', png: line }] : []
   const mark = ({ id }: { id?: string }, tag: string, html: string) => (marks && id ? html.replace(`<${tag}`, `<${tag} data-article="${esc(id)}"`) : html)
-  const picture = (pic: Picture | null) => {
+  /** about: says what it shows when nobody else does */
+  const picture = (pic: Picture | null, about: string) => {
     if (!pic) return ''
     const id = `picture-${pictures.length + 1}`
     pictures.push({ id, png: pic.png })
-    return `<img src="cid:${id}" alt="${esc(pic.alt)}" width="100%" style="display:block;width:100%;height:auto;border:0">${small(esc(pic.credit), 'margin:5px 0 13px;font-size:13px')}`
+    return `<img src="cid:${id}" alt="${esc(pic.alt || about)}" width="100%" style="display:block;width:100%;height:auto;border:0${pic.credit ? '' : ';margin-bottom:13px'}">${pic.credit ? small(esc(pic.credit), 'margin:5px 0 13px;font-size:13px') : ''}`
   }
+  /** One that a person wrote here has none */
+  const source = ({ url, publication }: Story) => (url ? small(link(url, publication)) : '')
   /** alone: across the page, with the picture beside the words instead of blown up above them */
   const report = (s: Story, alone: boolean) => {
-    const words = `${h(s.headline)}${s.paragraphs.map((text) => p(esc(text))).join('')}${small(link(s.url, s.publication))}`
-    if (!alone || !s.picture) return mark(s, 'div', `<div>${picture(s.picture)}${words}</div>`)
-    return mark(s, 'table', table('', `<tr><td class="col" width="50%" valign="top" style="padding-right:18px">${picture(s.picture)}</td><td class="col" width="50%" valign="top" style="padding-left:18px">${words}</td></tr>`))
+    const words = `${h(s.headline)}${s.paragraphs.map((text) => p(esc(text))).join('')}${source(s)}`
+    if (!alone || !s.picture) return mark(s, 'div', `<div>${picture(s.picture, s.headline)}${words}</div>`)
+    return mark(s, 'table', table('', `<tr><td class="col" width="50%" valign="top" style="padding-right:18px">${picture(s.picture, s.headline)}</td><td class="col" width="50%" valign="top" style="padding-left:18px">${words}</td></tr>`))
   }
 
   const { lead, second, stories, also }: { lead: (Story & NonNullable<News['lead']>) | null; second: Story | null; stories: Story[]; also: (News['also'][number] & { id?: string })[] } = news
@@ -201,15 +204,14 @@ function print(paper: Paper, marks: boolean): Printed {
       ? p(`<span style="float:left;font:bold 58px/46px ${SERIF};padding:5px 7px 0 0">${esc(initial)}</span>${esc(first.slice(initial.length))}`)
       : p(esc(first))
     const meaning = lead.forUs ? p(`<b>For ${esc(company ?? 'us')}:</b> ${esc(lead.forUs)}`) : ''
-    const body = [opening, ...rest.map((text) => p(esc(text)))]
+    const body = first ? [opening, ...rest.map((text) => p(esc(text)))] : []
     const half = Math.ceil(body.length / 2)
-    const source = small(link(lead.url, lead.publication))
     const rows = [
       row(`<h1 class="lead" style="margin:0 auto 12px;max-width:560px;text-align:center;font:bold 40px/1.1 ${SERIF};letter-spacing:-.5px;color:${INK}">${esc(lead.headline)}</h1>${lead.standfirst ? `<p style="margin:0 auto;max-width:520px;text-align:center;font:italic 18px/1.4 ${SERIF};color:${SOFT}">${esc(lead.standfirst)}</p>` : ''}`, '24px 28px 16px'),
-      lead.picture ? row(picture(lead.picture), '0 28px 0') : '',
-      columns(body.length > 1 || meaning ? [body.slice(0, half).join(''), body.slice(half).join('') + meaning + source] : [body[0] + source]),
+      lead.picture ? row(picture(lead.picture, lead.headline), '0 28px 0') : '',
+      body.length > 1 || (first && meaning) ? columns([body.slice(0, half).join(''), body.slice(half).join('') + meaning + source(lead)]) : first || meaning || lead.url ? columns([body.join('') + meaning + source(lead)]) : '',
     ]
-    front.push(...rows.map((html) => mark(lead, 'tr', html)))
+    front.push(...rows.filter(Boolean).map((html) => mark(lead, 'tr', html)))
   }
 
   const sections: { title: string; html: string }[] = []

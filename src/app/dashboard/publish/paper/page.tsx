@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { contentAdmins } from '@/lib/admins'
 import { getCurrentAccess } from '@/lib/current-access'
-import { placeOf, toPaper, toText, versionOf, waitingFor, type Issue } from '@/lib/paper/issue'
+import { isSending, placeOf, placesIn, sectionsOf, toPaper, toText, versionOf, waitingFor, type Issue, type Place } from '@/lib/paper/issue'
 import type { PaperOptions } from '@/lib/paper/options'
 import { renderPaper } from '@/lib/paper/render'
 import { asPage, dayState, getIssue, getOptions, getSource } from '@/lib/paper/store'
@@ -12,14 +12,17 @@ import { clock, dateLine } from '@/lib/paper/when'
 import { workStates } from '@/lib/paper/work'
 import { hasRole } from '@/lib/permissions'
 import { PaperDesk } from './paper-desk'
-import type { Article, Proof } from './proof'
+import type { Article, PlaceName, Proof } from './proof'
 
 export const metadata: Metadata = { title: 'Daily paper | Distill' }
 
 async function proofOf(issue: Issue, { hour, timeZone, readers }: PaperOptions): Promise<Proof> {
   const printed = renderPaper(toPaper(issue), { marks: true })
   const { day } = issue.edition
+  const sending = isSending(issue, new Date())
   const state = await dayState(day)
+  const subjectOf = (place: Place) => issue.subjects[place.slice(3)] ?? issue.subjects['']
+  const named = (place: Place): PlaceName => ({ value: place, label: place === 'lead' ? 'Leads the front page' : place === 'front' ? 'Front page, below the lead' : `Inside, under ${subjectOf(place)}` })
   const articles: Article[] = [
     ...issue.reports.map((r) => ({
       kind: 'report' as const,
@@ -30,6 +33,7 @@ async function proofOf(issue: Issue, { hour, timeZone, readers }: PaperOptions):
       forUs: r.forUs,
       plain: Boolean(r.plain),
       hasPicture: Boolean(r.picture),
+      own: Boolean(r.own),
       place: placeOf(issue, r.id),
       url: r.url,
       publication: r.publication,
@@ -42,14 +46,17 @@ async function proofOf(issue: Issue, { hour, timeZone, readers }: PaperOptions):
     date: dateLine(day),
     madeAt: issue.madeAt,
     sentAt: issue.sentAt ?? null,
+    sending,
     arrives: issue.arrivesAt ?? clock(day, timeZone, hour).toISOString(),
-    to: !issue.sentAt || issue.partly ? waitingFor(issue, readers) : [],
+    to: !sending && (!issue.sentAt || issue.partly) ? waitingFor(issue, readers) : [],
     gone: state === 'done',
     waits: state === 'held',
     by: issue.by ?? null,
     subject: printed.subject,
     html: asPage(printed),
     articles,
+    sections: sectionsOf(issue).map((place) => ({ value: place, label: subjectOf(place) })),
+    places: placesIn(issue).map(named),
     noRoom: articles.filter((a) => !a.out && !printed.articles.includes(a.id)).map((a) => a.headline),
   }
 }

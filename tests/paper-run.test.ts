@@ -73,7 +73,7 @@ vi.mock('@/lib/paper/ticker', async (real) => ({ ...(await real<object>()), read
 import { NextRequest } from 'next/server'
 import { GET } from '@/app/api/cron/paper/route'
 import { POST } from '@/app/api/settings/paper/route'
-import { toPaper, versionOf } from '@/lib/paper/issue'
+import { sectionsOf, step, toPaper, versionOf, type Group } from '@/lib/paper/issue'
 import { makePaper, sendDuePaper } from '@/lib/paper/make'
 import { PaperOptionsSchema } from '@/lib/paper/options'
 import { renderPaper } from '@/lib/paper/render'
@@ -163,6 +163,27 @@ describe('the daily run', () => {
     expect(sendPaper.mock.calls.map((c) => c[3].once)).toEqual(['2026-12-31', '2026-12-31'])
     expect(sendNotice).toHaveBeenCalledWith(options.readers, expect.objectContaining({ lines: expect.arrayContaining(['ben@acme.example: refused']) }))
     expect(await sendDuePaper(ORIGIN, { now: AGAIN })).toMatchObject({ skipped: 'already sent' })
+  })
+
+  it('gives the others the paper the first ones have, not a new one', async () => {
+    sendPaper.mockResolvedValueOnce({ sent: true, recipients: ['ana@acme.example'], error: 'ben@acme.example: refused' })
+    await sendDuePaper(ORIGIN, { now: MORNING })
+    writeNews.mockResolvedValue({ ...news, lead: { ...lead, headline: 'Another one' } })
+    expect(await sendDuePaper(ORIGIN, { now: AGAIN, last: true })).toMatchObject({ sent: true })
+    expect(sendPaper.mock.calls.map((c) => [c[0].subject, c[2]])).toEqual([
+      ['The Daily: Rates rose', options.readers],
+      ['The Daily: Rates rose', ['ben@acme.example']],
+    ])
+    expect(await getIssue()).toMatchObject({ got: options.readers, partly: false })
+  })
+
+  it('never lets a day that went out go out again after the next one failed', async () => {
+    await sendDuePaper(ORIGIN, { now: new Date('2026-12-30T05:20:00Z') })
+    writeNews.mockRejectedValue(new Error('down'))
+    await sendDuePaper(ORIGIN, { now: MORNING })
+    await sendDuePaper(ORIGIN, { now: AGAIN, last: true })
+    expect(await dayState('2026-12-30')).toBe('done')
+    expect(await dayState('2026-12-31')).toBe('open')
   })
 
   it('gives up in time to say so when the AI never answers', async () => {
@@ -321,10 +342,73 @@ describe('changing a paper before it goes out', () => {
     expect(await order()).toEqual(['Story 4', 'Rates rose', 'Story 2', 'Story 3'])
     expect((await getIssue())!.reports.map((r) => r.picture?.size)).toEqual(['lead', 'story', 'story', 'story'])
     // Already inside, so it stays where it is
-    await act({ action: 'report', id: 'story-3', ...edit, headline: 'Story 3', place: 'inside' })
+    await act({ action: 'report', id: 'story-3', ...edit, headline: 'Story 3', place: 'in tech' })
     expect(await order()).toEqual(['Story 4', 'Rates rose', 'Story 2', 'Story 3'])
-    await act({ action: 'report', id: 'story-4', ...edit, headline: 'Story 4', place: 'inside' })
+    await act({ action: 'report', id: 'story-4', ...edit, headline: 'Story 4', place: 'in tech' })
+    expect(await order()).toEqual(['Rates rose', 'Story 2', 'Story 3', 'Story 4'])
+  })
+
+  const move = (id: string, place: string, before: string | null = null) => act({ action: 'move', id, place, before })
+
+  it('moves one in front of another, and into another section', async () => {
+    await move('story-4', 'in tech', 'story-3')
     expect(await order()).toEqual(['Rates rose', 'Story 2', 'Story 4', 'Story 3'])
+    await move('story-4', 'in tech')
+    expect(await order()).toEqual(['Rates rose', 'Story 2', 'Story 3', 'Story 4'])
+    // The brief's section is there too. The story takes its name.
+    expect(sectionsOf((await getIssue())!)).toEqual(['in tech', 'in '])
+    await move('story-3', 'in ')
+    const { reports } = (await getIssue())!
+    expect(reports.map((r) => [r.id, r.stream])).toEqual([['story-1', null], ['story-2', 'tech'], ['story-4', 'tech'], ['story-3', null]])
+    expect((await move('story-3', 'in nowhere')).status).toBe(409)
+    expect((await move('story-9', 'lead')).status).toBe(409)
+  })
+
+  it('leaves the sections where they are when one comes down from the front', async () => {
+    await move('story-3', 'in ')
+    await move('story-4', 'in tech')
+    expect(sectionsOf((await getIssue())!)).toEqual(['in tech', 'in '])
+    // Rates rose has no subject, so it belongs in the second one
+    await move('story-4', 'lead')
+    await move('story-4', 'in tech')
+    await act({ action: 'add', headline: 'One', standfirst: '', text: '', place: 'lead' })
+    await act({ action: 'add', headline: 'Two', standfirst: '', text: '', place: 'lead' })
+    expect(await order()).toEqual(['Two', 'One', 'Story 2', 'Story 4', 'Rates rose', 'Story 3'])
+  })
+
+  it('keeps a story inside when the one it was put in front of moves up to the front', async () => {
+    await move('story-1', 'in tech', 'story-3')
+    expect(await order()).toEqual(['Story 2', 'Story 3', 'Rates rose', 'Story 4'])
+  })
+
+  it('prints an article of our own, where it was put', async () => {
+    const photo = 'a'.repeat(32)
+    const own = { action: 'add', headline: 'Happy New Year', standfirst: 'From all of us', text: 'Thank you.\n\nOn to 2027.', place: 'lead', photo }
+    expect((await act(own)).status).toBe(200)
+    expect(await order()).toEqual(['Happy New Year', 'Rates rose', 'Story 2', 'Story 3', 'Story 4'])
+    expect(printPicture.mock.calls).toContainEqual([{ own: photo }, 'lead', ''])
+    const page = await html()
+    expect(page).toContain('On to 2027.')
+    expect(page).not.toContain('href=""')
+    // A second one gets a name of its own
+    await act({ ...own, headline: 'Another', text: '', place: 'in tech', photo: undefined })
+    const { reports } = (await getIssue())!
+    expect(new Set(reports.map((r) => r.id)).size).toBe(6)
+    expect(reports.at(-1)).toMatchObject({ headline: 'Another', stream: 'tech', picture: null })
+    expect((await act({ action: 'send' })).status).toBe(200)
+    expect(sendPaper.mock.calls[0][0].subject).toBe('The Daily: Happy New Year')
+    expect((await getTold()).every(Boolean)).toBe(true)
+  })
+
+  it('takes another picture, and says so when it can not be printed', async () => {
+    const photo = 'b'.repeat(32)
+    await act({ action: 'report', id: 'story-2', ...edit, place: 'front', photo })
+    expect((await getIssue())!.reports[1].picture).toMatchObject({ png: Buffer.from('story'), from: { own: photo } })
+    printPicture.mockResolvedValue(null)
+    const res = await act({ action: 'add', headline: 'New', standfirst: '', text: '', place: 'lead', photo })
+    expect([res.status, (await res.json()).error]).toEqual([409, expect.stringContaining('can’t be printed')])
+    expect((await getIssue())!.reports).toHaveLength(4)
+    expect((await act({ action: 'add', headline: 'New', standfirst: '', text: '', place: 'lead', photo: '../../secret' })).status).toBe(422)
   })
 
   it('keeps the picture it has when the photo is gone, and prints none when asked', async () => {
@@ -359,7 +443,7 @@ describe('changing a paper before it goes out', () => {
 
   it('is for Content Admins', async () => {
     access.mockResolvedValue({ email: 'x@acme.example', role: 'user' })
-    for (const body of [{ action: 'send' }, { action: 'out', id: 'story-1', out: true }, { action: 'report', id: 'story-1', ...edit, place: 'lead' }]) expect((await act(body)).status).toBe(403)
+    for (const body of [{ action: 'send' }, { action: 'out', id: 'story-1', out: true }, { action: 'report', id: 'story-1', ...edit, place: 'lead' }, { action: 'add', ...edit, place: 'lead' }, { action: 'move', id: 'story-1', place: 'lead', before: null }]) expect((await act(body)).status).toBe(403)
   })
 
   it('sends the changed paper to every reader, once, and offers none of its news again', async () => {
@@ -398,12 +482,15 @@ describe('changing a paper before it goes out', () => {
 
   it('takes no change while it is being sent', async () => {
     let during: Response | undefined
+    let twice: Response | undefined
     sendPaper.mockImplementationOnce(async (_paper, _name, to: string[]) => {
       during = await post({ action: 'out', id: 'story-2', out: true, version: versionOf((await getIssue())!) })
+      twice = await act({ action: 'send' })
       return { sent: true, recipients: to }
     })
     expect((await act({ action: 'send' })).status).toBe(200)
-    expect(during!.status).toBe(409)
+    expect([during!.status, twice!.status]).toEqual([409, 409])
+    expect(sendPaper).toHaveBeenCalledTimes(1)
     expect(await getIssue()).toMatchObject({ out: [], got: options.readers, partly: false })
   })
 
@@ -501,6 +588,14 @@ describe('a paper that waits for its reviewer', () => {
     expect(await (await send(new Date('2027-01-01T09:00:00Z'))).json()).toMatchObject({ at: null })
   })
 
+  it('is for today again once its own day has passed', async () => {
+    await sendDuePaper(ORIGIN, { now: MORNING })
+    vi.useFakeTimers({ now: new Date('2027-01-20T10:00:00Z'), toFake: ['Date'] })
+    expect((await post({ action: 'make', version: versionOf((await getIssue())!) })).status).toBe(200)
+    expect((await getIssue())!.edition.day).toBe('2027-01-20')
+    vi.useRealTimers()
+  })
+
   it('keeps waiting when sending fails, so the second run does not write over the changes', async () => {
     await sendDuePaper(ORIGIN, { now: MORNING })
     sendPaper.mockResolvedValueOnce({ sent: false, recipients: [], error: 'Resend is down' })
@@ -524,6 +619,18 @@ describe('a paper that waits for its reviewer', () => {
     await sendDuePaper(ORIGIN, { now: AGAIN, last: true })
     expect(sendNotice.mock.lastCall).toEqual([['rae@acme.example'], expect.objectContaining({ subject: 'No paper today' })])
   })
+})
+
+it('steps up and down through the paper, from one section to the next', () => {
+  const groups: Group[] = [{ place: 'lead', ids: ['a'] }, { place: 'front', ids: ['b'] }, { place: 'in x', ids: ['c', 'd', 'e'] }, { place: 'in y', ids: [] }]
+  expect(step(groups, 'a', false)).toBeNull()
+  expect(step(groups, 'a', true)).toEqual({ place: 'front', before: 'b' })
+  expect(step(groups, 'b', true)).toEqual({ place: 'in x', before: 'c' })
+  expect(step(groups, 'c', false)).toEqual({ place: 'front', before: null })
+  expect(step(groups, 'c', true)).toEqual({ place: 'in x', before: 'e' })
+  expect(step(groups, 'd', true)).toEqual({ place: 'in x', before: null })
+  expect(step(groups, 'e', false)).toEqual({ place: 'in x', before: 'd' })
+  expect(step(groups, 'e', true)).toEqual({ place: 'in y', before: null })
 })
 
 it('runs only for the scheduler', async () => {

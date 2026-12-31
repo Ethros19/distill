@@ -26,7 +26,7 @@ What counts as sensitive in Distill, and what must stay true. `/security-gate` r
 - **Must hold:**
   - Signals is internal: customer names, calls and evidence never reach the newsletter, the public page or LinkedIn posts
   - The daily paper is internal too. It goes only to the addresses entered on its page, and security work that isn't finished is counted, never described or sent to the AI. It is known by its label or by words in its title
-  - With a reviewer set, a made paper reaches nobody but the reviewer until a Content Admin sends it. Only the version on the sender's screen can be sent, and a sent paper can't be changed
+  - With a reviewer set, a made paper reaches nobody but the reviewer until a Content Admin sends it. Only the version on the sender's screen can be sent, and a sent paper can't be changed. An article or picture a person adds is escaped and reprinted like any other
   - Each person gets their own copy, so addresses stay private
   - It can't send twice or to people who opted out. Tests go only to the addresses given
   - Text from inputs or the AI is escaped before it goes into HTML

@@ -4,6 +4,7 @@ import type { LLMProvider } from '../llm/provider'
 import { readableText } from '../llm/overview-prompt'
 import { FIX_NEWS, PICK_NEWS_SYSTEM_PROMPT, WRITE_NEWS_SYSTEM_PROMPT, buildNewsPrompt, buildPickPrompt, type NewsReading } from '../llm/paper-prompt'
 import { ICONS, type Icon } from '../graphic-icons'
+import { readPicture as readOwnPicture } from '../product-picture'
 import { isPublicUrl } from '../public-url'
 import { articleText, readPage, readPicture } from '../read-page'
 import { inputs } from '../schema'
@@ -37,7 +38,8 @@ export interface Article {
 }
 
 /** What a picture is made from, so it can be printed again for another place on the page */
-export type PictureSource = { photo: string } | { drawing: Icon[] }
+/** own: a picture a person added, by its id */
+export type PictureSource = { photo: string } | { drawing: Icon[] } | { own: string }
 
 export interface Picture {
   png: Buffer
@@ -184,6 +186,11 @@ export async function printPicture(from: PictureSource, size: Size, publication:
     const photo = await readPicture(from.photo)
     const png = photo && (await printPhoto(photo, size))
     return png && { png, alt: `Picture from ${publication}`, credit: `Picture: ${publication}`, size, from }
+  }
+  if ('own' in from) {
+    const own = await readOwnPicture(from.own)
+    const png = own && (await printPhoto(own.bytes, size))
+    return png && { png, alt: '', credit: '', size, from }
   }
   const { drawing } = from
   if (drawing.length === 0) return null

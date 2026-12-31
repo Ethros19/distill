@@ -396,6 +396,15 @@ describe('the page', () => {
     expect(pictures).toHaveLength(5)
   })
 
+  it('prints an article without a source, or with only a headline, as it is', () => {
+    const own = { ...story, headline: 'Happy New Year', paragraphs: [], url: '', publication: '', picture: { png: Buffer.from('p'), alt: '', credit: '' } }
+    const { html } = renderPaper({ ...paper, news: { lead: { ...own, standfirst: '', forUs: '' }, second: { ...own, paragraphs: ['Hello.'] }, stories: [], also: [] } })
+    expect(html).not.toContain('href=""')
+    expect(html).not.toContain('<p style="margin:5px 0 13px')
+    expect(html).toContain('alt="Happy New Year"')
+    expect(html).toContain('Hello.')
+  })
+
   it('stays under the size where Gmail cuts an email off', () => {
     const long = { ...story, paragraphs: Array.from({ length: 3 }, () => 'word & '.repeat(1500)) }
     const { html, pictures } = renderPaper({ ...paper, news: { ...paper.news, stories: [long, long, long] } })

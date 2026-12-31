@@ -5,7 +5,7 @@ import { getLLMProviderAsync } from '../llm/provider-factory'
 import type { LLMProvider } from '../llm/provider'
 import { getStreams } from '../stream-config'
 import { getWordingRules } from '../wording-settings'
-import { fromNews, reportsIn, toPaper, versionOf, waitingFor, type Issue } from './issue'
+import { fromNews, isSending, reportsIn, toPaper, versionOf, waitingFor, type Issue } from './issue'
 import { loadNews, printPicture, writeNews, type News } from './news'
 import { drawLine } from './pictures'
 import { renderPaper } from './render'
@@ -86,7 +86,7 @@ export async function makePaper(edition: Edition, now = new Date(), over?: strin
 }
 
 /** Also the ones a person left out: they were seen, so they aren't offered again */
-const urlsOf = ({ reports, briefs }: Issue) => [...reports, ...briefs].map((a) => a.url)
+const urlsOf = ({ reports, briefs }: Issue) => [...reports, ...briefs].flatMap((a) => a.url || [])
 
 /** Changes the paper that was last made. Throws when it is not the one the person saw, or has gone out. */
 export async function changeIssue(version: string, by: string, change: (issue: Issue) => Issue): Promise<Issue> {
@@ -106,7 +106,10 @@ async function fitPictures(issue: Issue): Promise<Issue> {
     issue.reports.map(async (r) => {
       const size = r === lead ? 'lead' : 'story'
       if (!r.picture?.from || r.picture.size === size || issue.out.includes(r.id)) return r
-      return { ...r, picture: (await printPicture(r.picture.from, size, r.publication)) ?? r.picture }
+      const printed = await printPicture(r.picture.from, size, r.publication)
+      // Its first time, so there is nothing to fall back on
+      if (!printed && r.picture.png.length === 0) throw new PaperError('That picture can’t be printed. Use a PNG or JPEG, not much taller than wide.')
+      return { ...r, picture: printed ?? r.picture }
     }),
   )
   return { ...issue, reports }
@@ -118,11 +121,11 @@ async function fitPictures(issue: Issue): Promise<Issue> {
  */
 async function handOver(issue: Issue, name: string, readers: string[], at: Date, now: Date): Promise<SendResult> {
   const to = waitingFor(issue, readers)
-  const going: Issue = { ...issue, edits: issue.edits + 1, sentAt: issue.sentAt ?? now.toISOString(), arrivesAt: issue.arrivesAt ?? new Date(Math.max(at.getTime(), now.getTime())).toISOString(), got: issue.got ?? [], partly: true }
+  const going: Issue = { ...issue, edits: issue.edits + 1, sentAt: issue.sentAt ?? now.toISOString(), sendingAt: now.toISOString(), arrivesAt: issue.arrivesAt ?? new Date(Math.max(at.getTime(), now.getTime())).toISOString(), got: issue.got ?? [], partly: true }
   if (!(await replaceIssue(versionOf(issue), going))) throw new PaperError(CHANGED)
   const result = await sendPaper(renderPaper(toPaper(issue)), name, to, { at, once: issue.edition.day })
   const got = [...going.got!, ...result.recipients]
-  const after: Issue = got.length === 0 ? { ...issue, edits: going.edits + 1 } : { ...going, edits: going.edits + 1, got, partly: Boolean(result.error) }
+  const after: Issue = got.length === 0 ? { ...issue, edits: going.edits + 1 } : { ...going, edits: going.edits + 1, sendingAt: undefined, got, partly: Boolean(result.error) }
   // It is on its way by now, so a problem here mustn't look as if it isn't
   await replaceIssue(versionOf(going), after).catch((error) => console.error('[paper] not marked as sent:', reason(error)))
   return result
@@ -145,10 +148,12 @@ export async function sendByHand(version: string, to: string[], now = new Date()
   if (isEmpty(toPaper(issue))) throw new PaperError('There is nothing left in this paper. Put an article back first.')
   const { day } = issue.edition
   const again = Boolean(issue.sentAt)
+  if (isSending(issue, now)) throw new PaperError('It is being sent right now. Look again in a few minutes.')
+  const held = (await dayState(day)) === 'held'
   if (again ? !issue.partly : !(await claimDay(day, now, true))) throw new PaperError('A paper for this day or a later one has already gone out.')
   const at = clock(day, options.timeZone, options.hour)
-  // Still theirs to send when it fails, unless the daily run can do it
-  const giveBack = () => (again ? undefined : options.reviewer ? holdDay(day) : releaseDay())
+  // As it was, so that it is still theirs to send, or the daily run's
+  const giveBack = () => (again ? undefined : held ? holdDay(day) : releaseDay(day))
   const { recipients, error } = await handOver(issue, options.name, options.readers, at, now).catch(async (failed) => {
     await giveBack()
     throw failed
@@ -162,12 +167,13 @@ export async function sendByHand(version: string, to: string[], now = new Date()
   return { recipients, at: at.getTime() > now.getTime() + 60_000 ? at : null }
 }
 
-/** One made by hand, to read or to test. It sends nothing. One that waits for a person is made again for its own day. version: the one on their screen, if there was one. */
+/** One made by hand, to read or to test. It sends nothing. One that waits for a person is made again for its own day, until that has passed. version: the one on their screen, if there was one. */
 export async function makeNow(version: string | null, now = new Date()): Promise<Issue> {
   const [issue, options] = await Promise.all([getIssue(), getOptions()])
   if ((issue ? versionOf(issue) : null) !== version) throw new PaperError(CHANGED)
-  const waits = issue && !issue.sentAt && (await dayState(issue.edition.day)) === 'held'
-  const edition = waits ? { ...issue.edition, from: new Date(issue.edition.from), to: new Date(issue.edition.to) } : editionNow(now, options)
+  const today = editionNow(now, options)
+  const waits = issue && !issue.sentAt && issue.edition.day >= today.day && (await dayState(issue.edition.day)) === 'held'
+  const edition = waits ? { ...issue.edition, from: new Date(issue.edition.from), to: new Date(issue.edition.to) } : today
   return makePaper(edition, now, version ?? undefined)
 }
 
@@ -197,7 +203,7 @@ async function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
 export async function sendDuePaper(origin: string, { now = new Date(), last = false }: { now?: Date; last?: boolean } = {}): Promise<RunResult> {
   const nobody = { sent: false, recipients: [] }
   let told: string[] = []
-  let claimed = false
+  let claimed: string | null = null
   const tell = (subject: string, ...lines: string[]) => sendNotice(told, { subject, lines, link: `${origin}/dashboard/publish/paper`, label: 'Open the paper' })
   try {
     const [options, covered] = await Promise.all([getOptions(), getCovered()])
@@ -205,14 +211,17 @@ export async function sendDuePaper(origin: string, { now = new Date(), last = fa
     const due = dueEdition(now, options, covered)
     if (!due) return { ...nobody, skipped: 'not today' }
     if (!(await claimDay(due.day, now))) return { ...nobody, skipped: 'already sent' }
-    claimed = true
+    claimed = due.day
     const { readers, reviewer } = options
     told = reviewer ? [reviewer] : readers
-    const issue = await inTime(makePaper(due, now), MAKING)
-    if (reviewer) {
+    // One that has reached only some goes to the others as it is, so that everybody has the same paper
+    const kept = await getIssue()
+    const begun = kept?.sentAt && kept.partly && kept.edition.day === due.day ? kept : null
+    const issue = begun ?? (await inTime(makePaper(due, now), MAKING))
+    if (reviewer && !begun) {
       const { error } = await tell(`Ready to review: ${renderPaper(toPaper(issue)).subject}`, `Today’s ${options.name} is made. Read it, change what you like, then send it.`, `It arrives at ${hourLabel(options.hour)}, or at once if you send it later than that. Until then, nobody else gets it.`)
       if (error && !last) {
-        await releaseDay()
+        await releaseDay(due.day)
         return { ...nobody, error }
       }
       await holdDay(due.day)
@@ -220,9 +229,9 @@ export async function sendDuePaper(origin: string, { now = new Date(), last = fa
     }
     // Resend knows who has this day's paper already, so nobody gets it twice
     const result = await handOver(issue, options.name, readers, due.sendAt, now)
-    if (result.recipients.length === 0) throw new Error(result.error ?? 'Nobody got it')
+    if (result.recipients.length === 0 && !begun?.got?.length) throw new Error(result.error ?? 'Nobody got it')
     if (result.error && !last) {
-      await releaseDay()
+      await releaseDay(due.day)
       return result
     }
     await finish(issue)
@@ -232,7 +241,7 @@ export async function sendDuePaper(origin: string, { now = new Date(), last = fa
     const says = reason(error)
     console.error('[paper] not sent:', says)
     if (claimed) {
-      await releaseDay().catch(() => {})
+      await releaseDay(claimed).catch(() => {})
       // Silence would look like a quiet day
       if (last) await tell('No paper today', 'Distill could not make today’s paper.', ...(error instanceof PaperError ? [says] : []), 'The next one will cover today as well.')
     }

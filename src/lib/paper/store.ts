@@ -114,7 +114,8 @@ export async function claimDay(day: string, now: Date, held = false): Promise<bo
   return claimed.length > 0
 }
 
-export const releaseDay = async (): Promise<void> => void (await db.delete(settings).where(eq(settings.key, SENT)))
+/** Free to be tried again. It stays the latest day, so an earlier one that has gone out can't go out twice. 0 sorts before every time. */
+export const releaseDay = (day: string): Promise<void> => put(SENT, `${day} 0`)
 
 /** Made, but nobody gets it until a person sends it */
 export const holdDay = (day: string): Promise<void> => put(SENT, `${day} ${HELD}`)

@@ -10,8 +10,9 @@ import { Section } from '../section'
 import { SentAt } from '../sent/sent-at'
 import { post, useAct } from '../use-act'
 import { useKept } from '../use-kept'
-import { EditArticle, isChanged, type Edit } from './edit-article'
+import { EditArticle, NEW, blank, isChanged, type Edit } from './edit-article'
 import { ProofPage, type Proof } from './proof'
+import { RunningOrder } from './running-order'
 
 const LABEL = 'block text-xs font-medium text-dim'
 const PANEL = 'space-y-4 rounded-xl border border-edge bg-panel p-5'
@@ -205,7 +206,7 @@ function Steps({ proof, unsaved, options, yourEmail, act }: { proof: Proof | nul
   const making = busy && doing === 'make'
   const readers = proof?.to.length ?? 0
   const canSend = proof !== null && (Boolean(proof.sentAt) || !proof.gone) && readers > 0
-  const notIn = unsaved.length > 0 && <strong className="mb-2 block font-medium">What you changed in {unsaved.map((u) => `“${u}”`).join(' and ')} isn&apos;t saved, so it is not in the paper.</strong>
+  const notIn = unsaved.length > 0 && <strong className="mb-2 block font-medium">What you changed in {unsaved.join(' and ')} isn&apos;t saved, so it is not in the paper.</strong>
   const cancel = <button type="button" onClick={() => setStep(null)} disabled={busy} className={SECONDARY}>Cancel</button>
   const run = async (at: Step, body: object, done: string) => {
     if (await act.run(at, body, done)) setStep(null)
@@ -266,7 +267,8 @@ function Steps({ proof, unsaved, options, yourEmail, act }: { proof: Proof | nul
   )
 }
 
-function stateOf({ sentAt, arrives, to, gone, waits }: Proof): string {
+function stateOf({ sentAt, sending, arrives, to, gone, waits }: Proof): string {
+  if (sending) return 'Being sent since'
   if (sentAt) return to.length > 0 ? `Not everyone has it: ${to.join(', ')} ${to.length === 1 ? 'is' : 'are'} missing. Sent` : arrives > sentAt ? 'Sent, to arrive' : 'Sent'
   if (gone) return 'Not sent. Another paper for this day has already gone out'
   return waits ? 'Waiting for your review' : 'Not sent'
@@ -284,25 +286,34 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
       throw e
     })
   const act = useAct(send, refresh, refreshing)
-  const [picked, setPicked] = useState<string | null>(null)
   const open = proof && !proof.sentAt ? proof : null
+  /** Every paper gives its articles the same names, so it goes with the paper */
+  const [chosen, setChosen] = useState<{ paper: string; id: string } | null>(null)
+  const picked = chosen && chosen.paper === open?.madeAt ? chosen.id : null
+  const setPicked = (id: string | null) => setChosen(id && open ? { paper: open.madeAt, id } : null)
   const inPaper = open?.articles.filter((a) => !a.out) ?? []
-  const article = inPaper.find((a) => a.id === picked)
+  const article = open && picked === NEW ? blank : inPaper.find((a) => a.id === picked)
   const out = open?.articles.filter((a) => a.out) ?? []
   /** By article. They stay until they are saved, whatever else changes in the paper. */
   const [edits, setEdits] = useKept<Record<string, Edit>>(`paper/${open?.madeAt}`, {})
-  const forget = (id: string) => setEdits(Object.fromEntries(Object.entries(edits).filter(([other]) => other !== id)))
-  const unsaved = inPaper.filter((a) => isChanged(a, edits[a.id])).map((a) => a.headline)
+  /** saved: only these, so that what was typed while they were on their way stays */
+  const forget = (id: string, saved?: Edit) => {
+    const { [id]: edit = {}, ...others } = edits
+    const left = saved ? Object.fromEntries(Object.entries(edit).filter(([part, value]) => value !== saved[part as keyof Edit])) : {}
+    setEdits(Object.keys(left).length > 0 ? { ...others, [id]: left } : others)
+  }
+  const stories = inPaper.filter((a) => a.kind === 'report')
+  const unsaved = [...(isChanged(blank, edits[NEW]) ? ['your new article'] : []), ...inPaper.filter((a) => isChanged(a, edits[a.id])).map((a) => `“${a.headline}”`)]
   /** The one that was saved, until the page has caught up with it */
-  const [saved, setSaved] = useState<{ id: string; version: string } | null>(null)
+  const [saved, setSaved] = useState<{ id: string; version: string; edit: Edit } | null>(null)
   if (saved && saved.version !== open?.version) {
     setSaved(null)
-    forget(saved.id)
+    forget(saved.id, saved.edit)
   }
 
   return (
     <Section titleId="paper-title" title="Daily paper" help="A morning email for your own team, laid out like a newspaper: the news from your feeds, what your team finished, and what waits for you. It never goes to your readers or on your web page.">
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <div className="space-y-6">
           {article && open && (
             <EditArticle
@@ -311,8 +322,9 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
               edit={edits[article.id]}
               set={(part) => setEdits({ ...edits, [article.id]: { ...edits[article.id], ...part } })}
               undo={() => forget(article.id)}
-              saved={() => setSaved({ id: article.id, version: open.version })}
-              places={Math.min(3, inPaper.filter((a) => a.kind === 'report').length)}
+              saved={(edit) => setSaved({ id: article.id, version: open.version, edit })}
+              // Inside starts at the third story
+              places={((n) => (n > 2 ? open.places : open.places.slice(0, n)))(stories.length + (article.id === NEW ? 1 : 0))}
               version={open.version}
               company={company}
               act={act}
@@ -321,6 +333,7 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
           )}
           {/* Kept, so that what was typed is still there afterwards */}
           <div className={article ? 'hidden' : 'space-y-6'}>
+            {open && <RunningOrder stories={stories} sections={open.sections} version={open.version} act={act} open={setPicked} add={() => setPicked(NEW)} />}
             <Options key={JSON.stringify(options)} saved={options} waits={Boolean(proof?.waits)} states={states} zones={zones} admins={admins} yourEmail={yourEmail} act={act} />
             {canConnect && <Figures key={figures.address} saved={figures} act={act} />}
           </div>
@@ -338,7 +351,7 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
             <Steps proof={proof} unsaved={unsaved} options={options} yourEmail={yourEmail} act={act} />
             {(['send', 'test', 'make'] as const).map((at) => <Note key={at} note={act.note} at={at} />)}
             {!act.note?.bad && <Note note={act.note} at="out" />}
-            {open && open.articles.length > 0 && <p className="text-sm text-dim">Click an article to change it, move it or leave it out.</p>}
+            {open && open.articles.length > 0 && <p className="text-sm text-dim">Click an article to change it.</p>}
             {open && open.noRoom.length > 0 && <p role="status" className="rounded-lg bg-sig-high/10 px-3 py-2 text-sm text-ink">Too long for one email, so this is not in it: {open.noRoom.join('; ')}. Shorten or leave out another article to make room.</p>}
             {open && out.length > 0 && (
               <div>
