@@ -11,6 +11,8 @@ import {
   buildFindPrompt,
   buildSuggestPrompt,
   buildWritePrompt,
+  seriesChoiceRules,
+  seriesRules,
   subjectRules,
   type ListedArticle,
   type Reading,
@@ -23,6 +25,7 @@ import { topicsOf } from './newsletter-page'
 import { isPublicUrl } from './public-url'
 import { articleText, readPage } from './read-page'
 import { inputs, syntheses } from './schema'
+import type { Series } from './series'
 import { ARTICLE_SOURCES } from './source-roles'
 import { strategyRules } from './strategy'
 import { bracketed, plainWords, type TopicIdea, type TopicIssue, type TopicSource, type TopicWords } from './topic-issue'
@@ -104,17 +107,19 @@ export function readJson(text: string): unknown {
 const line = z.string().trim().min(1)
 const places = z.array(z.number().int()).default([])
 
-const IdeasSchema = z.object({ topics: z.array(z.object({ topic: line, why: line, articles: places })) })
+const IdeasSchema = z.object({ topics: z.array(z.object({ topic: line, why: line, series: z.number().int().optional().catch(undefined), articles: places })) })
 
 const MAX_IDEAS = 4
 
-/** An idea that names no article is dropped */
-export function parseIdeas(answer: string, articles: { id: string }[], most = 4): TopicIdea[] {
+/** An idea that names no article is dropped. series: the ids of those it could belong to, in the order the AI had them. */
+export function parseIdeas(answer: string, articles: { id: string }[], most = 4, series: string[] = []): TopicIdea[] {
   return IdeasSchema.parse(readJson(answer))
-    .topics.map(({ topic, why, articles: found }) => ({ topic, why, market: [...new Set(found.flatMap((n) => articles[n - 1]?.id ?? []))].slice(0, most) }))
+    .topics.map(({ topic, why, series: n, articles: found }) => ({ topic, why, ...withSeries(series.length === 1 ? series[0] : series[(n ?? 0) - 1]), market: [...new Set(found.flatMap((n) => articles[n - 1]?.id ?? []))].slice(0, most) }))
     .filter(({ market }) => market.length > 0)
-    .slice(0, MAX_IDEAS)
+    .slice(0, Math.max(MAX_IDEAS, series.length * 2))
 }
+
+const withSeries = (series: string | undefined) => (series ? { series } : {})
 
 export interface Voice {
   strategy: string
@@ -123,16 +128,16 @@ export interface Voice {
   publicAbout?: string
 }
 
-/** What the next issue could be about. turnedDown: ideas someone has already seen. weeks: how many the issue covers. points: how many it makes about one theme, or 0 to tell one story. */
-export async function suggestTopics({ strategy, wording, covers, publicAbout }: Voice, provider: LLMProvider, { turnedDown = [], weeks = 1, points = 0 }: { turnedDown?: string[]; weeks?: number; points?: number } = {}): Promise<TopicIdea[]> {
+/** What the next issue could be about. turnedDown: ideas someone has already seen. weeks: how many the issue covers. points: how many it makes about one theme, or 0 to tell one story. series: those to suggest for, the one that is due first. */
+export async function suggestTopics({ strategy, wording, covers, publicAbout }: Voice, provider: LLMProvider, { turnedDown = [], weeks = 1, points = 0, series = [] }: { turnedDown?: string[]; weeks?: number; points?: number; series?: Series[] } = {}): Promise<TopicIdea[]> {
   const [articles, told] = await Promise.all([loadArticles(NEW_DAYS + (weeks - 1) * 7), toldLately()])
   if (articles.length === 0) return []
   const answer = await provider.generateText({
-    system: (points ? suggestThemesPrompt(points) : SUGGEST_TOPICS_SYSTEM_PROMPT) + newsletterFocusRules(covers) + strategyRules(strategy) + wording,
+    system: (points ? suggestThemesPrompt(points) : SUGGEST_TOPICS_SYSTEM_PROMPT) + seriesChoiceRules(series) + newsletterFocusRules(covers) + strategyRules(strategy) + wording,
     prompt: buildSuggestPrompt(articles.map(toListed), publicAbout, told, turnedDown),
     quality: 'best',
   })
-  return parseIdeas(answer, articles, points ? MAX_THEME_MAIN : undefined)
+  return parseIdeas(answer, articles, points ? MAX_THEME_MAIN : undefined, series.map((s) => s.id))
 }
 
 const FoundSchema = z.object({ main: places, nearby: places, links: places })
@@ -247,7 +252,7 @@ export function unsourced(text: string, readings: string[]): string[] {
 }
 
 /** From the topic a person chose. chosen: the articles behind the suggestion it came from, which are used first. points: how many to make about it, or 0 to tell one story. */
-export async function writeTopicIssue(topic: string, { strategy, wording, covers, publicAbout }: Voice, provider: LLMProvider, chosen: string[] = [], points = 0): Promise<Omit<TopicIssue, 'signoff'>> {
+export async function writeTopicIssue(topic: string, { strategy, wording, covers, publicAbout }: Voice, provider: LLMProvider, chosen: string[] = [], points = 0, series?: Series): Promise<Omit<TopicIssue, 'signoff'>> {
   const mentioned = [...topicsOf(topic)].slice(0, 6)
   const [newest, mentions] = await Promise.all([loadArticles(LOOK_BACK_DAYS), mentioned.length > 0 ? loadArticles(LOOK_BACK_DAYS, { words: mentioned }) : []])
   const articles = [...newest, ...mentions.filter((m) => !newest.some((a) => a.id === m.id || a.url === m.url))]
@@ -259,7 +264,7 @@ export async function writeTopicIssue(topic: string, { strategy, wording, covers
   const byId = new Map(articles.map((a) => [a.id, a]))
   const known = chosen.filter((id) => byId.has(id))
   const found = parseFound(
-    await provider.generateText({ system: (points ? findForThemePrompt(points) : FIND_ARTICLES_SYSTEM_PROMPT) + subjectRules(covers), prompt: buildFindPrompt(topic, articles.map(toListed), publicAbout, known.map((id) => articles.findIndex((a) => a.id === id) + 1)), quality: 'best' }),
+    await provider.generateText({ system: (points ? findForThemePrompt(points) : FIND_ARTICLES_SYSTEM_PROMPT) + subjectRules(covers) + seriesRules(series), prompt: buildFindPrompt(topic, articles.map(toListed), publicAbout, known.map((id) => articles.findIndex((a) => a.id === id) + 1)), quality: 'best' }),
     articles,
     known,
     points ? MAX_THEME_MAIN : MAX_MAIN,
@@ -277,7 +282,7 @@ export async function writeTopicIssue(topic: string, { strategy, wording, covers
     ),
   )
   const written = WrittenSchema.parse(
-    readJson(await provider.generateText({ system: (points ? writeThemePrompt(points) : WRITE_TOPIC_SYSTEM_PROMPT) + subjectRules(covers) + strategyRules(strategy) + wording, prompt: buildWritePrompt(topic, readings, publicAbout), quality: 'deep' })),
+    readJson(await provider.generateText({ system: (points ? writeThemePrompt(points) : WRITE_TOPIC_SYSTEM_PROMPT) + subjectRules(covers) + seriesRules(series) + strategyRules(strategy) + wording, prompt: buildWritePrompt(topic, readings, publicAbout), quality: 'deep' })),
   )
 
   const sources = readings.map(({ article, full, role }) => sourceOf(article, full, role === 'links'))
@@ -294,7 +299,7 @@ export async function writeTopicIssue(topic: string, { strategy, wording, covers
     nearby: found.nearby.length > 0 ? linkSources(written.nearby, sources) : '',
     links: found.links.length > 0 ? linkSources(written.links, sources) : '',
   }
-  return finish({ topic, words, questions: written.questions, sources, readings, wording, provider })
+  return { ...(await finish({ topic, words, questions: written.questions, sources, readings, wording, provider })), ...withSeries(series?.id) }
 }
 
 export const sourceOf = ({ id, url, label, title }: Article, full: boolean, link: boolean): TopicSource => ({ id, url, label, title, full, ...(link ? { link: true } : {}) })

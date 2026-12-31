@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/db', () => ({ db: {} }))
-import { EmailDesignSchema, pointsPerIssue } from '@/lib/email-design'
+import { EmailDesignSchema, FONTS, FONT_NAMES, pointsPerIssue } from '@/lib/email-design'
 import { FIRST_NAME, renderNewsletter, type NewsletterContent } from '@/lib/digest'
 import { IssueFileSchema, LoadedIssueSchema, toIssueFile } from '@/lib/issue-file'
 import { renderForPasting, renderIssue, renderPage, type NewsView } from '@/lib/news-html'
@@ -80,14 +80,15 @@ describe('an issue file', () => {
   })
 })
 
+const content = (patch: Partial<NewsletterContent> = {}): NewsletterContent => ({
+  periodStart: new Date('2026-12-28T07:00:00Z'),
+  periodEnd: new Date('2027-01-04T07:00:00Z'),
+  newsletter: { headline: 'SURVEY', intro: 'SURVEY INTRO', items: [{ title: 'SURVEY STORY', what: 'w', why: '', market: [] }], also: [{ text: 'SURVEY LINE', market: [] }], format: 'topic', issue: topicIssue },
+  links: new Map(),
+  ...patch,
+})
+
 describe('the email', () => {
-  const content = (patch: Partial<NewsletterContent> = {}): NewsletterContent => ({
-    periodStart: new Date('2026-12-28T07:00:00Z'),
-    periodEnd: new Date('2027-01-04T07:00:00Z'),
-    newsletter: { headline: 'SURVEY', intro: 'SURVEY INTRO', items: [{ title: 'SURVEY STORY', what: 'w', why: '', market: [] }], also: [{ text: 'SURVEY LINE', market: [] }], format: 'topic', issue: topicIssue },
-    links: new Map(),
-    ...patch,
-  })
   const design = (newsletter: object = {}) => EmailDesignSchema.parse({ newsletter })
   const html = (patch?: Partial<NewsletterContent>, set?: object) => renderNewsletter(content(patch), design(set), { base: 'https://distill.example' })
 
@@ -113,6 +114,35 @@ describe('the email', () => {
     const email = html({ newsletter: { ...content().newsletter, format: 'survey' } })
     expect(email).toContain('SURVEY STORY')
     expect(email).not.toContain('Closer to home')
+  })
+})
+
+describe('for phones first', () => {
+  const html = (look: object = {}) => renderNewsletter(content(), EmailDesignSchema.parse({ look, newsletter: { buttonLabel: 'Go', buttonUrl: 'https://acme.example' } }), {})
+
+  it('is laid out for a phone, and widened only where the screen is', () => {
+    expect(html()).toContain('@media (min-width: 601px)')
+    expect(html()).not.toContain('max-width: 600px')
+    expect(html()).toMatch(/<h1 class="title" style="[^"]*font-size:27px/)
+    expect(html()).toMatch(/class="button"[^>]*style="display:block/)
+  })
+
+  it('sets the headlines and the text in the fonts that were chosen', () => {
+    expect(html()).toMatch(/<h1[^>]*font-family:Georgia/)
+    expect(html({ headlineFont: null })).not.toMatch(/<h[123][^>]*font-family/)
+    const mixed = html({ font: 'verdana', headlineFont: 'palatino' })
+    expect(mixed).toContain('font-family:Verdana, Geneva')
+    const headings = [...mixed.matchAll(/<h[123][^>]*>/g)].map(([tag]) => tag)
+    expect(headings.length).toBeGreaterThan(3)
+    expect(headings.every((tag) => tag.includes('font-family:Palatino'))).toBe(true)
+    // A quote mark in a font's name would end the style early
+    expect(FONT_NAMES.every((name) => !FONTS[name].css.includes('"'))).toBe(true)
+  })
+
+  it('has serif headlines and plain text unless someone chooses otherwise', () => {
+    expect(EmailDesignSchema.parse({ look: { font: 'verdana' } }).look).toMatchObject({ font: 'verdana', headlineFont: 'serif' })
+    // Unless someone wants one font for both
+    expect(EmailDesignSchema.parse({ look: { headlineFont: null } }).look).toMatchObject({ font: 'sans', headlineFont: null })
   })
 })
 

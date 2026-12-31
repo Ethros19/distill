@@ -14,6 +14,8 @@ export interface TopicIdea {
   why: string
   /** Input ids, the main article first */
   market: string[]
+  /** The id of the series it fits, when there are any */
+  series?: string
 }
 
 /**
@@ -52,6 +54,8 @@ export interface TopicSource {
 export interface TopicIssue extends TopicWords {
   /** What was asked for */
   topic: string
+  /** The id of the series it belongs to. See lib/series.ts. */
+  series?: string
   /** Drawn from the story. Shows under the opening, like photo, which comes first. */
   graphic?: Graphic
   /** The id of a picture someone added */

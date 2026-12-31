@@ -10,6 +10,26 @@
       "schedule": "0 7 * * 1"
     },
     {
+      "path": "/api/cron/issues",
+      "schedule": "10 7 * * 1"
+    },
+    {
+      "path": "/api/cron/issues",
+      "schedule": "20 7 * * 1"
+    },
+    {
+      "path": "/api/cron/issues",
+      "schedule": "30 7 * * 1"
+    },
+    {
+      "path": "/api/cron/issues",
+      "schedule": "40 7 * * 1"
+    },
+    {
+      "path": "/api/cron/issues",
+      "schedule": "50 7 * * 1"
+    },
+    {
       "path": "/api/cron/granola",
       "schedule": "15 4 * * *"
     },

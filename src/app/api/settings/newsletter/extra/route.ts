@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
-import { approveExtra, changeExtraPicture, deleteExtra, draftExtra, loadExtra, nameExtra, saveExtraTake, saveExtraWords, startBlank, startExtra, testExtra, writeExtra, writeExtraTrends } from '@/lib/extra-issues'
+import { approveExtra, changeExtraPicture, changeExtraSeries, deleteExtra, draftExtra, loadExtra, nameExtra, saveExtraTake, saveExtraWords, startBlank, startExtra, testExtra, writeExtra, writeExtraTrends } from '@/lib/extra-issues'
 import { LABEL_MAX } from '@/lib/extra-label'
 import { markEdit } from '@/lib/last-edit'
 import { NewsletterError } from '@/lib/newsletter'
-import { DraftAction, LoadAction, SendAction, TakeAction, TestAction, TopicPictureAction, WordsAction, problemWith } from '@/lib/newsletter-actions'
+import { DraftAction, LoadAction, SendAction, SeriesAction, TakeAction, TestAction, TopicPictureAction, WordsAction, problemWith } from '@/lib/newsletter-actions'
 import { hasRole } from '@/lib/permissions'
 import { isQuarter } from '@/lib/quarter'
 import { TOPIC_MAX } from '@/lib/topic-issue'
@@ -25,6 +25,7 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('delete'), ...id }),
   LoadAction.extend(id),
   WordsAction.extend(id),
+  SeriesAction.extend(id),
   TopicPictureAction.extend(id),
   TakeAction.extend(id),
   DraftAction.extend(id),
@@ -33,7 +34,7 @@ const Schema = z.discriminatedUnion('action', [
 ])
 
 /** What a person changes in the issue. Distill writes the others. */
-const BY_HAND = ['label', 'blank', 'load', 'words', 'topic-picture', 'take']
+const BY_HAND = ['label', 'blank', 'load', 'words', 'series', 'topic-picture', 'take']
 
 /** Start, change, test, approve or delete an issue beside the weekly one */
 export async function POST(request: NextRequest) {
@@ -69,6 +70,9 @@ export async function POST(request: NextRequest) {
         break
       case 'words':
         await saveExtraWords(body.id, body.words, body.was, origin)
+        break
+      case 'series':
+        await changeExtraSeries(body.id, body.series, body.was, origin)
         break
       case 'topic-picture':
         await changeExtraPicture(body.id, body.change, body.was, origin)

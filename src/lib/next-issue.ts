@@ -1,5 +1,5 @@
 import { FIRST_NAME, NO_NAME, UNSUBSCRIBE } from './digest'
-import { NewsletterError, REPLACED_ISSUE, signer, withPicture, withWords, type PictureChange, type Review } from './newsletter'
+import { NewsletterError, REPLACED_ISSUE, signer, withPicture, withSeries, withWords, type PictureChange, type Review } from './newsletter'
 import { changeNext, readNext, type Next } from './next-store'
 import { topicPicture, type StoryPicture } from './story-pictures'
 import type { TopicIssue, TopicWords } from './topic-issue'
@@ -29,6 +29,10 @@ export async function changeNextPicture(change: PictureChange, was: string): Pro
   await saveContent(was, await withPicture((await open(was)).issue, change))
 }
 
+export async function changeNextSeries(series: string | null, was: string): Promise<void> {
+  await saveContent(was, await withSeries((await open(was)).issue, series))
+}
+
 /** The author's own words. Empty takes them out. */
 export async function saveNextTake(take: string, by: { id: string; name: string } | null, heading: string): Promise<void> {
   const author = take && by ? await signer(by, (await readNext())?.by) : undefined
@@ -45,7 +49,11 @@ export interface NextView {
 
 export async function viewNext(origin: string): Promise<NextView | null> {
   const next = await readNext()
-  if (!next) return null
+  return next && viewIssue(next, origin)
+}
+
+/** An issue that isn't a draft yet, and the email it would make */
+export async function viewIssue(next: Next, origin: string): Promise<NextView> {
   const [design, letter] = await Promise.all([getEmailDesign(), buildNextLetter(next, origin)])
   const picture = topicPicture(next.issue, design, '')
   return {

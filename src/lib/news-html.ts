@@ -1,5 +1,5 @@
 import { NO_NAME, SURFACES, esc, textOn } from './digest'
-import type { EmailDesign } from './email-design'
+import { FONTS, headlineFont, type EmailDesign } from './email-design'
 import { formatted } from './formatted'
 import { fullName, pageDefaults, sharedTopics, takeTitle, topicsOf, type PageSettings, type PublishedIssue, type PublishedTopic, type Source } from './newsletter-page'
 import { blocksOf, type Block } from './topic-issue'
@@ -69,6 +69,8 @@ input:is([type=email],[name=firstName]){flex:1 1 200px;min-height:48px;padding:0
 .archive li.issue{display:grid;grid-template-columns:110px minmax(0,1fr);gap:20px;padding:20px 0;border-top:1px solid var(--line)}.archive li.issue:first-child{border-top:0;padding-top:0}.archive li.issue>span{color:var(--soft);font-size:15px;line-height:1.75}
 .archive li li{padding:4px 0;font-size:16px;line-height:1.4;color:var(--soft)}.archive li ul{margin-top:6px}
 .archive li a{text-decoration:none;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background .15s,color .15s,box-shadow .15s}.archive li a:hover{background:var(--ink);color:var(--bg);box-shadow:0 0 0 4px var(--ink)}
+.series{display:flex;align-items:center;gap:12px;font-weight:600;font-size:18px;line-height:1.25;color:var(--ink);margin-bottom:18px}.series img{flex:none;width:44px;height:44px}
+.past span .series,.archive span .series{margin:8px 0 0;gap:8px;font-size:15px}.past .series img,.archive .series img{width:24px;height:24px}
 .foot{border-top:1px solid var(--line);font-size:15px;color:var(--soft)}.foot .w{display:flex;flex-wrap:wrap;gap:8px 28px;padding-block:28px}
 article,.message{max-width:740px;margin:auto;padding:clamp(32px,5vw,60px) 18px}article h1{font-size:clamp(32px,4.8vw,52px);line-height:1.05}article .lead{max-width:none}
 .by{display:flex;gap:12px;align-items:center;margin-top:24px;font-size:15px;line-height:1.4}.by img{width:44px;height:44px;border-radius:50%;object-fit:cover}
@@ -83,8 +85,7 @@ article,.message{max-width:740px;margin:auto;padding:clamp(32px,5vw,60px) 18px}a
 function shell(view: NewsView, { title, description, path = '', head = '', index = true }: { title: string; description: string; path?: string; head?: string; index?: boolean }, body: string): string {
   const { look, base, company, page, logo } = view
   const { page: bg, sheet } = SURFACES[look.background]
-  const serif = look.font === 'serif'
-  const text = serif ? "Georgia,'Times New Roman',serif" : "system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+  const titles = headlineFont(look)
   const url = `${base}${path}`
   const brand = `${logo ? `<img src="${esc(`${base}/${logo}`)}" alt="">` : ''}<span>${esc(company || view.name)}</span>`
   return `<!DOCTYPE html>
@@ -96,7 +97,7 @@ function shell(view: NewsView, { title, description, path = '', head = '', index
 <meta name="description" content="${esc(description)}">
 ${index ? `<link rel="canonical" href="${esc(url)}">` : '<meta name="robots" content="noindex">'}
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(url)}">
-${head}<style>:root{color-scheme:light;--bg:${bg};--card:${sheet === bg ? '#f3f3f3' : sheet};--ink:#141414;--soft:#4a4a45;--line:rgba(0,0,0,.16);--mark:${look.color};--markink:${textOn(look.color)};--text:${text};--head:${text};--weight:${serif ? 700 : 800};--track:${serif ? '-.01em' : '-.03em'}}
+${head}<style>:root{color-scheme:light;--bg:${bg};--card:${sheet === bg ? '#f3f3f3' : sheet};--ink:#141414;--soft:#4a4a45;--line:rgba(0,0,0,.16);--mark:${look.color};--markink:${textOn(look.color)};--text:${FONTS[look.font].css};--head:${titles.css};--weight:${titles.serif ? 700 : 800};--track:${titles.serif ? '-.01em' : '-.03em'}}
 ${CSS}</style>
 </head>
 <body>
@@ -117,6 +118,9 @@ function signUp({ base, page, every }: NewsView): string {
 
 const storyId = (n: number) => `story-${n + 1}`
 const ALSO = 'also'
+
+/** Which kind of issue it is: its icon and name */
+const seriesOf = ({ base }: NewsView, { series }: PublishedIssue, tag = 'p') => (series ? `<${tag} class="series">${series.icon ? `<img src="${esc(`${base}${series.icon}`)}" alt="" width="44" height="44">` : ''}${esc(series.name)}</${tag}>` : '')
 
 /** When it went out, and what an extra issue is called */
 const dated = ({ at, label }: PublishedIssue) => `${date(at)}${label ? `, ${esc(label)}` : ''}`
@@ -175,11 +179,11 @@ export function renderPage(view: NewsView, issues: PublishedIssue[]): string {
   const body = [
     `<section class="w hero${list ? '' : ' one'}"><div><h1>${esc(name)}</h1><p class="lead">${esc(intro)}</p>${signUp(view)}</div>${list}</section>`,
     latest
-      ? `<section class="latest"><div class="w"><div><p class="date">${latest.label ? esc(latest.label) : 'Latest issue'}, ${date(latest.at)}</p><h2>${esc(latest.headline)}</h2><p class="under">${esc(latest.intro)}</p><a class="btn" href="${esc(`${base}/${latest.slug}`)}">Read this issue</a></div><ul>${partsOf(latest).map((i, n) => `<li>${a(`${base}/${latest.slug}#${storyId(n)}`, i.title)}</li>`).join('')}</ul></div></section>`
+      ? `<section class="latest"><div class="w"><div>${seriesOf(view, latest)}<p class="date">${latest.label ? esc(latest.label) : 'Latest issue'}, ${date(latest.at)}</p><h2>${esc(latest.headline)}</h2><p class="under">${esc(latest.intro)}</p><a class="btn" href="${esc(`${base}/${latest.slug}`)}">Read this issue</a></div><ul>${partsOf(latest).map((i, n) => `<li>${a(`${base}/${latest.slug}#${storyId(n)}`, i.title)}</li>`).join('')}</ul></div></section>`
       : '',
     `<section class="w how${photo ? '' : ' one'}">${photo ? `<img src="${esc(`${base}/${photo}`)}" alt="${esc(page.author)}" width="200" height="200">` : ''}<div><h2>Who picks the stories</h2>${who}${typed(page.how || defaults.how)}</div></section>`,
     past.length > 0
-      ? `<section class="w past"><h2>Past issues</h2>${past.slice(0, RECENT).map((i) => `<a href="${esc(`${base}/${i.slug}`)}"><span>${dated(i)}</span><h3>${esc(i.headline)}</h3></a>`).join('')}${hasArchive(issues) ? archiveLink(view) : ''}</section>`
+      ? `<section class="w past"><h2>Past issues</h2>${past.slice(0, RECENT).map((i) => `<a href="${esc(`${base}/${i.slug}`)}"><span>${dated(i)}${seriesOf(view, i, 'b')}</span><h3>${esc(i.headline)}</h3></a>`).join('')}${hasArchive(issues) ? archiveLink(view) : ''}</section>`
       : '',
   ].join('\n')
   return shell(view, { title: name, description: intro }, body)
@@ -196,7 +200,7 @@ export function renderArchive(view: NewsView, issues: PublishedIssue[]): string 
   const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
   const row = (issue: PublishedIssue) => {
     const { slug, at, label, headline } = issue
-    return `<li class="issue"><span>${day(at)}${label ? `, ${esc(label)}` : ''}</span><div><h3>${a(`${base}/${slug}`, headline)}</h3><ul>${partsOf(issue).map((i, n) => `<li>${a(`${base}/${slug}#${storyId(n)}`, i.title)}</li>`).join('')}</ul></div></li>`
+    return `<li class="issue"><span>${day(at)}${label ? `, ${esc(label)}` : ''}${seriesOf(view, issue, 'b')}</span><div><h3>${a(`${base}/${slug}`, headline)}</h3><ul>${partsOf(issue).map((i, n) => `<li>${a(`${base}/${slug}#${storyId(n)}`, i.title)}</li>`).join('')}</ul></div></li>`
   }
   const body = `<section class="w archive"><p class="date">${a(base, name)}</p><h1>All issues</h1>
 ${issues.length === 0 ? '<p class="lead">There are no issues yet.</p>' : [...months].map(([month, list]) => `<div class="month"><h2>${month}</h2><ul>${list.map(row).join('')}</ul></div>`).join('\n')}
@@ -262,13 +266,14 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, issues: Publi
     '@type': 'Article',
     headline: issue.headline,
     description: issue.intro,
+    ...(issue.series ? { articleSection: issue.series.name } : {}),
     datePublished: issue.at,
     ...(issue.editedAt ? { dateModified: issue.editedAt } : {}),
     mainEntityOfPage: `${base}${path}`,
     ...(page.author ? { author: { '@type': 'Person', name: page.author } } : {}),
     ...(company ? { publisher: { '@type': 'Organization', name: company } } : {}),
   }
-  const body = `<article><p class="date">${issue.label ? `${esc(issue.label)}, ${date(issue.at)}` : `${a(base, name)}, ${dated(issue)}`}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}${correctionNote(issue)}
+  const body = `<article>${seriesOf(view, issue)}<p class="date">${issue.label ? `${esc(issue.label)}, ${date(issue.at)}` : `${a(base, name)}, ${dated(issue)}`}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}${correctionNote(issue)}
 ${issue.topic ? topicBody(view, issue.topic, take) : [take, ...stories].join('\n')}
 ${issue.also.length > 0 ? `<section class="story" id="${ALSO}"><h2>Also worth knowing</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
 <div class="end"><h2>Get the next one by email</h2>${signUp(view)}</div>

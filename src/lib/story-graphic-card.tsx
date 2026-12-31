@@ -6,10 +6,10 @@ import { textOn } from './digest'
 import { ICONS, type Icon } from './graphic-icons'
 import type { Graphic } from './story-graphic'
 
-/** Twice the size it is shown at, so it is sharp on phones */
+/** Shown at about a third of this on a phone, which is where most people read it. Words below 44 are too small to read there. */
 const WIDTH = 1088
 const INK = '#141414'
-const HEIGHTS: Record<Graphic['kind'], number> = { swap: 600, sum: 500, share: 440, figure: 440 }
+const HEIGHTS: Record<Graphic['kind'], number> = { swap: 600, sum: 540, share: 480, figure: 500 }
 
 const fonts = Promise.all(
   ([500, 700] as const).map(async (weight) => ({ name: 'Inter', weight, style: 'normal' as const, data: await readFile(join(process.cwd(), `src/lib/fonts/inter-${weight}.woff`)) })),
@@ -23,7 +23,7 @@ function Picture({ src, width, height }: { src: string; width: number; height: n
   return <img src={src} width={width} height={height} />
 }
 
-const Drawn = ({ icon, size, color, weight = 1.4 }: { icon: Icon; size: number; color: string; weight?: number }) => (
+export const Drawn = ({ icon, size, color, weight = 1.4 }: { icon: Icon; size: number; color: string; weight?: number }) => (
   <Picture src={svg(ICONS[icon], '0 0 24 24', lines(color, weight))} width={size} height={size} />
 )
 
@@ -51,7 +51,7 @@ function layout(g: Graphic, brand: string): ReactNode {
         <div style={{ display: 'flex', width: '100%', height: '100%', ...quiet }}>
           <div style={{ width: 380, padding: '52px 24px 52px 52px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', height: 300, alignItems: 'center' }}><CrossedOut icon={g.not.icon} size={208} color={INK} behind={quiet.background} /></div>
-            <div style={{ display: 'flex', fontSize: 40, lineHeight: 1.2 }}>{g.not.label}</div>
+            <div style={{ display: 'flex', fontSize: 44, lineHeight: 1.15 }}>{g.not.label}</div>
           </div>
           <div style={{ flex: 1, padding: 52, borderRadius: '40px 0 0 40px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', ...strong }}>
             <div style={{ display: 'flex', height: 300, alignItems: g.but.rising ? 'flex-end' : 'center' }}>
@@ -78,7 +78,7 @@ function layout(g: Graphic, brand: string): ReactNode {
                 {i > 0 && <div style={{ display: 'flex', width: 36, height: 128, alignItems: 'center', justifyContent: 'center', fontSize: 72, fontWeight: 700 }}>{op === '+' ? '+' : '\u2212'}</div>}
                 <div style={{ width: cell, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <Drawn icon={icon} size={128} color={INK} />
-                  <div style={{ display: 'flex', justifyContent: 'center', textAlign: 'center', marginTop: 20, fontSize: 38, lineHeight: 1.15 }}>{label}</div>
+                  <div style={{ display: 'flex', justifyContent: 'center', textAlign: 'center', marginTop: 20, fontSize: g.parts.length > 3 ? 38 : 44, lineHeight: 1.15 }}>{label}</div>
                 </div>
               </div>
             ))}
@@ -100,7 +100,7 @@ function layout(g: Graphic, brand: string): ReactNode {
           />
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', marginLeft: 60 }}>
             <div style={{ display: 'flex', fontSize: 168, fontWeight: 700, lineHeight: 1, letterSpacing: '-0.05em' }}>{`${g.percent}%`}</div>
-            <div style={{ display: 'flex', marginTop: 20, fontSize: 40, lineHeight: 1.25 }}>{g.label}</div>
+            <div style={{ display: 'flex', marginTop: 20, fontSize: 46, lineHeight: 1.2 }}>{g.label}</div>
           </div>
         </div>
       )
@@ -109,7 +109,7 @@ function layout(g: Graphic, brand: string): ReactNode {
         <div style={{ display: 'flex', width: '100%', height: '100%', alignItems: 'center', justifyContent: 'space-between', padding: '44px 60px', ...bright }}>
           <div style={{ width: 660, display: 'flex', flexDirection: 'column' }}>
             <div style={{ display: 'flex', fontSize: Math.min(200, Math.floor(1000 / g.figure.length)), fontWeight: 700, lineHeight: 1, letterSpacing: '-0.05em' }}>{g.figure}</div>
-            <div style={{ display: 'flex', marginTop: 22, fontSize: 40, lineHeight: 1.25 }}>{g.label}</div>
+            <div style={{ display: 'flex', marginTop: 22, fontSize: 46, lineHeight: 1.2 }}>{g.label}</div>
           </div>
           <Drawn icon={g.icon} size={270} color={bright.color} weight={1.1} />
         </div>
@@ -122,5 +122,18 @@ export async function drawGraphic(g: Graphic, brand: string): Promise<ArrayBuffe
   return new ImageResponse(
     <div style={{ display: 'flex', width: '100%', height: '100%', borderRadius: 32, overflow: 'hidden', fontFamily: 'Inter', fontWeight: 500 }}>{layout(g, brand)}</div>,
     { width: WIDTH, height: HEIGHTS[g.kind], fonts: await fonts },
+  ).arrayBuffer()
+}
+
+/** Shown at 44 pixels, so this is sharp on any phone */
+const ICON_WIDTH = 132
+
+/** One icon on a block of colour, to go beside a name */
+export async function drawIcon(icon: Icon, brand: string): Promise<ArrayBuffer> {
+  return new ImageResponse(
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', borderRadius: 30, background: brand }}>
+      <Drawn icon={icon} size={82} color={textOn(brand)} weight={1.8} />
+    </div>,
+    { width: ICON_WIDTH, height: ICON_WIDTH },
   ).arrayBuffer()
 }

@@ -15,7 +15,7 @@ import { inputs, settings, signals, syntheses, type Synthesis } from './schema'
 import { WEEK } from './quarter'
 import { newsStart, nextIssue } from './send-time'
 import { ARTICLE_SOURCES } from './source-roles'
-import { storyExtras, topicPicture } from './story-pictures'
+import { seriesMark, storyExtras, topicPicture } from './story-pictures'
 import { isTopicWeek, needsTopic, type TopicIssue } from './topic-issue'
 import { asNewsletter, type ExtraIssue } from './extra-store'
 
@@ -83,9 +83,9 @@ export async function publicLinks(newsletter: { items: { market: string[] }[]; a
   )
 }
 
-async function linksFor(newsletter: Newsletter, design: EmailDesign, base: string): Promise<Pick<NewsletterContent, 'links' | 'extras' | 'picture'>> {
+async function linksFor(newsletter: Newsletter, design: EmailDesign, base: string): Promise<Pick<NewsletterContent, 'links' | 'extras' | 'picture' | 'series'>> {
   // Its links are in the text
-  if (isTopicWeek(newsletter)) return { links: new Map(), picture: topicPicture(newsletter.issue, design, base) }
+  if (isTopicWeek(newsletter)) return { links: new Map(), picture: topicPicture(newsletter.issue, design, base), series: seriesMark(newsletter.issue, design, base) }
   const [links, extras] = await Promise.all([publicLinks(newsletter), storyExtras(newsletter, design, base)])
   return { links, extras }
 }

@@ -27,12 +27,13 @@ vi.mock('@/lib/db', () => ({
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme', productContext: 'SECRET ROADMAP' }) }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({ generateText }) }))
 vi.mock('@/lib/product-pages', () => ({ helpPages }))
-const rhythm = vi.hoisted(() => ({ every: 1, start: '', postDays: [] as number[] }))
+const rhythm = vi.hoisted(() => ({ every: 1, start: '', postDays: [] as number[], series: [] as object[] }))
 vi.mock('@/lib/weekly-email', () => ({ publicLinks, getEmailLogo, getEmailDesign: async () => ({ look: { color: '#4f46e5', logo: true }, newsletter: { ...rhythm, socials: { linkedin: '' } } }) }))
 vi.mock('@/lib/who-to-tag', async (original) => ({ ...(await original<object>()), findTags }))
 
 const draftOf = vi.hoisted(() => ({ run: null as string | null }))
-vi.mock('@/lib/page-store', () => ({ draftRun: async () => draftOf.run }))
+const web = vi.hoisted(() => ({ page: { on: false, address: '' }, saved: {} as object }))
+vi.mock('@/lib/page-store', () => ({ draftRun: async () => draftOf.run, getPage: async () => web.page, getSavedIssue: async () => web.saved }))
 
 import { drawLinkedInImage, editLinkedInPost, getLinkedInPosts, writeLinkedInPost } from '@/lib/linkedin-post'
 
@@ -289,6 +290,57 @@ describe('LinkedIn post', () => {
     await expect(writeLinkedInPost('ethan', 'me', choose(1, 'run-0'))).rejects.toThrow('newer newsletter')
     await expect(writeLinkedInPost('ethan', 'me', choose(3))).rejects.toThrow('newer newsletter')
     expect(generateText).not.toHaveBeenCalled()
+  })
+
+  describe('leading readers to the issue', () => {
+    afterEach(() => {
+      Object.assign(web, { page: { on: false, address: '' }, saved: {} })
+      rhythm.series = []
+    })
+    const series = { id: 'money', name: 'Finance', about: '', icon: 'coins', color: '#ffcc00' }
+    const theme = (series?: string) => {
+      const next = run('run-1')
+      Object.assign(next.overview.newsletter, { format: 'topic', issue: { headline: 'Build or buy?', intro: 'I', story: '## One\n\nA\n\n## Two\n\nB', nearby: '', moment: '', market: ['a'], sources: [], writtenAt: 'w', series } })
+      runs.splice(0, 1, next)
+    }
+    const system = () => generateText.mock.lastCall![0].system
+
+    it('gives a first comment with its address, once it has one', async () => {
+      theme()
+      const link = async () => (await getLinkedInPosts('ethan')).issueLink
+      expect(await link()).toBeNull()
+      expect((await writeLinkedInPost('ethan', 'me')).post).not.toHaveProperty('linked')
+      expect(system()).toContain("don't mention the newsletter")
+
+      web.page = { on: true, address: 'https://acme.example/news' }
+      expect(await link()).toEqual({ comment: null, from: null })
+      expect((await writeLinkedInPost('ethan', 'me')).post.linked).toBe(true)
+      expect(system()).toContain('one of 2 points')
+
+      const page = { slug: '2027-01-05-build', headline: 'Build, or buy?', at: '2020-01-01T00:00:00Z' }
+      web.saved = { page }
+      expect(await link()).toEqual({ comment: 'This is one of 2 points in \u201cBuild, or buy?\u201d. Read them all:\nhttps://acme.example/news/2027-01-05-build\n\nGet the next one by email:\nhttps://acme.example/news', from: null })
+      web.saved = { page: { ...page, at: '2999-01-01T00:00:00Z' } }
+      expect((await link())!.from).toBe('2999-01-01T00:00:00Z')
+      // Someone took it off the page
+      web.saved = { off: true }
+      expect(await link()).toBeNull()
+    })
+
+    it('has the colour of its series, whatever was picked for an earlier issue', async () => {
+      await writeLinkedInPost('ethan', 'me')
+      await editLinkedInPost('ethan', 'run-1', 'me', { ...edit('Mine'), color: '#ffffff' })
+      rhythm.series = [series]
+      theme('money')
+      expect(await getLinkedInPosts('ethan')).toMatchObject({ series: 'Finance', brandColor: '#ffcc00' })
+      expect((await writeLinkedInPost('ethan', 'me')).post.image.color).toBeUndefined()
+      expect(await drawLinkedInImage('ethan', 'me')).not.toBeNull()
+      // Within the issue, the pick stays
+      await editLinkedInPost('ethan', (await getLinkedInPosts('ethan')).synthesisId!, 'me', { ...edit('Mine'), color: '#141414' })
+      expect((await writeLinkedInPost('ethan', 'me')).post.image.color).toBe('#141414')
+      theme('gone')
+      expect(await getLinkedInPosts('ethan')).toMatchObject({ series: null, brandColor: '#4f46e5' })
+    })
   })
 
   it('draws a PNG card, also when the logo is broken', async () => {

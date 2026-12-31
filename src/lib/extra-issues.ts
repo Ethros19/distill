@@ -6,7 +6,7 @@ import { followBroadcast, matchSent } from './issues'
 import type { LLMProvider } from './llm/provider'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import {
-  NewsletterError, REPLACED_ISSUE, broadcastName, broadcastOf, call, connect, draftView, ensureSegment, find, fromFile, isSettled, lastSignoff, publishSent, sendApproved, sendTest, signer, updatePage, voice, withPicture, withWords,
+  NewsletterError, REPLACED_ISSUE, broadcastName, broadcastOf, call, connect, draftView, ensureSegment, find, fromFile, isSettled, lastSignoff, publishSent, sendApproved, sendTest, signer, updatePage, voice, withPicture, withSeries, withWords,
   type Broadcast, type PictureChange, type Review,
 } from './newsletter'
 import { dropIssue, getSavedIssue, saveIssue, type SavedIssue } from './page-store'
@@ -146,7 +146,7 @@ async function writeInto(id: string, origin: string, write: (known: Voice, provi
     const issue = await write(known, provider)
     // Writing takes a few minutes, and it may have gone out meanwhile
     await open(id)
-    await saveContent(id, before?.savedAt ?? null, { ...issue, moment: before?.moment ?? '', signoff })
+    await saveContent(id, before?.savedAt ?? null, { ...issue, series: before?.series, moment: before?.moment ?? '', signoff })
   } catch (error) {
     if (error instanceof TopicError) throw new NewsletterError(error.message)
     throw error
@@ -179,6 +179,13 @@ export async function changeExtraPicture(id: string, change: PictureChange, was:
   await follow(id, origin)
 }
 
+export async function changeExtraSeries(id: string, series: string | null, was: string, origin: string): Promise<void> {
+  const { issue } = await open(id)
+  if (!issue || issue.savedAt !== was) throw new NewsletterError(REPLACED_ISSUE)
+  await saveContent(id, was, await withSeries(issue, series))
+  await follow(id, origin)
+}
+
 /** The author's own words. Empty takes them out. */
 export async function saveExtraTake(id: string, take: string, origin: string, by: { id: string; name: string } | null, heading: string): Promise<void> {
   await open(id)
@@ -199,8 +206,11 @@ export async function approveExtra(id: string, version: string, at?: string): Pr
   const extra = await getExtra(id)
   if (!extra) throw new NewsletterError(MISSING)
   const { resend } = await connect()
-  const [broadcast, saved] = await Promise.all([broadcastFor(extra), getSavedIssue(id)])
-  await sendApproved(resend, broadcast, version, extra.version !== versionFor(extra, saved), at)
+  const behind = async () => {
+    const [now, saved] = await Promise.all([getExtra(id), getSavedIssue(id)])
+    return !now || now.version !== versionFor(now, saved)
+  }
+  await sendApproved(resend, await broadcastFor(extra), version, behind, at)
   // It is on its way, whatever happens to the record of it
   await updatePage(() => changeExtra(id, (now) => ({ ...now, approvedAt: new Date().toISOString(), goesAt: at })))
   await publishSent(id, at)

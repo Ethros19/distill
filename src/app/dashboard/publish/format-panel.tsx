@@ -3,10 +3,13 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import type { Week } from '@/lib/newsletter'
+import type { SeriesOption } from '@/lib/series'
 import type { Format } from '@/lib/topic-issue'
 import { PRIMARY, SECONDARY, type Act } from './act'
 import { LoadIssue } from './load-issue'
+import { SeriesTag } from '../components/series-tile'
 import { Note } from './note'
+import { SeriesChoice } from './series-choice'
 import { Ideas, Options, TopicBox, TwoColumns, WRITING } from './start-parts'
 
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
@@ -16,22 +19,26 @@ const FORMATS: { value: Format; title: string; text: string }[] = [
   { value: 'survey', title: 'Survey of the news', text: 'Several stories in short.' },
 ]
 
-/** What this issue is: its format and, for one story, which one */
-export function FormatPanel({ week, act }: { week: Week; act: Act }) {
+/** What this issue is: its format and, for one story, which one. due: the series whose turn it is. */
+export function FormatPanel({ week, series, due, act }: { week: Week; series: SeriesOption[]; due: string | null; act: Act }) {
   const { busy, doing } = act
   const { issue, topics, format } = week
   /** Choosing again when there is an issue already */
   const [choosing, setChoosing] = useState(false)
   const [topic, setTopic] = useState('')
+  /** Undefined until someone picks one */
+  const [picked, setPicked] = useState<string | null>()
+  const inSeries = picked === undefined ? issue?.series ?? due : picked
   const open = format === 'topic' && (!issue || choosing)
   const writing = busy && doing === 'write'
 
   async function write() {
     // One that was changed is no longer about the articles it came from
     const articles = topics.find((t) => t.topic === topic)?.market ?? []
-    if (await act.run('write', { action: 'write', topic: topic.trim(), articles }, 'Written. Read it, then add your take.')) {
+    if (await act.run('write', { action: 'write', topic: topic.trim(), articles, series: inSeries }, 'Written. Read it, then add your take.')) {
       setChoosing(false)
       setTopic('')
+      setPicked(undefined)
     }
   }
 
@@ -55,6 +62,7 @@ export function FormatPanel({ week, act }: { week: Week; act: Act }) {
     return (
       <section aria-label="Start this issue" className="overflow-hidden rounded-xl border border-edge bg-panel">
         <TwoColumns left={<>{formats}{foot}</>}>
+          <SeriesChoice id="write-series" series={series} value={inSeries} busy={busy} onChange={setPicked} />
           <TopicBox topic={topic} setTopic={setTopic} busy={busy} button={writing ? 'Writing\u2026' : issue ? 'Write this one instead' : 'Write this issue'} write={write} />
           {issue && (
             <div className="space-y-3">
@@ -71,11 +79,15 @@ export function FormatPanel({ week, act }: { week: Week; act: Act }) {
             ideas={topics.map((t) => ({
               key: t.topic,
               topic: t.topic,
+              tag: t.series && <SeriesTag series={series.find((s) => s.id === t.series)} />,
               why: t.why,
               more: t.articles.length > 0 && <>From {t.articles.map((a, n) => <span key={a.url}>{n > 0 && ', '}<a href={a.url} target="_blank" rel="noreferrer" title={a.title} className={LINK}>{a.label}</a></span>)}</>,
             }))}
             topic={topic}
-            pick={setTopic}
+            pick={(topic) => {
+              setTopic(topic)
+              setPicked(topics.find((t) => t.topic === topic)?.series ?? null)
+            }}
             busy={busy}
           >
             {act.note?.bad && <div className="mt-3"><Note note={act.note} at="topics" /></div>}

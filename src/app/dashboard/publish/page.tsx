@@ -7,8 +7,12 @@ import { getCurrentAccess } from '@/lib/current-access'
 import { listExtras, unsentExtras } from '@/lib/extra-issues'
 import { GONE, getStoryPictures, getWeek, isSettled } from '@/lib/newsletter'
 import { listIssues, pageBehind } from '@/lib/issues'
+import { listKept, seriesToWrite } from '@/lib/kept-issues'
 import { readNext } from '@/lib/next-store'
+import { pointsOf } from '@/lib/topic-issue'
 import { draftRun, getPage } from '@/lib/page-store'
+import { inTurn, seriesOptions } from '@/lib/series'
+import { pastSeries } from '@/lib/series-store'
 import { getEmailDesign } from '@/lib/weekly-email'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
@@ -29,12 +33,15 @@ export default async function NewsletterPage() {
   if ('problem' in result) {
     return <Problem text={result.problem} integrations={hasRole(access.role, 'accountAdmin')} />
   }
-  const [week, next, extras, { newsletter: { every, start } }] = await Promise.all([getWeek(), readNext(), listExtras(), getEmailDesign()])
+  const [week, next, kept, extras, design, past] = await Promise.all([getWeek(), readNext(), listKept(), listExtras(), getEmailDesign(), pastSeries()])
+  const { every, start, format, series } = design.newsletter
   const { draft } = result.review
   // Once it has gone out, its pictures can't change
   const pictures = !draft || draft.status === 'draft' ? await getStoryPictures(draft?.html ?? null) : null
   // Without a draft there is no telling whether it was sent. After the review, which brings the page in step with a newsletter that went out
   const [issues, current] = await Promise.all([listIssues(), draftRun()])
+  const due = inTurn(series, past)[0]?.id ?? null
+  const [another] = await seriesToWrite(true)
   const behind = await pageBehind(isSettled(draft?.status ?? GONE))
 
   return (
@@ -44,11 +51,13 @@ export default async function NewsletterPage() {
     <NewsletterReview
       review={result.review}
       rhythm={{ every, start }}
+      series={{ all: seriesOptions(design), due, another: another?.id ?? null }}
       sends={extras.flatMap(({ label, at }) => (at ? [{ name: label, at }] : []))}
       pictures={pictures}
       week={week}
       last={issues.find((i) => i.id === (current ?? week?.id))?.last}
-      next={next?.issue.headline ?? null}
+      next={next && { headline: next.issue.headline, topic: next.issue.topic, series: next.issue.series, points: pointsOf(next.issue).length }}
+      kept={format === 'topic' || kept.length > 0 ? kept : null}
       people={people}
       you={access.userId}
       yourEmail={access.email}

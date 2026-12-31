@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { Review } from '@/lib/newsletter'
+import { ScreenFrame } from '../components/screen-frame'
 import { PRIMARY, SECONDARY, type Act } from './act'
 import { Ask } from './ask'
 import { Note } from './note'
@@ -31,7 +32,7 @@ export function Preview({ draft, empty, refresh, step, setStep, act }: { draft: 
         <Note note={act.note} at="preview" />
       </div>
       {draft?.html ? (
-        <iframe title="Newsletter preview" sandbox="" srcDoc={draft.html} className="block h-[75vh] w-full bg-white lg:h-[calc(100vh-15.5rem)] lg:min-h-96" />
+        <ScreenFrame title="Newsletter preview" html={draft.html} height="h-[75vh] lg:h-[calc(100vh-18.5rem)] lg:min-h-96" />
       ) : (
         <p className="p-8 text-center text-sm text-dim">{draft ? 'Open it in Resend to read it.' : empty}</p>
       )}

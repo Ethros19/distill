@@ -58,9 +58,12 @@ vi.mock('@/lib/account-impact', () => ({
 }))
 
 const { mockFormat, mockSuggestTopics } = vi.hoisted(() => ({ mockFormat: vi.fn(() => 'survey'), mockSuggestTopics: vi.fn(async (): Promise<unknown> => []) }))
-const rhythm = vi.hoisted(() => ({ every: 1, start: '' }))
+const rhythm = vi.hoisted(() => ({ every: 1, start: '', series: [] as object[] }))
+vi.mock('@/lib/series-store', () => ({ pastSeries: async () => ['money'] }))
 vi.mock('@/lib/earlier-news', () => ({ earlierNews: async () => null }))
 vi.mock('@/lib/weekly-email', () => ({ getEmailDesign: async () => ({ newsletter: { ...rhythm, format: mockFormat() } }) }))
+const mockAllKept = vi.hoisted(() => vi.fn(async () => [{ issue: { topic: 'Waiting' } }]))
+vi.mock('@/lib/kept-store', () => ({ allKept: mockAllKept }))
 vi.mock('@/lib/topic-writer', () => ({ suggestTopics: mockSuggestTopics }))
 
 const { mockMatchRelatedWork } = vi.hoisted(() => ({ mockMatchRelatedWork: vi.fn(async (): Promise<string[][]> => []) }))
@@ -301,16 +304,18 @@ describe('runSynthesis', () => {
         mockFormat.mockReturnValueOnce('topic')
         mockSuggestTopics.mockClear()
         const nextWeek = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)
-        Object.assign(rhythm, { every: 2, start: due ? new Date().toISOString().slice(0, 10) : nextWeek })
+        Object.assign(rhythm, { series: [{ id: 'money' }, { id: 'news' }], every: 2, start: due ? new Date().toISOString().slice(0, 10) : nextWeek })
         try {
           await runSynthesis()
         } finally {
-          Object.assign(rhythm, { every: 1, start: '' })
+          Object.assign(rhythm, { every: 1, start: '', series: [] })
         }
         const { overview } = mockValues.mock.calls[0][0]
         expect(overview.items).toHaveLength(1)
         expect('newsletter' in overview).toBe(due)
         expect(mockSuggestTopics).toHaveBeenCalledTimes(due ? 1 : 0)
+        // Not one that is written already
+        if (due) expect(mockSuggestTopics).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ turnedDown: ['Waiting'], series: [{ id: 'news' }, { id: 'money' }] }))
       })
 
       it('keeps the signals when the overview fails', async () => {

@@ -9,6 +9,7 @@ import { getSent, sentProblem, type SentIssue } from '@/lib/sent-issues'
 import { IssueNav } from '../../issue-nav'
 import { Problem } from '../../review'
 import { SentAt } from '../sent-at'
+import { ScreenFrame } from '../../../components/screen-frame'
 
 export const metadata: Metadata = { title: 'Sent newsletter | Distill' }
 
@@ -37,7 +38,7 @@ export default async function SentIssuePage({ params }: { params: Promise<{ id: 
           <p className="min-w-0 break-words text-dim">From {issue.from}</p>
           <a href={`https://resend.com/broadcasts/${encodeURIComponent(issue.id)}`} target="_blank" rel="noreferrer" className="text-accent hover:text-ink">Open in Resend</a>
         </div>
-        {issue.html ? <iframe title="The email as it was sent" sandbox="" srcDoc={issue.html} className="block h-[75vh] w-full bg-white" /> : <p className="p-8 text-center text-sm text-dim">Open it in Resend to read it.</p>}
+        {issue.html ? <ScreenFrame title="The email as it was sent" html={issue.html} height="h-[75vh]" /> : <p className="p-8 text-center text-sm text-dim">Open it in Resend to read it.</p>}
       </section>
     </div>
   )

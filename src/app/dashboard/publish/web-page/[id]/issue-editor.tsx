@@ -7,6 +7,7 @@ import { RichTextEditor } from '../../../components/rich-text-editor'
 import { PRIMARY, SECONDARY } from '../../act'
 import { Note, type NoteState } from '../../note'
 import { useKept } from '../../use-kept'
+import { ScreenFrame } from '../../../components/screen-frame'
 
 const FIELD = 'field-sizing-content block w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm font-normal leading-relaxed text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 const REMOVE = 'py-1 text-sm text-dim hover:text-sig-high'
@@ -234,7 +235,7 @@ export function IssueEditor({ id, issue, address }: { id: string; issue: Publish
         <section aria-label="Preview" className="overflow-hidden rounded-xl border border-edge bg-panel lg:sticky lg:top-28">
           <p className="border-b border-edge px-4 py-3 text-sm font-medium text-ink">Preview</p>
           {previewError && <p role="alert" className="px-4 py-3 text-sm text-sig-high">{previewError}</p>}
-          <iframe title="Issue preview" sandbox="" srcDoc={html} className="block h-[75vh] w-full bg-white lg:h-[calc(100vh-14rem)] lg:min-h-96" />
+          <ScreenFrame title="Issue preview" html={html} height="h-[75vh] lg:h-[calc(100vh-17rem)] lg:min-h-96" />
         </section>
       </div>
     </div>

@@ -88,7 +88,7 @@ interface Editor {
 }
 
 /** others: the stories that the other posts in this voice are about. onKept: told what was saved. */
-function LinkedInPost({ ref, synthesisId, stories, cut, points, suggested: savedSuggestion, slot, posts: saved, others, onKept, voice, setVoice, writing, setWriting, comments, companyName, companyPage, brandColor, asCompany }: Omit<LinkedInPosts, 'plan'> & {
+function LinkedInPost({ ref, synthesisId, stories, cut, points, suggested: savedSuggestion, slot, posts: saved, others, onKept, voice, setVoice, writing, setWriting, comments, issueLink, series, companyName, companyPage, brandColor, asCompany }: Omit<LinkedInPosts, 'plan'> & {
   ref: Ref<Editor>
   slot: number
   suggested: number | null
@@ -117,7 +117,8 @@ function LinkedInPost({ ref, synthesisId, stories, cut, points, suggested: saved
   const name = companyName ?? 'the company'
   const open = voice === 'company' && companyPage ? companyPage : FEED
   const story = choice ?? (post?.story || suggested)
-  const comment = post ? comments[post.story - 1] : null
+  const product = post ? comments[post.story - 1] : null
+  const comment = post ? [issueLink?.comment, product].filter(Boolean).join('\n\n') : ''
   const over = post ? post.text.length - POST_MAX : 0
 
   function clear() {
@@ -308,12 +309,20 @@ function LinkedInPost({ ref, synthesisId, stories, cut, points, suggested: saved
                 </div>
               )}
 
-              {comment && (
+              {(comment || issueLink || post.linked) && (
                 <div className="space-y-2 rounded-lg bg-panel-alt p-4 text-sm">
-                  <p className="font-medium text-ink">Suggested first comment</p>
-                  <p className="text-dim">Your product answers this story. The post doesn&apos;t mention it, so you can add this under it if you want to.</p>
-                  <p className="whitespace-pre-line break-words text-ink">{comment}</p>
-                  <button type="button" onClick={copyComment} className={SECONDARY}>Copy comment</button>
+                  <p className="font-medium text-ink">First comment</p>
+                  {(issueLink || post.linked) && (
+                    <p className="text-dim" suppressHydrationWarning>
+                      {post.linked && 'The post says that the link to the whole issue is here. '}
+                      {issueLink?.comment
+                        ? <>Add this right after you post.{issueLink.from && ` The issue goes on your web page on ${dayLabel(new Date(issueLink.from))}, so post after that.`}</>
+                        : issueLink ? 'It shows once the issue has been sent or is on your web page.' : "But the issue isn't on your web page, so there is nothing to link to. Take that sentence out, or write a new version."}
+                    </p>
+                  )}
+                  {product && <p className="text-dim">Your product answers this story. The post doesn&apos;t mention it, so you can {issueLink ? 'leave that part out' : 'add this under it if you want to'}.</p>}
+                  {comment && <p className="whitespace-pre-line break-words text-ink">{comment}</p>}
+                  {comment && <button type="button" onClick={copyComment} className={SECONDARY}>Copy comment</button>}
                   <Note note={note} at="comment" />
                 </div>
               )}
@@ -331,7 +340,7 @@ function LinkedInPost({ ref, synthesisId, stories, cut, points, suggested: saved
               <div role="group" aria-label="Image colour">
                 <p className="text-xs font-medium text-dim">Colour</p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                  {[{ label: 'Brand colour', color: undefined }, ...PLAIN].map(({ label, color }) => (
+                  {[{ label: series ? `Colour of ${series}` : 'Brand colour', color: undefined }, ...PLAIN].map(({ label, color }) => (
                     <button
                       key={label}
                       type="button"

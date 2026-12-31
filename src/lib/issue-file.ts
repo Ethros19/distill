@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { TAKE_MAX } from './newsletter-page'
+import { SeriesId } from './series'
 import { MARKDOWN_PARTS, TOPIC_MAX, TopicWordsSchema, type TopicWords } from './topic-issue'
 
 /** An issue written outside Distill. Safe to import from client components. */
@@ -12,6 +13,8 @@ export const LOADED_PICTURE = /\(picture:([\w-]{1,60})\)/g
 export const IssueFileSchema = TopicWordsSchema.extend({
   distill: z.literal('issue', "This isn't a Distill issue file."),
   topic: z.string().trim().max(TOPIC_MAX).default(''),
+  /** The id of its series, which another Distill doesn't have */
+  series: SeriesId.optional(),
   takeHeading: z.string().trim().max(120).default(''),
   take: z.string().trim().max(TAKE_MAX).default(''),
   /** The picture under the opening, by name */
@@ -24,8 +27,8 @@ export type IssueFile = z.infer<typeof IssueFileSchema>
 const OWN_PICTURE = /\(\/product-picture\/([0-9a-f]{32})\)/g
 
 /** The same file from an issue in Distill, so it can be loaded again another week. fetchPicture: gives a picture as a data: address. */
-export async function toIssueFile(issue: { words: TopicWords; topic: string; take: string; takeHeading: string; picture?: { src: string; alt: string } }, fetchPicture: (src: string) => Promise<string>): Promise<IssueFile> {
-  const { words, topic, take, takeHeading, picture } = issue
+export async function toIssueFile(issue: { words: TopicWords; topic: string; series?: string; take: string; takeHeading: string; picture?: { src: string; alt: string } }, fetchPicture: (src: string) => Promise<string>): Promise<IssueFile> {
+  const { words, topic, series, take, takeHeading, picture } = issue
   const names = new Map<string, string>()
   const carry = (text: string) =>
     text.replace(OWN_PICTURE, (_, id: string) => {
@@ -38,7 +41,7 @@ export async function toIssueFile(issue: { words: TopicWords; topic: string; tak
   if (picture) names.set(picture.src, names.get(picture.src) ?? 'cover')
   const pictures: Record<string, string> = {}
   for (const [src, name] of names) pictures[name] = await fetchPicture(src)
-  const file = IssueFileSchema.safeParse({ distill: 'issue', ...words, ...parts, topic, take: own, takeHeading: own ? takeHeading : '', ...(picture ? { picture: { name: names.get(picture.src)!, alt: picture.alt.slice(0, 300) } } : {}), pictures })
+  const file = IssueFileSchema.safeParse({ distill: 'issue', ...words, ...parts, topic, ...(series ? { series } : {}), take: own, takeHeading: own ? takeHeading : '', ...(picture ? { picture: { name: names.get(picture.src)!, alt: picture.alt.slice(0, 300) } } : {}), pictures })
   if (!file.success) throw new Error(file.error.issues[0].message)
   return file.data
 }
@@ -46,6 +49,7 @@ export async function toIssueFile(issue: { words: TopicWords; topic: string; tak
 /** What the browser sends once the pictures are saved */
 export const LoadedIssueSchema = TopicWordsSchema.extend({
   topic: IssueFileSchema.shape.topic,
+  series: IssueFileSchema.shape.series,
   takeHeading: IssueFileSchema.shape.takeHeading,
   take: IssueFileSchema.shape.take,
   photo: z.string().regex(/^[0-9a-f]{32}$/).nullish(),

@@ -76,8 +76,11 @@ const NEVER = `NEVER
 
 Write short, plain, friendly sentences, in short paragraphs of one to three. Speak to the reader as "you".`
 
-const OPENING = `- headline: the subject line. The question or the point, the way a person would say it, in 60 characters at most.
-- preview: the line an inbox shows after the subject. It adds to the headline and doesn't repeat it. 90 characters at most.`
+const OPENING = `- headline: the subject line. The question or the point, the way a person would say it, in 60 characters at most. Most people read on a phone, which cuts it off after about 35, so the words that matter come first.
+- preview: the line an inbox shows after the subject. It adds to the headline and doesn't repeat it. 90 characters at most, with the point in the first 40.`
+
+/** Three lines on a computer are six on a phone */
+const FOR_PHONES = 'Most people read this on a phone. Keep every paragraph to 45 words at most, and start a new one where the thought turns.'
 
 const LINKS = `- links: "## Also worth a click", then one bullet for each LINKS article: **Its subject:** one fact worth knowing, with a few words linked to the article. When an article is an advert or paid for, end that bullet with "(Sponsored by Acme)", or "(Sponsored)" when it doesn't say who paid. For a press release, "(Press release from Acme)".`
 
@@ -89,6 +92,7 @@ WHAT TO WRITE
 ${OPENING}
 - intro: two or three sentences. The question these readers wrestle with, then who the story is about. Plain text. Don't greet the reader, and don't promise what later issues will cover.
 - story: 250 to 450 words of Markdown in two or three parts, each under a "## " heading that says something, such as "## Trusting it took a year", and never "## Background".
+  - ${FOR_PHONES}
   - Start with who they are, in a few words a stranger would understand, and what they did.
   - Give what is impressive its due before what went wrong.
   - Use the details that make it real: the hours, the cost, the one thing that broke and why nobody noticed.
@@ -114,6 +118,7 @@ ${OPENING}
 - story: Markdown. ${points} points, each 50 to 90 words under a "## " heading, in the order that builds the case best.
   - The heading is the point itself: a claim readers could agree or argue with, in 10 words at most, such as "## The first version is the cheap part". Never "## Costs" or "## Point 1", and no numbers in front.
   - The point is general: it holds for readers beyond the one company in the article. Then give the fact or example that backs it, naming who did it and linking the article, and close on what it means for the reader's own work.
+  - ${FOR_PHONES}
   - Each stands by itself, and never refers to another point. Use full names each time, but say who someone is only the first time.
   - Draw on as many of the articles as you can. Rest no more than two points on the same company or publication when the others hold facts too.
   - No two make the same point, and none leans on a fact that another one used.
@@ -139,6 +144,7 @@ WHAT TO WRITE
 - preview: the line an inbox shows after the subject. It adds to the headline and doesn't repeat it. 90 characters at most.
 - intro: two or three sentences. What changed over the quarter, and what it means for these readers. Plain text. Don't greet the reader.
 - story: Markdown. One part for each trend, 3 to 5 of them, the one that matters most to these readers first. Each is 70 to 130 words under a "## " heading that says the change in plain words, such as "## Hotels stopped discounting", and never "## Trend 1".
+  - ${FOR_PHONES}
   - Say how it looked early in the quarter and how it looks now, with a fact for each. Give the month where the articles have a date.
   - Link at least one article in every part.
   - Close on what it means for a reader's own work. Mark what you infer with "likely" or "suggests".
@@ -160,6 +166,20 @@ export const TOPIC_FROM_SIGNAL_SYSTEM_PROMPT = `A company's newsletter tells one
 
 Respond with ONLY a JSON object in this exact format:
 {"topic": "..."}`
+
+/** For suggesting. In the order of their turn, so the first is the one that is due. */
+export const seriesChoiceRules = (series: { name: string; about: string }[]) => series.length === 0 ? '' : `
+
+THE SERIES: every issue belongs to one of these. Readers follow the ones they like, so an idea has to be clearly about its series.
+${series.map(({ name, about }, i) => `${i + 1}. ${name}${about ? `: ${about}` : ''}`).join('\n')}
+${series.length > 1 ? `- Suggest 2 ideas for each series, in that order, in place of 4 in all. Leave out a series that nothing strong fits. Never stretch.
+- An idea that would fit two goes in the one that readers would look for it in.` : '- Suggest only ideas for this one. Never stretch.'}
+- Give the number of its series with each idea: {"topic": "...", "why": "...", "series": 1, "articles": [1, 2]}`
+
+/** For finding and writing one that is chosen */
+export const seriesRules = (series?: { name: string; about: string }) => series ? `
+
+THIS ISSUE'S SERIES: ${series.name}${series.about ? `, which is about ${series.about}` : ''}. Its readers follow it for that, so take the topic from that side. Don't name the series or announce it: its name is already at the top.` : ''
 
 /** For finding and writing one: the topic is already chosen, so nothing about choosing it */
 export const subjectRules = (covers: string) => (covers.trim() ? `\n\nWHAT THIS NEWSLETTER IS ABOUT: ${covers.trim()}. Its readers signed up for that. Don't announce it.` : '')
