@@ -22,7 +22,7 @@ vi.mock('@/lib/story-pictures', () => ({
 }))
 const design = { stories: 2, why: true, help: true, sources: true, also: true }
 vi.mock('@/lib/weekly-email', () => ({
-  getEmailDesign: async () => ({ newsletter: design }),
+  getEmailDesign: async () => ({ newsletter: { every: 1, start: '', ...design } }),
   getEmailBrand: async () => ({}),
   publicLinks: async () => new Map([['m1', { url: 'https://news.example/a', label: 'news.example' }]]),
 }))
@@ -41,7 +41,7 @@ beforeEach(() => {
   Object.assign(state, { runs: [{ id: 'r', headline: 'Roses', createdAt: new Date(NOW) }], draft: 'r' })
   Object.assign(design, { stories: 2, help: true })
   state.articles = [{ id: 'm1', title: 'A published headline', stream: null, feedUrl: 'https://news.example/a' }]
-  state.run = { id: 'r', newsletter: { headline: 'Roses', intro: 'I', items: [story('One', ['m1', 'private']), story('Two', [], 'We help'), story('Three', [])], also: [] } }
+  state.run = { id: 'r', periodStart: new Date('2026-12-14T07:00:00Z'), periodEnd: new Date('2026-12-21T07:00:00Z'), newsletter: { headline: 'Roses', intro: 'I', items: [story('One', ['m1', 'private']), story('Two', [], 'We help'), story('Three', [])], also: [] } }
   return () => vi.useRealTimers()
 })
 

@@ -143,7 +143,7 @@ export function TopicPanel({ issue, words, setWords, changed, drafted = true, ac
         {text('nearby', 'Closer to home', 'A second story, from your readers\u2019 own industry. Leave it empty when there isn\u2019t a good one.')}
       </Part>
       <Part title="One human moment" note={filled('moment') ?? 'Yours'} open={!words.moment.trim()}>
-        {text('moment', 'One human moment', 'Something you saw, read or did this week that has nothing to do with the news. Only you can write this, so Distill doesn\u2019t try. Start with a heading.', 'What did you see this week that made you stop?')}
+        {text('moment', 'One human moment', 'Something you saw, read or did lately that has nothing to do with the news. Only you can write this, so Distill doesn\u2019t try. Start with a heading.', 'What did you see lately that made you stop?')}
       </Part>
       <Part title="Also worth a click" note={filled('links')}>
         {text('links', 'Also worth a click', 'A few links on other subjects. Say so when an article is sponsored.')}

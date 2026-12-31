@@ -40,6 +40,15 @@ describe('buildLatest', () => {
     expect(letter.html).not.toContain('private.example')
   })
 
+  it('covers both weeks when it comes every 2 weeks, while Signals covers its own', async () => {
+    const every2 = EmailDesignSchema.parse({ newsletter: { every: 2, start: '2026-03-09' } })
+    const at = { ...run, periodStart: new Date('2026-03-16T07:00:00Z'), periodEnd: new Date('2026-03-23T07:00:00Z') }
+    results.push(brand, [at])
+    expect((await buildLatest('newsletter', every2, 'https://distill.example')).html).toMatch(/9 Mar|Mar 9|March 9|9 March/)
+    results.push(brand, [at])
+    expect((await buildLatest('newsletter', design, 'https://distill.example')).html).not.toMatch(/9 Mar\b|Mar 9\b|March 9\b|9 March/)
+  })
+
   it.each(['newsletter', 'signals'] as const)('shows a sample %s before the first synthesis', async (edition) => {
     results.push(brand, [])
     const letter = await buildLatest(edition, design, 'https://distill.example')

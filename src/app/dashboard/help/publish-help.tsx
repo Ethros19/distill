@@ -12,21 +12,21 @@ export function publishHelp(role: Role): HelpSection[] {
     { id: 'idea', title: 'The idea', body: <Pipeline admin={admin} /> },
     admin && {
       id: 'week',
-      title: 'What to do each week',
+      title: 'What to do for each issue',
       body: (
         <>
           <Steps
             steps={[
-              <>Open <To href="/dashboard/publish">Newsletter</To> on Monday and choose a format. <strong>Single topic</strong> tells one real story in depth. <strong>Survey of the week</strong> tells several in short.</>,
+              <>Open <To href="/dashboard/publish">Newsletter</To> on the Monday of an issue and choose a format. <strong>Single topic</strong> tells one real story in depth. <strong>Survey of the news</strong> tells several in short.</>,
               <>For a single topic, pick one that Distill suggests or type your own, then choose <strong>Write this issue</strong>. It takes a few minutes. Read it as one of your readers would, and check the facts it asks you to.</>,
-              <>Add a <strong>Personal take</strong>: what you make of the story, or of the week, and something you have seen yourself. It is the part only you can write.</>,
+              <>Add a <strong>Personal take</strong>: what you make of the story, or of the news, and something you have seen yourself. It is the part only you can write.</>,
               <>In a survey, put the strongest story first. In either format, check the pictures. Draw another, upload your own, or remove one that doesn’t help.</>,
               <>Choose <strong>Send a test</strong> to see it in your own inbox first.</>,
               <>Choose <strong>Approve for Tuesday</strong>. It goes to your readers on {SEND_WHEN}. If your web page is public, the issue goes on it once it is sent.</>,
-              <>Open <To href="/dashboard/publish/linkedin">LinkedIn</To>, pick a story and post it. Ask your team to do the same in their own words.</>,
+              <>Open <To href="/dashboard/publish/linkedin">LinkedIn</To>, write a post for each day you post until the next issue. Ask your team to do the same in their own words.</>,
             ]}
           />
-          <p>The newsletter never goes out without approval. If nobody approves the draft, nobody gets it. The next Monday brings a new survey, while a single-topic issue you haven’t sent stays on for the new week.</p>
+          <p>The newsletter never goes out without approval. If nobody approves the draft, nobody gets it. The next issue brings a new survey, while a single-topic one you haven’t sent stays on.</p>
         </>
       ),
     },
@@ -36,15 +36,16 @@ export function publishHelp(role: Role): HelpSection[] {
       body: (
         <Terms
           rows={[
-            ['Format', <>Change it for any issue, back and forth. Both are kept, so nothing is lost. <To href="/dashboard/settings/email">Email settings</To> says what each week starts as.</>],
+            ['How often', <>Every week or every 2 weeks, as set in <To href="/dashboard/settings/email">Email settings</To>. An issue covers the news since the one before. In a week without one, the synthesis and Signals carry on as usual, and the last issue stays here.</>],
+            ['Format', <>Change it for any issue, back and forth. Both are kept, so nothing is lost. <To href="/dashboard/settings/email">Email settings</To> says what each issue starts as.</>],
             ['Choosing a topic', 'Distill suggests up to four from the articles it read lately. Suggest others brings different ones. If you type your own, Distill needs to have read an article about it in the last 45 days. You can add one yourself with Add Feedback on the front page, as a news article with its link. Without the link, readers couldn’t check it, so Distill leaves it out.'],
             ['What it writes', 'The opening, the story, a second story closer to your readers’ work when there is one, and a few links. It uses only published articles, reads each in full where the site allows it, and links to them. Figures and quotes it can’t find in those articles are listed for you to check. That is a help, not a guarantee, so read the main article before you send. Your take, one human moment and the sign-off are left for you.'],
-            ['An issue from a file', <>If you have an issue that was written somewhere else, choose <strong>Load it from a file</strong>. It becomes this week’s draft, or waits for Monday when this week’s has gone out. While it waits, choose <strong>Read and edit</strong> to see it as an email and change its words, picture and take.</>],
+            ['An issue from a file', <>If you have an issue that was written somewhere else, choose <strong>Load it from a file</strong>. It becomes the current draft, or waits for the next issue when that has gone out. While it waits, choose <strong>Read and edit</strong> to see it as an email and change its words, picture and take.</>],
             ['Last edited', 'Under the title of each issue, and beside its status under Web page. It names the person, or Distill when it wrote the words. Readers never see it, and changes made in Resend aren’t counted.'],
-            ['Special issues', <>Open <strong>Special issues</strong> to send something beside the weekly one on any day, such as a special on the quarter. Start from a topic, the quarter&apos;s Macro Trend Report, a file or a blank page, and give it a title of its own, which readers see in place of the newsletter&apos;s name, in the subject line and at the top of the email. It goes to the same readers with the same steps, and waits until you send it. The weekly issue carries on as usual. Distill warns you when two would go out less than a day apart.</>],
-            ['Using an issue another time', <>Choose <strong>Save as file</strong> at the top of a single-topic issue. The file holds its words, pictures and take. Load it into any week, or start a special issue from it.</>],
+            ['Special issues', <>Open <strong>Special issues</strong> to send something beside the regular one on any day, such as a special on the quarter. Start from a topic, the quarter&apos;s Macro Trend Report, a file or a blank page, and give it a title of its own, which readers see in place of the newsletter&apos;s name, in the subject line and at the top of the email. It goes to the same readers with the same steps, and waits until you send it. The regular issue carries on as usual. Distill warns you when two would go out less than a day apart.</>],
+            ['Using an issue another time', <>Choose <strong>Save as file</strong> at the top of a single-topic issue. The file holds its words, pictures and take. Load it into any issue, or start a special issue from it.</>],
             ['Deleting a special issue', <>Press Delete at the top of the draft, or beside it under <To href="/dashboard/publish/extra">Special issues</To>, where Delete all removes every draft. Its words, your take and its draft in Resend go for good. One that is scheduled has to be stopped in Resend first, and one that was sent stays under Sent.</>],
-            ['Issues you have sent', <>Every newsletter that went out, weekly or special, is under <To href="/dashboard/publish/sent">Sent</To>, newest first. Open one to read the email as it was sent. A scheduled one moves there when it goes out.</>],
+            ['Issues you have sent', <>Every newsletter that went out, regular or special, is under <To href="/dashboard/publish/sent">Sent</To>, newest first. Open one to read the email as it was sent. A scheduled one moves there when it goes out.</>],
             ['A special issue from a signal', 'Under From a topic, type your own or pick a question that comes from one of your strongest recent signals. Signals can name customers and deals, so Distill words the question behind each for outside readers, and you can change it. A signal with no question for them, such as a fault in your own product, isn\'t listed. Only the question is used to find articles and write the issue. Read it before you write, to be sure it gives nothing away.'],
             ['A special issue on trends', <>It starts from a report on the <To href="/dashboard/trends">Trends</To> page. The report decides which trends, and Distill writes about them from the published articles behind each, with links. None of the report&apos;s own words are used, because it is partly based on your customers&apos; calls.</>],
             ['Personal take', 'Choose who it is from. Their name and photo show beside it. You can add links, pictures, quotes, lists, code, horizontal lines and other formatting, and readers see it the same way in the email and on the web page. Select a picture to describe it or remove it. First name puts in each reader’s own first name, or “there” when there isn’t one and on the web page. Save it to the draft before you send.'],
@@ -55,7 +56,7 @@ export function publishHelp(role: Role): HelpSection[] {
             ['Update the draft', 'Changes to the stories and their pictures only reach the draft when you update it. Updating, rewriting the opening or saving a take replaces edits made in Resend.'],
             ['Readers', 'Add people here or in Resend. It is the same list. Anyone who has unsubscribed is skipped.'],
             ['Send a test', 'Sends the waiting draft to up to five addresses, and to nobody else. Save your take first, so the test has it.'],
-            ['When it goes', <><strong>Approve for Tuesday</strong> is the usual way. <strong>Another time</strong> lets you pick a day and hour, and <strong>Send now</strong> sends it straight away. After Tuesday’s send time, only the last two show until Monday.</>],
+            ['When it goes', <><strong>Approve for Tuesday</strong> is the usual way. <strong>Another time</strong> lets you pick a day and hour, and <strong>Send now</strong> sends it straight away. After Tuesday’s send time it means the Tuesday after, unless a newer draft is written first. Then only the last two show.</>],
             ['Stopping it', 'Once it is sent, you can’t undo it. Until then, you can stop an approved issue in Resend, which is the service that delivers your email.'],
             ['How it looks', <>Name, contents, colours and social links are in <To href="/dashboard/settings/email">Email settings</To>. You can send yourself a sample from there.</>],
           ]}
@@ -89,7 +90,8 @@ export function publishHelp(role: Role): HelpSection[] {
         <>
           <Steps
             steps={[
-              <>Open <To href="/dashboard/publish/linkedin">{admin ? 'LinkedIn' : 'Publish'}</To> and pick a story. Distill suggests the strongest one.</>,
+              <>Open <To href="/dashboard/publish/linkedin">{admin ? 'LinkedIn' : 'Publish'}</To> and choose a day. {admin ? <>There is one post for each day you post until the next issue, as set in <To href="/dashboard/settings/email">Email settings</To>.</> : 'There is one post for each posting day until the next issue.'}</>,
+              <>Pick a story, or let Distill suggest the strongest one that has no post yet.</>,
               admin ? <>Choose whether it is from you or from the company.</> : null,
               <>Change the post until it sounds like you. Add something you have seen yourself.</>,
               <>Download the image, or use a photo of your own.</>,
@@ -146,7 +148,7 @@ export function publishHelp(role: Role): HelpSection[] {
             ['Can private details get out?', 'The writer is only given market news and public facts about your product. It never sees your calls, customers or signals. Anything you type yourself is up to you, so read it once more before you share it.'],
             admin ? ['Does the daily paper go to my newsletter’s readers?', 'No. It is for your team only, and is never on your web page.'] : null,
             ['Are photos public?', 'Yes. Headshots and pictures in the newsletter can be seen by anyone who has the link, because mail apps need to load them. Old ones stay up so that sent emails still show them.'],
-            ['Is there always a story?', 'Almost. If a week has no market news worth sharing, Distill doesn’t write an issue.'],
+            ['Is there always a story?', 'Almost. If there is no market news worth sharing, Distill doesn’t write an issue.'],
             admin ? ['Why can’t I send?', 'Save your personal take first, and check that there is at least one reader. If the draft is set to a different list in Resend, choose the list again.'] : null,
             admin ? ['Resend isn’t connected', accountAdmin ? <>Add a Resend key with full access in <To href="/dashboard/integrations">Integrations</To>.</> : 'Ask an Account Admin to add a Resend key with full access.'] : null,
             !admin ? ['Can I post for the company?', 'No, only as yourself. An admin writes the company’s posts, the newsletter and the web page.'] : null,

@@ -5,9 +5,9 @@ import { topicPicture, type StoryPicture } from './story-pictures'
 import type { TopicIssue, TopicWords } from './topic-issue'
 import { buildNextLetter, getEmailDesign } from './weekly-email'
 
-/** Reading and changing the issue that waits for Monday. It has no draft in Resend yet, so nothing here can send it. */
+/** Reading and changing the issue that waits for its week. It has no draft in Resend yet, so nothing here can send it. */
 
-const GONE = "This issue isn't waiting any more. Monday's run may have put it in the draft, under Newsletter. Copy anything you want to keep first."
+const GONE = "This issue isn't waiting any more. It may have become the draft, under Newsletter. Copy anything you want to keep first."
 
 async function open(was: string): Promise<Next> {
   const next = await readNext()

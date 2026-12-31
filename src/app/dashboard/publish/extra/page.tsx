@@ -24,7 +24,7 @@ export default async function SpecialIssuesPage() {
       <IssueNav extras={extras} current="extra" />
       <div>
         <h3 className="font-display text-3xl leading-[1.15] text-ink sm:text-4xl">Special issues</h3>
-        <p className="mt-3 max-w-2xl text-sm text-dim">Send something extra on any day, such as a special on the quarter&apos;s trends. The weekly issue carries on as usual, and nobody gets this one until you send it.</p>
+        <p className="mt-3 max-w-2xl text-sm text-dim">Send something extra on any day, such as a special on the quarter&apos;s trends. The regular issue carries on as usual, and nobody gets this one until you send it.</p>
       </div>
       <UnsentList extras={extras} />
       <StartPanel choices={choices} />

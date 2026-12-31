@@ -4,6 +4,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { EDITIONS, EDITION_INFO, type Edition } from '@/lib/editions'
 import { SOCIALS, type EmailDesign } from '@/lib/email-design'
+import { SEND_TIME, isIssueWeek, startChoices } from '@/lib/send-time'
+
+/** Monday first */
+const DAYS = [1, 2, 3, 4, 5, 6, 0].map((day) => ({ day, name: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day] }))
 
 const FIELD =
   'w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
@@ -86,6 +90,9 @@ export function EmailSettings({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const firstPreview = useRef(true)
+  const [starts] = useState(() => startChoices(new Date()))
+  /** The saved start stays while its weeks do, since the first issue after a new one covers a single week */
+  const startAt = (start: string) => (saved.newsletter.every === 2 && isIssueWeek(new Date(start), saved.newsletter) ? saved.newsletter.start : start)
 
   const dirty = JSON.stringify(design) !== JSON.stringify(saved)
   const { look, newsletter, signals } = design
@@ -144,7 +151,7 @@ export function EmailSettings({
       const { design: stored } = await send<{ design: EmailDesign }>('/api/settings/email', 'PUT', design)
       setSaved(stored)
       setDesign(stored)
-      return 'Saved. The next weekly email will use this. To change a newsletter that is waiting for review, update it on the Publish page.'
+      return 'Saved. The next email will use this. To change a newsletter that is waiting for review, update it on the Publish page.'
     })
 
   const test = (edition: Edition | 'both') =>
@@ -213,11 +220,42 @@ export function EmailSettings({
                 <input type="email" value={newsletter.replyTo} onChange={(e) => setNewsletter({ replyTo: e.target.value })} placeholder="hello@yourcompany.com" className={FIELD} />
               </Field>
             </Card>
+            <Card title="Timing">
+              <Field label="How often" hint={`Goes out on a Tuesday at ${SEND_TIME}, once someone approves it. Each issue covers the news since the one before.`}>
+                <select value={newsletter.every} onChange={(e) => setNewsletter({ every: e.target.value === '2' ? 2 : 1, start: startAt((starts.find(({ start }) => isIssueWeek(new Date(start), saved.newsletter)) ?? starts[0]).start) })} className={FIELD}>
+                  <option value={1}>Every week</option>
+                  <option value={2}>Every 2 weeks</option>
+                </select>
+              </Field>
+              {newsletter.every === 2 && (
+                <Field label="Next issue">
+                  <select value={starts.find(({ start }) => isIssueWeek(new Date(start), newsletter))?.start} onChange={(e) => setNewsletter({ start: startAt(e.target.value) })} className={FIELD}>
+                    {starts.map(({ start, label }) => <option key={start} value={start}>{label}</option>)}
+                  </select>
+                </Field>
+              )}
+              <fieldset>
+                <legend className="mb-1 text-xs font-medium text-dim">Days to post on LinkedIn</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {DAYS.map(({ day, name }) => {
+                    const on = newsletter.postDays.includes(day)
+                    return (
+                      <label key={day} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm focus-within:ring-1 focus-within:ring-accent ${on ? 'border-accent bg-accent/10 text-ink' : 'border-edge text-dim hover:border-accent/40'}`}>
+                        <input type="checkbox" checked={on} onChange={() => setNewsletter({ postDays: on ? newsletter.postDays.filter((d) => d !== day) : [...newsletter.postDays, day].sort() })} className="sr-only" />
+                        <span aria-hidden="true">{name.slice(0, 3)}</span>
+                        <span className="sr-only">{name}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+                <p className="mt-1 text-xs text-muted">{newsletter.postDays.length === 0 ? 'One post for each newsletter, on any day.' : `${newsletter.postDays.length} a week, so ${newsletter.postDays.length * newsletter.every} for each newsletter.`} Distill writes them when you ask, and you post them yourself.</p>
+              </fieldset>
+            </Card>
             <Card title="Format">
-              <Field label="Each week starts as" hint="You can change it for any issue on the Publish page.">
+              <Field label="Each issue starts as" hint="You can change it for any issue on the Publish page.">
                 <select value={newsletter.format} onChange={(e) => setNewsletter({ format: e.target.value as EmailDesign['newsletter']['format'] })} className={FIELD}>
                   <option value="topic">A single topic, told in depth</option>
-                  <option value="survey">A survey of the week</option>
+                  <option value="survey">A survey of the news</option>
                 </select>
               </Field>
             </Card>
@@ -231,10 +269,10 @@ export function EmailSettings({
               <Check label="How we help, where your product answers a story" checked={newsletter.help} onChange={(help) => setNewsletter({ help })} />
               <Check label="Pictures, drawn from the stories or of your product" checked={newsletter.pictures} onChange={(pictures) => setNewsletter({ pictures })} />
               <Check label="Links to sources" checked={newsletter.sources} onChange={(sources) => setNewsletter({ sources })} />
-              <Check label="Also this week" checked={newsletter.also} onChange={(also) => setNewsletter({ also })} />
+              <Check label="Also worth knowing" checked={newsletter.also} onChange={(also) => setNewsletter({ also })} />
             </Card>
             <Card title="Your own words">
-              <Field label="Opening message" hint="Shown every week under the headline, with a line between it and that week's introduction.">
+              <Field label="Opening message" hint="Shown in every issue under the headline, with a line between it and that issue's introduction.">
                 <textarea rows={3} maxLength={1000} value={newsletter.welcome} onChange={(e) => setNewsletter({ welcome: e.target.value })} className={FIELD} />
               </Field>
               <div className="grid gap-3 sm:grid-cols-2">

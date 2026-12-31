@@ -58,7 +58,9 @@ vi.mock('@/lib/account-impact', () => ({
 }))
 
 const { mockFormat, mockSuggestTopics } = vi.hoisted(() => ({ mockFormat: vi.fn(() => 'survey'), mockSuggestTopics: vi.fn(async (): Promise<unknown> => []) }))
-vi.mock('@/lib/weekly-email', () => ({ getEmailDesign: async () => ({ newsletter: { format: mockFormat() } }) }))
+const rhythm = vi.hoisted(() => ({ every: 1, start: '' }))
+vi.mock('@/lib/earlier-news', () => ({ earlierNews: async () => null }))
+vi.mock('@/lib/weekly-email', () => ({ getEmailDesign: async () => ({ newsletter: { ...rhythm, format: mockFormat() } }) }))
 vi.mock('@/lib/topic-writer', () => ({ suggestTopics: mockSuggestTopics }))
 
 const { mockMatchRelatedWork } = vi.hoisted(() => ({ mockMatchRelatedWork: vi.fn(async (): Promise<string[][]> => []) }))
@@ -291,6 +293,24 @@ describe('runSynthesis', () => {
         const saved = mockValues.mock.calls[0][0]
         expect(saved.overview.items[0]).toMatchObject({ market: ['news-1'], inside: ['input-1'] })
         expect(saved.digestMarkdown).toContain('A rival launched')
+      })
+
+      it.each([true, false])('writes a newsletter and suggests topics only in a week with an issue (%s)', async (due) => {
+        const letter = { headline: 'H', intro: 'I', items: [{ item: 1, title: 'T', what: 'W', why: 'Y' }], also: [] }
+        mockGenerateText.mockResolvedValueOnce(JSON.stringify(answer)).mockResolvedValueOnce('{"connections": []}').mockResolvedValueOnce(JSON.stringify(letter))
+        mockFormat.mockReturnValueOnce('topic')
+        mockSuggestTopics.mockClear()
+        const nextWeek = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)
+        Object.assign(rhythm, { every: 2, start: due ? new Date().toISOString().slice(0, 10) : nextWeek })
+        try {
+          await runSynthesis()
+        } finally {
+          Object.assign(rhythm, { every: 1, start: '' })
+        }
+        const { overview } = mockValues.mock.calls[0][0]
+        expect(overview.items).toHaveLength(1)
+        expect('newsletter' in overview).toBe(due)
+        expect(mockSuggestTopics).toHaveBeenCalledTimes(due ? 1 : 0)
       })
 
       it('keeps the signals when the overview fails', async () => {

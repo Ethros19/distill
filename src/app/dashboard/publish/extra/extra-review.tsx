@@ -8,7 +8,7 @@ import type { LastEdit } from '@/lib/last-edit'
 import { LABEL_MAX } from '@/lib/extra-label'
 import { showsAuthor } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
-import { closeSend, closeUsual, sendLabel, type Send } from '@/lib/send-time'
+import { closeSend, closeUsual, sendLabel, type Rhythm, type Send } from '@/lib/send-time'
 import type { StartChoices } from '@/lib/signal-topics'
 import type { TopicWords } from '@/lib/topic-issue'
 import { DANGER, DELETE, FIELD, SECONDARY, people } from '../act'
@@ -27,8 +27,8 @@ import { EXTRA_API, StartPanel } from './start-panel'
 
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 
-/** An issue beside the weekly one, from its first words to sending it. weekly: when the current weekly issue goes or went out, if it has a time. */
-export function ExtraReview({ extra, last, choices, readers, sends, weekly, people: team, you, yourEmail, pageAuthor }: { extra: ExtraView; last: LastEdit | undefined; choices: StartChoices; readers: number; sends: Send[]; weekly: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string }) {
+/** An issue beside the regular one, from its first words to sending it. weekly: when the current regular issue goes or went out, if it has a time. */
+export function ExtraReview({ extra, rhythm, last, choices, readers, sends, weekly, people: team, you, yourEmail, pageAuthor }: { extra: ExtraView; rhythm: Rhythm; last: LastEdit | undefined; choices: StartChoices; readers: number; sends: Send[]; weekly: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string }) {
   const { id, issue, draft, behind, out } = extra
   const { take: savedTake, takeHeading: savedHeading, takeBy: savedBy } = extra.take
   const [{ take, by, heading }, setForm] = useKept(`take:${id}:${JSON.stringify([savedTake, savedHeading, savedBy?.id])}`, { take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you), heading: savedHeading })
@@ -67,8 +67,8 @@ export function ExtraReview({ extra, last, choices, readers, sends, weekly, peop
   function near(at: Date): string | null {
     const close = closeSend(at, sends)
     if (close) return `${close.name} ${Date.parse(close.at) > Date.now() ? 'goes' : 'went'} out ${when(close.at)}. That is less than a day from this one.`
-    const usual = closeUsual(at, weekly)
-    return usual && `Your weekly issue usually goes out ${sendLabel(usual)}. That is less than a day from this one.`
+    const usual = closeUsual(at, weekly, rhythm)
+    return usual && `Your regular issue usually goes out ${sendLabel(usual)}. That is less than a day from this one.`
   }
 
   return (
@@ -77,12 +77,12 @@ export function ExtraReview({ extra, last, choices, readers, sends, weekly, peop
         <div className="min-w-0">
           <h3 className="max-w-[52ch] text-balance break-words font-display text-3xl leading-[1.15] text-ink sm:text-4xl">{draft?.subject || issue?.headline || (issue ? 'Not written yet' : extra.label)}</h3>
           <p role="status" className="mt-3 max-w-2xl text-sm text-dim" suppressHydrationWarning>
-            {!issue && 'Choose how to start. The weekly issue carries on as usual.'}
+            {!issue && 'Choose how to start. The regular issue carries on as usual.'}
             {issue && !out && !waiting && (extra.written ? 'The issue is written. Create the draft to preview, test and send it.' : 'Write a subject and a story, then save them to see the draft.')}
             {!out && waiting && (
               <>
                 <span className="font-medium text-ink">Waiting for your review.</span>{' '}
-                {readers > 0 ? <>It goes to {readersLink} once you send it, and stays here until then. The weekly issue carries on as usual.</> : <>Nobody is on the list yet. <Link href="/dashboard/publish#readers" className={LINK}>Add readers</Link></>}
+                {readers > 0 ? <>It goes to {readersLink} once you send it, and stays here until then. The regular issue carries on as usual.</> : <>Nobody is on the list yet. <Link href="/dashboard/publish#readers" className={LINK}>Add readers</Link></>}
               </>
             )}
             {out && (

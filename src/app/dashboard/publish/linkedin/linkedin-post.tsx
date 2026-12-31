@@ -2,7 +2,8 @@
 
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import type { LinkedInPosts, Post } from '@/lib/linkedin-post'
+import type { LinkedInPosts, Post, Posts } from '@/lib/linkedin-post'
+import { dayLabel } from '@/lib/send-time'
 import { Note, type NoteState } from '../note'
 import { WhoToTag } from './who-to-tag'
 import { FIGURE_MAX, LINE_MAX, POST_MAX, VOICES, type Voice } from '@/lib/linkedin-voice'
@@ -27,26 +28,73 @@ async function send(body: object): Promise<{ post?: Post; suggested?: number | n
 const edits = ({ text, image: { figure, line, color } }: Post) => ({ text, figure, line, color })
 const same = (a: Post, b: Post | undefined) => b !== undefined && JSON.stringify(edits(a)) === JSON.stringify(edits(b))
 
-export function LinkedInPost({ synthesisId, stories, cut, suggested: savedSuggestion, posts: saved, comments, companyName, companyPage, brandColor, asCompany }: LinkedInPosts & { asCompany: boolean }) {
-  const router = useRouter()
+/** The posts between this issue and the next, one for each posting day. Give it the newsletter as its key, since the posts belong to one. */
+export function LinkedInPlan({ plan: saved, asCompany, ...rest }: LinkedInPosts & { asCompany: boolean }) {
+  const [plan, setPlan] = useState(saved)
   const [voice, setVoice] = useState<Voice>('me')
+  const [slot, setSlot] = useState(() => Math.max(0, saved.findIndex(({ posts }) => !posts.me)))
+  const [writing, setWriting] = useState(false)
+  const done = plan.filter(({ posts }) => posts[voice]).length
+
+  return (
+    <div className="space-y-4">
+      {rest.synthesisId && plan.length > 1 && (
+        <div className="space-y-2">
+          <div role="group" aria-label="Posts until the next issue" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {plan.map(({ date, posts }, n) => (
+              <button
+                key={n}
+                type="button"
+                aria-pressed={slot === n}
+                disabled={writing}
+                onClick={() => setSlot(n)}
+                className={`rounded-lg border px-3 py-2 text-left text-sm disabled:opacity-60 ${slot === n ? 'border-accent bg-accent/10 text-ink' : 'border-edge bg-panel text-dim hover:border-accent/40 hover:text-ink'}`}
+              >
+                <span className="block font-medium">{date ? dayLabel(new Date(date), 'short') : `Post ${n + 1}`}</span>
+                <span className={`block text-xs ${posts[voice] ? 'text-accent' : 'text-muted'}`}>{posts[voice] ? 'Written' : 'Not written yet'}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-sm text-dim">{done} of {plan.length} posts written for this newsletter.</p>
+        </div>
+      )}
+      <LinkedInPost
+        key={slot}
+        {...rest}
+        slot={slot}
+        posts={plan[slot].posts}
+        others={plan.flatMap(({ posts }, n) => (n !== slot && posts[voice]?.story) || [])}
+        onKept={(change) => setPlan((all) => all.map((one, n) => (n === slot ? { ...one, posts: { ...one.posts, ...change } } : one)))}
+        voice={voice}
+        setVoice={setVoice}
+        writing={writing}
+        setWriting={setWriting}
+        asCompany={asCompany}
+      />
+    </div>
+  )
+}
+
+/** others: the stories that the other posts in this voice are about. onKept: told what was saved. */
+function LinkedInPost({ synthesisId, stories, cut, suggested: savedSuggestion, slot, posts: saved, others, onKept, voice, setVoice, writing, setWriting, comments, companyName, companyPage, brandColor, asCompany }: Omit<LinkedInPosts, 'plan'> & {
+  slot: number
+  posts: Posts
+  others: number[]
+  onKept: (change: Posts) => void
+  voice: Voice
+  setVoice: (voice: Voice) => void
+  writing: boolean
+  setWriting: (writing: boolean) => void
+  asCompany: boolean
+}) {
+  const router = useRouter()
   const [posts, setPosts] = useState(saved)
   const [kept, setKept] = useState(saved)
-  const [suggested, setSuggested] = useState(savedSuggestion)
+  const [suggested, setSuggested] = useState(slot === 0 ? savedSuggestion : null)
   /** The story chosen for the next post, when it isn't the one being shown */
   const [choice, setChoice] = useState<number | null>(null)
   /** Changes when the saved picture does, so the browser fetches it again */
   const [drawn, setDrawn] = useState(0)
-  // A newer newsletter arrived while the page was open
-  const [from, setFrom] = useState(synthesisId)
-  if (from !== synthesisId) {
-    setFrom(synthesisId)
-    setPosts(saved)
-    setKept(saved)
-    setSuggested(savedSuggestion)
-    setChoice(null)
-  }
-  const [writing, setWriting] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [note, setNote] = useState<NoteState | null>(null)
   const fail = (at: string, e: unknown, otherwise = 'Something went wrong. Try again.') => setNote({ at, text: e instanceof Error ? e.message : otherwise, bad: true })
@@ -68,11 +116,12 @@ export function LinkedInPost({ synthesisId, stories, cut, suggested: savedSugges
     clear()
     setWriting(true)
     try {
-      const answer = await send({ action: 'write', voice, ...(story ? { choice: { synthesisId, story } } : {}) })
-      const written = answer.post
+      const answer = await send({ action: 'write', voice, slot, ...(story ? { choice: { synthesisId, story } } : {}) })
+      const written = answer.post!
       setPosts((all) => ({ ...all, [voice]: written }))
       setKept((all) => ({ ...all, [voice]: written }))
-      setSuggested(answer.suggested ?? null)
+      onKept({ [voice]: written })
+      if (slot === 0) setSuggested(answer.suggested ?? null)
       setChoice(null)
       setDrawn((n) => n + 1)
       router.refresh()
@@ -90,8 +139,9 @@ export function LinkedInPost({ synthesisId, stories, cut, suggested: savedSugges
     const post = changed ?? posts[voice]
     if (!post || same(post, kept[voice])) return true
     try {
-      await send({ action: 'edit', voice, synthesisId, ...edits(post) })
+      await send({ action: 'edit', voice, slot, synthesisId, ...edits(post) })
       setKept((all) => ({ ...all, [voice]: post }))
+      onKept({ [voice]: post })
       setDrawn((n) => n + 1)
       setNote(null)
       return true
@@ -115,7 +165,7 @@ export function LinkedInPost({ synthesisId, stories, cut, suggested: savedSugges
   async function download() {
     if (!(await keep('image'))) return
     const link = document.createElement('a')
-    link.href = `${ENDPOINT}?voice=${voice}&v=${Date.now()}`
+    link.href = `${ENDPOINT}?voice=${voice}&slot=${slot}&v=${Date.now()}`
     link.download = 'linkedin-post.png'
     link.click()
   }
@@ -168,7 +218,7 @@ export function LinkedInPost({ synthesisId, stories, cut, suggested: savedSugges
         </div>
       </div>}
 
-      {!synthesisId && <p className="text-sm text-dim">There isn&apos;t a newsletter yet. The next weekly synthesis that finds market news writes one.</p>}
+      {!synthesisId && <p className="text-sm text-dim">There isn&apos;t a newsletter yet. The next synthesis that starts an issue writes one.</p>}
       {synthesisId && (
         <label className="block text-xs font-medium text-dim">
           Story
@@ -181,10 +231,10 @@ export function LinkedInPost({ synthesisId, stories, cut, suggested: savedSugges
             }}
             className={FIELD}
           >
-            {!suggested && !post && <option value="">Suggest the strongest one</option>}
+            {!suggested && !post && <option value="">{others.length > 0 ? 'Suggest the strongest one left' : 'Suggest the strongest one'}</option>}
             {stories.map((title, i) =>
               // One that was cut only shows while there is a post about it
-              cut.includes(i + 1) && post?.story !== i + 1 ? null : <option key={i} value={i + 1}>{suggested === i + 1 ? `Suggested: ${title}` : title}</option>,
+              cut.includes(i + 1) && post?.story !== i + 1 ? null : <option key={i} value={i + 1}>{`${suggested === i + 1 ? 'Suggested: ' : ''}${title}${others.includes(i + 1) ? ' (has a post)' : ''}`}</option>,
             )}
           </select>
           {post && story === post.story && cut.includes(post.story) && <span className="mt-1 block text-sm font-normal text-ink">This story was cut from the newsletter. Choose another one to write about.</span>}
@@ -250,7 +300,7 @@ export function LinkedInPost({ synthesisId, stories, cut, suggested: savedSugges
               <p className="text-xs font-medium text-dim">Suggested image</p>
               {/* eslint-disable-next-line @next/next/no-img-element -- private, and drawn on request */}
               <img
-                src={`${ENDPOINT}?voice=${voice}&v=${drawn}`}
+                src={`${ENDPOINT}?voice=${voice}&slot=${slot}&v=${drawn}`}
                 alt={`Card that says: ${[post.image.figure, post.image.line].filter(Boolean).join(' ')}`}
                 width={1080}
                 height={1350}

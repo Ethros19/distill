@@ -116,9 +116,9 @@ export interface Voice {
   publicAbout?: string
 }
 
-/** What the next issue could be about. turnedDown: ideas someone has already seen. */
-export async function suggestTopics({ strategy, wording, covers, publicAbout }: Voice, provider: LLMProvider, turnedDown: string[] = []): Promise<TopicIdea[]> {
-  const [articles, told] = await Promise.all([loadArticles(NEW_DAYS), toldLately()])
+/** What the next issue could be about. turnedDown: ideas someone has already seen. weeks: how many the issue covers. */
+export async function suggestTopics({ strategy, wording, covers, publicAbout }: Voice, provider: LLMProvider, { turnedDown = [], weeks = 1 }: { turnedDown?: string[]; weeks?: number } = {}): Promise<TopicIdea[]> {
+  const [articles, told] = await Promise.all([loadArticles(NEW_DAYS + (weeks - 1) * 7), toldLately()])
   if (articles.length === 0) return []
   const answer = await provider.generateText({
     system: SUGGEST_TOPICS_SYSTEM_PROMPT + newsletterFocusRules(covers) + strategyRules(strategy) + wording,

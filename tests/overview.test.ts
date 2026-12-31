@@ -31,7 +31,7 @@ describe('writeOverview', () => {
   })
   const run = async (second: () => Promise<string>, third: () => Promise<string> = async () => letter) => {
     const generateText = vi.fn().mockResolvedValueOnce(answer).mockImplementationOnce(second).mockImplementationOnce(third)
-    const overview = await writeOverview({ market, inside, productContext: 'Secret plan', about: 'Secret about', publicAbout: 'Acme' }, { generateText } as unknown as LLMProvider)
+    const overview = await writeOverview({ market, inside, productContext: 'Secret plan', about: 'Secret about', publicAbout: 'Acme', earlier: null }, { generateText } as unknown as LLMProvider)
     return { overview: overview!, generateText }
   }
 
@@ -61,10 +61,26 @@ describe('writeOverview', () => {
   it("gives the strategy to the newsletter's words only, and the wording to all of it", async () => {
     const generateText = vi.fn().mockResolvedValueOnce(answer).mockResolvedValueOnce('{"connections": []}').mockResolvedValueOnce(letter)
     const wording = wordingRules({ spelling: 'british', swaps: [{ use: 'delegates', not: 'attendees' }] })
-    await writeOverview({ market, inside, strategy: 'We write for bakers.', wording }, { generateText } as unknown as LLMProvider)
+    await writeOverview({ market, inside, strategy: 'We write for bakers.', wording, earlier: null }, { generateText } as unknown as LLMProvider)
     const all = generateText.mock.calls.map(([c]) => `${c.system}${c.prompt}`)
     expect(all.map((text) => /bakers|STRATEGY/.test(text))).toEqual([false, false, true, false])
     for (const text of all) expect(text).toMatch(/British spelling[\s\S]*Write "delegates", not "attendees"/)
+  })
+
+  it('writes no newsletter in a week without an issue, and tells its news in the next one', async () => {
+    const quiet = vi.fn().mockResolvedValueOnce(answer).mockResolvedValue('{"connections": []}')
+    const earlier = (await writeOverview({ market: [input('e1')], inside: [] }, { generateText: vi.fn().mockResolvedValue(JSON.stringify({ bottom_line: 'B', items: [{ ...item(['m1']), title: 'From last week' }, { ...item(['e1']), title: 'From last week', what: 'Old news' }], also: [] })) } as unknown as LLMProvider))!
+    expect(earlier).not.toHaveProperty('newsletter')
+    expect(earlier.items).toHaveLength(1)
+    await writeOverview({ market, inside }, { generateText: quiet } as unknown as LLMProvider)
+    expect(quiet.mock.calls.map(([c]) => c.prompt).join('')).not.toContain('Old news')
+
+    const generateText = vi.fn().mockResolvedValueOnce(answer).mockResolvedValueOnce('{"connections": []}').mockResolvedValue(JSON.stringify({ headline: 'H', intro: 'I', items: [{ item: 3, title: 'T3', what: 'W3', why: 'Y3' }], also: [] }))
+    const overview = (await writeOverview({ market, inside, earlier }, { generateText } as unknown as LLMProvider))!
+    expect(generateText.mock.calls[2][0].prompt).toContain('Old news')
+    // The newsletter links to where the older story came from, and the team's own overview stays about this week
+    expect(overview.newsletter!.items).toEqual([{ title: 'T3', what: 'W3', why: 'Y3', market: ['e1'] }])
+    expect(overview.items.map((i) => i.market)).toEqual([['m1'], ['m2']])
   })
 
   it('keeps the overview when the newsletter fails', async () => {
@@ -93,7 +109,7 @@ describe('how the product helps', () => {
   it('gives the writer released features and nothing else from Product Context', async () => {
     const generateText = vi.fn().mockResolvedValueOnce(answer).mockResolvedValueOnce('{"connections": []}').mockResolvedValueOnce('{}')
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    await writeOverview({ market, inside, productContext: context }, { generateText } as unknown as LLMProvider)
+    await writeOverview({ market, inside, productContext: context, earlier: null }, { generateText } as unknown as LLMProvider)
     const { system, prompt } = generateText.mock.calls[2][0]
     expect(system).toContain('"help"')
     expect(prompt).toContain('1. Baking: Oven timers')

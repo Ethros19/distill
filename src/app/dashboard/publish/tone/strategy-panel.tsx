@@ -59,7 +59,7 @@ export function StrategyPanel({ strategy: saved, canRewrite }: { strategy: strin
         router.refresh()
       }
       setRewritten(rewrite)
-      setNotice(rewrite ? "This week's newsletter is rewritten." : 'Saved. The next newsletter and any new LinkedIn post will use it.')
+      setNotice(rewrite ? "The newsletter is rewritten." : 'Saved. The next newsletter and any new LinkedIn post will use it.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Try again.')
     } finally {
@@ -126,7 +126,7 @@ export function StrategyPanel({ strategy: saved, canRewrite }: { strategy: strin
       )}
       {confirming ? (
         <div className="space-y-3 rounded-lg bg-panel-alt p-4">
-          <p className="text-sm text-ink">Rewrite this week&apos;s newsletter? This replaces the draft, any changes made in Resend, and LinkedIn posts written from it. Nothing is sent.</p>
+          <p className="text-sm text-ink">Rewrite the current newsletter? This replaces the draft, any changes made in Resend, and LinkedIn posts written from it. Nothing is sent.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => run(true)} className={PRIMARY}>Rewrite it</button>
             <button type="button" onClick={() => setConfirming(false)} className={SECONDARY}>Cancel</button>
@@ -139,7 +139,7 @@ export function StrategyPanel({ strategy: saved, canRewrite }: { strategy: strin
           {original !== null && <button type="button" onClick={undo} disabled={working !== null} className={SECONDARY}>Undo redraft</button>}
           {canRewrite && (
             <button type="button" onClick={() => setConfirming(true)} disabled={tooLong || working !== null} className={SECONDARY}>
-              {working === 'rewrite' ? 'Rewriting\u2026' : changed ? "Save and rewrite this week's newsletter" : "Rewrite this week's newsletter"}
+              {working === 'rewrite' ? 'Rewriting\u2026' : changed ? "Save and rewrite the current newsletter" : 'Rewrite the current newsletter'}
             </button>
           )}
         </div>
@@ -152,7 +152,7 @@ export function StrategyPanel({ strategy: saved, canRewrite }: { strategy: strin
         </InView>
       )}
       <p className="text-xs leading-relaxed text-muted">
-        Rough notes are fine. Redraft turns them into a short guide that starts with why you do what you do, and nothing is saved until you save it. Want to talk it through against this week&apos;s news?{' '}
+        Rough notes are fine. Redraft turns them into a short guide that starts with why you do what you do, and nothing is saved until you save it. Want to talk it through against the latest news?{' '}
         <button type="button" onClick={openChat} disabled={!strategy.trim() || tooLong || working !== null} className="font-medium text-accent hover:text-ink disabled:opacity-50">Open it in chat</button>. Your question is filled in ready to send, and the answer ends with a full version to paste back here.
       </p>
     </div>

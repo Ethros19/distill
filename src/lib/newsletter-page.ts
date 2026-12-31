@@ -38,11 +38,11 @@ export const PICTURE_PATH = /^\/product-picture\/[0-9a-f]{32}$/
 export const TAKE_MAX = 3000
 
 /** What shows where a company left a box empty */
-export const pageDefaults = ({ author }: Pick<PageSettings, 'author'>) => ({
-  intro: 'What happened in our industry this week, and what it means for you.',
-  how: `We use a tool called Distill to keep up with our industry. It reads what industry publications put out each week, and uses AI to draft a short summary with its sources. ${author || 'One of us'} checks it and decides what goes out.\n\nStories link to the original wherever it is public, so you can check them for yourself.`,
+export const pageDefaults = ({ author }: Pick<PageSettings, 'author'>, every: 1 | 2) => ({
+  intro: 'What is happening in our industry, and what it means for you.',
+  how: `We use a tool called Distill to keep up with our industry. It reads what industry publications put out, and uses AI to draft a short summary with its sources. ${author || 'One of us'} checks it and decides what goes out.\n\nStories link to the original wherever it is public, so you can check them for yourself.`,
   button: 'Send it to me',
-  note: 'One email a week. Leave whenever you like.',
+  note: `One email ${every === 2 ? 'every two weeks' : 'a week'}. Leave whenever you like.`,
 })
 
 export const takeTitle = (author: string) => (author ? `${author.split(/\s+/)[0]}'s take` : 'Our take')
@@ -73,7 +73,7 @@ const COMMON = new Set(['about', 'after', 'also', 'before', 'best', 'every', 'fr
 
 export const sharedTopics = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length
 
-/** One line of the "This week, we read…" list */
+/** One line of the "For the latest issue, we read…" list */
 export interface Headline {
   title: string
   /** 'in': its story made the issue. 'help': and the company's product answers it. */

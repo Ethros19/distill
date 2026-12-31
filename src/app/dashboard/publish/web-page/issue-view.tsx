@@ -15,7 +15,7 @@ const API = '/api/settings/newsletter-page'
 const LINK = 'text-accent hover:text-ink'
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
-/** One issue as readers of the web page see it. unsent: where each that hasn't gone out is written. unwritten: this week's has no topic yet. address: where the page is, when it is public. */
+/** One issue as readers of the web page see it. unsent: where each that hasn't gone out is written. unwritten: the current one has no topic yet. address: where the page is, when it is public. */
 export function IssueView({ issues, first, unsent, unwritten, address }: { issues: IssueRow[]; first: string | null; unsent: Record<string, string>; unwritten: boolean; address: string | null }) {
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
@@ -87,7 +87,7 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
     issue.state === 'live' ? (address ? <>Published {day(issue.date)}. <a href={`${address}/${issue.slug}`} target="_blank" rel="noreferrer" className={LINK}>See it on your web page</a></> : <>Published, but your web page isn&apos;t public yet. <Link href="/dashboard/publish/web-page/setup" className={LINK}>Make it public in Page setup</Link></>)
     : issue.state === 'scheduled' ? `Publishes by itself when the email goes out, ${day(issue.date)}.`
     : issue.removed ? 'Not published. Someone took it off, so sending the email won\u2019t publish it.'
-    : forMonday ? 'Ready for Monday, which puts it in a draft. You can publish it from then on, or let it publish by itself when you send the email.'
+    : forMonday ? 'Ready for the next issue, which puts it in a draft. You can publish it from then on, or let it publish by itself when you send the email.'
     : waiting ? 'Not published. It publishes by itself when you send the email, or you can publish it now.'
     : 'Not published.'
   const publish = () => act.run('page', { action: 'publish', id: issue.id }, address ? 'Published. That can take a minute to show.' : "Published, but your web page isn't public yet.")
@@ -102,7 +102,7 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
 
   return (
     <div className="space-y-4">
-      {unwritten && <p className="text-sm text-ink">This week&apos;s issue isn&apos;t written yet. <Link href="/dashboard/publish" className={LINK}>Choose its topic</Link>, and it shows here.</p>}
+      {unwritten && <p className="text-sm text-ink">The current issue isn&apos;t written yet. <Link href="/dashboard/publish" className={LINK}>Choose its topic</Link>, and it shows here.</p>}
       <section aria-label="Issue on the web page" className="overflow-hidden rounded-xl border border-edge bg-panel">
         <div className="space-y-4 border-b border-edge p-5">
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">

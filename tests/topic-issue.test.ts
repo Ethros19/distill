@@ -98,7 +98,7 @@ describe('the email', () => {
 })
 
 describe('the web page', () => {
-  const view: NewsView = { page: PageSettingsSchema.parse({ author: 'Ana Lima', on: true }), base: 'https://acme.example/news', name: 'Weekly', company: 'Acme', look: EmailDesignSchema.parse({}).look, logo: null, photo: null }
+  const view: NewsView = { page: PageSettingsSchema.parse({ author: 'Ana Lima', on: true }), base: 'https://acme.example/news', name: 'Weekly', company: 'Acme', every: 1, look: EmailDesignSchema.parse({}).look, logo: null, photo: null }
   const { story, nearby, moment, links, signoff } = words
   const published: PublishedIssue = {
     slug: '2027-01-05-build',
@@ -117,7 +117,7 @@ describe('the web page', () => {
     const places = ['Why not &lt;build&gt; it?</h1>', 'alt="A &lt;day&gt;"', 'id="story-1"', 'id="story-2"', 'My take: look closer', 'Closer to home', 'Also worth a click', 'Thanks!'].map((text) => html.indexOf(text))
     expect(places.every((at, i) => at > (places[i - 1] ?? -1))).toBe(true)
     expect(html).toContain('Mine, there.')
-    const front = renderPage(view, [published], Date.parse('2027-01-06T00:00:00Z'))
+    const front = renderPage(view, [published])
     expect(front).toContain('#story-2">The year after')
     expect(front).toContain('<strong>Built in a day</strong>')
   })

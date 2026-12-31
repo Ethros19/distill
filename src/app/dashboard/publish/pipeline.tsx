@@ -29,7 +29,7 @@ export function Pipeline({ admin }: { admin: boolean }) {
   return (
     <div className="space-y-5 text-[15px] leading-relaxed text-ink">
       <p className="max-w-[70ch]">
-        Distill reads your market all week, so your team already has something worth sharing. Once a week it picks the stories that matter to
+        Distill reads your market every day, so your team already has something worth sharing. For each issue it picks the stories that matter to
         the people you want to reach and writes them up. You tell that one story in three places, and each has its own job.
       </p>
       {/* One line runs through all three: down the side on phones, across the top from tablets up */}

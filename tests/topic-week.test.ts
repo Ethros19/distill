@@ -4,7 +4,7 @@ import { fakeResend } from './helpers/fake-resend'
 import type { Newsletter } from '@/lib/overview'
 import type { TopicIssue } from '@/lib/topic-issue'
 
-type Run = { id: string; overview: { newsletter: Newsletter | null } | null }
+type Run = { id: string; periodEnd?: Date; overview: { newsletter: Newsletter | null } | null }
 const { state, writeNewsletter, writeTopicIssue, suggestTopics, readPicture, draw } = vi.hoisted(() => ({
   state: { settings: new Map<string, string>(), runs: [] as Run[], saved: new Map<string, object>() },
   writeNewsletter: vi.fn(),
@@ -58,7 +58,8 @@ vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ com
 vi.mock('@/lib/issues', () => ({ publishIssue: vi.fn(), followBroadcast: vi.fn(), rebuildPage: vi.fn() }))
 vi.mock('@/lib/page-store', () => ({ DRAFT: 'newsletter_draft', getPage: async () => ({ covers: '' }), getSavedIssue: async (id: string) => state.saved.get(id) ?? {}, saveIssue: async (id: string, next: object) => void state.saved.set(id, next) }))
 vi.mock('@/lib/people', () => ({ getPerson: async (id: string) => ({ id, name: 'Ana', photo: null }), renamePerson: vi.fn() }))
-vi.mock('@/lib/overview', () => ({ writeNewsletter }))
+vi.mock('@/lib/overview', () => ({ writeNewsletter, withEarlier: (overview: object) => overview }))
+vi.mock('@/lib/earlier-news', () => ({ earlierNews: async () => null }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({}) }))
 vi.mock('@/lib/stream-config', () => ({ getStreams: async () => [] }))
 vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => '' }))
@@ -66,7 +67,7 @@ vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => '' }))
 vi.mock('@/lib/product-picture', () => ({ readPicture }))
 vi.mock('@/lib/topic-writer', () => ({ TopicError: class TopicError extends Error {}, writeTopicIssue, suggestTopics, draw, loadArticles: async (_days: number, { ids }: { ids: string[] }) => ids.map((id) => ({ id, title: `Title ${id}`, label: 'a.example', url: 'https://a.example' })) }))
 vi.mock('@/lib/weekly-email', () => ({
-  getEmailDesign: async () => ({ look: { color: '#4f46e5' }, newsletter: { stories: 6, pictures: true } }),
+  getEmailDesign: async () => ({ look: { color: '#4f46e5' }, newsletter: { every: 1, start: '', stories: 6, pictures: true } }),
   // As the real one: none while the topic hasn't been chosen
   buildLetters: async ({ id, overview }: Run) => {
     const newsletter = overview?.newsletter
@@ -87,7 +88,7 @@ const words = { headline: 'Build it?', preview: '', intro: 'I', story: 'It took 
 const written = (patch: Partial<TopicIssue> = {}): TopicIssue => ({ ...words, topic: 'T', questions: [], market: ['m'], sources: [], check: ['7'], by: 'distill', writtenAt: 'w1', savedAt: 's1', ...patch })
 const survey = (patch: Partial<Newsletter> = {}): Newsletter => ({ headline: 'Survey', intro: 'I', items: [{ title: 'One', what: 'w', why: '', market: [] }], also: [], ...patch })
 const week = (id: string, patch?: Partial<Newsletter>) => {
-  const run: Run = { id, overview: { newsletter: survey(patch) } }
+  const run: Run = { id, periodEnd: new Date('2026-12-28T07:00:00Z'), overview: { newsletter: survey(patch) } }
   state.runs.push(run)
   return run as unknown as Synthesis
 }
@@ -119,7 +120,7 @@ describe('a week that starts as a single topic', () => {
     const run = week('r1', { format: 'topic', topics: [{ topic: 'Why build?', why: 'w', market: ['m'] }] })
     expect(await askForTopic(run, SITE)).toEqual({ status: 'waiting' })
     expect(resend.state.emails).toHaveLength(1)
-    expect(resend.state.emails[0]).toMatchObject({ to: 'admin@acme.example', subject: "Choose this week's newsletter topic", html: expect.stringContaining('Why build?') })
+    expect(resend.state.emails[0]).toMatchObject({ to: 'admin@acme.example', subject: 'Choose the next newsletter topic', html: expect.stringContaining('Why build?') })
     expect(drafts()).toEqual([])
     expect((await getReview()).draft).toBeNull()
     expect(await getWeek()).toMatchObject({ format: 'topic', issue: null, behind: false, topics: [{ topic: 'Why build?', articles: [{ title: 'Title m' }] }] })
@@ -174,7 +175,7 @@ describe('a week that starts as a single topic', () => {
   it('brings other ideas, not the same again', async () => {
     week('r1', { format: 'topic', topics: [{ topic: 'Old', why: 'w', market: ['m'] }] })
     await findTopics()
-    expect(suggestTopics.mock.calls[0][2]).toEqual(['Old'])
+    expect(suggestTopics.mock.calls[0][2]).toEqual({ turnedDown: ['Old'], weeks: 1 })
     expect((await getWeek())!.topics.map((t) => t.topic)).toEqual(['New'])
     suggestTopics.mockResolvedValue([])
     await expect(findTopics()).rejects.toThrow('Type a topic of your own')

@@ -9,6 +9,7 @@ import { GONE, getStoryPictures, getWeek, isSettled } from '@/lib/newsletter'
 import { listIssues, pageBehind } from '@/lib/issues'
 import { readNext } from '@/lib/next-store'
 import { draftRun, getPage } from '@/lib/page-store'
+import { getEmailDesign } from '@/lib/weekly-email'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
 import { OPEN_COOKIE, parseOpen } from '../sources/lib/open-sections'
@@ -28,7 +29,7 @@ export default async function NewsletterPage() {
   if ('problem' in result) {
     return <Problem text={result.problem} integrations={hasRole(access.role, 'accountAdmin')} />
   }
-  const [week, next, extras] = await Promise.all([getWeek(), readNext(), listExtras()])
+  const [week, next, extras, { newsletter: { every, start } }] = await Promise.all([getWeek(), readNext(), listExtras(), getEmailDesign()])
   const { draft } = result.review
   // Once it has gone out, its pictures can't change
   const pictures = !draft || draft.status === 'draft' ? await getStoryPictures(draft?.html ?? null) : null
@@ -42,6 +43,7 @@ export default async function NewsletterPage() {
     <PageBehindNotice behind={behind} isPublic={page.on} />
     <NewsletterReview
       review={result.review}
+      rhythm={{ every, start }}
       sends={extras.flatMap(({ label, at }) => (at ? [{ name: label, at }] : []))}
       pictures={pictures}
       week={week}

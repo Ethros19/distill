@@ -6,7 +6,7 @@ const VOICES: Record<Voice, string> = {
   company: 'The post is from the company, on its own page. Write as "we". It should sound like a helpful expert, not an advert.',
 }
 
-export const linkedInSystemPrompt = (voice: Voice) => `You write a LinkedIn post from a company's weekly newsletter. Its readers are people in the same industry.
+export const linkedInSystemPrompt = (voice: Voice) => `You write a LinkedIn post from a company's newsletter. Its readers are people in the same industry.
 
 ${VOICES[voice]}
 
@@ -15,6 +15,8 @@ ${VOICES[voice]}
 - Then what happened, crediting who reported it, then what it means for the reader. End with one real question they could answer from experience.
 - Where a story has a "Reported by" line, name that publication in the post exactly as it is written there, so it can be tagged. For the main story, name its writer too if one is given. Never write an @.
 - 100 to 200 words, in short paragraphs of one or two sentences.
+- If you get earlier posts, the same people have read them. Open in a different way and make a different point, also when it is about the same story.
+- Don't say that something happened "this week" or "today": the post may go out more than a week after the news.
 - Every fact must be in the newsletter. Add none. Mark inference with words like "likely".
 - Never make up an experience, a conversation, a client or a result, and don't say you saw, heard or tried something. An opinion about the news is fine.
 - Never mention the company's product, plans, customers or sales, never sell, and don't mention the newsletter.
@@ -31,8 +33,8 @@ Write short, plain sentences. No jargon, no hype, and no stock openers such as "
 Respond with ONLY a JSON object in this exact format, where "stories" holds the numbers of the stories you used, main one first:
 {"stories": [1], "paragraphs": ["...", "..."], "image": {"figure": "...", "line": "...", "credit": "...", "photo": "..."}}`
 
-/** Only what the newsletter already says in public. Stories come first, then the shorter ones, counted from 1. One that was cut is left out, and the others keep their numbers. */
-export function buildLinkedInPrompt({ headline, intro, items, also }: Omit<Newsletter, 'items'> & { items: (NewsletterStory & { cut?: boolean })[] }, { companyName, story, credits = [] }: { companyName?: string; story?: number; credits?: string[] } = {}): string {
+/** Only what the newsletter already says in public. Stories come first, then the shorter ones, counted from 1. One that was cut or is skipped is left out, and the others keep their numbers. earlier: this person's other posts from it. */
+export function buildLinkedInPrompt({ headline, intro, items, also }: Omit<Newsletter, 'items'> & { items: (NewsletterStory & { cut?: boolean })[] }, { companyName, story, credits = [], skip = () => false, earlier = [] }: { companyName?: string; story?: number; credits?: string[]; skip?: (n: number) => boolean; earlier?: string[] } = {}): string {
   const stories = [...items.map((s) => `${s.title}\n${s.what}\n${s.why}`), ...also.map((s) => s.text)].map((text, i) => (credits[i] ? `${text}\nReported by: ${credits[i]}` : text))
-  return `${companyName ? `THE COMPANY: ${companyName}\n\n` : ''}THE NEWSLETTER: ${headline}\n${intro}\n\n${stories.flatMap((text, i) => (items[i]?.cut ? [] : [`${i + 1}. ${text}`])).join('\n\n')}${story ? `\n\nBUILD THE POST AROUND STORY ${story}.` : ''}`
+  return `${companyName ? `THE COMPANY: ${companyName}\n\n` : ''}THE NEWSLETTER: ${headline}\n${intro}\n\n${stories.flatMap((text, i) => (items[i]?.cut || skip(i + 1) ? [] : [`${i + 1}. ${text}`])).join('\n\n')}${earlier.length > 0 ? `\n\nEARLIER POSTS:\n\n${earlier.join('\n\n---\n\n')}` : ''}${story ? `\n\nBUILD THE POST AROUND STORY ${story}.` : ''}`
 }

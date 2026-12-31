@@ -77,7 +77,7 @@ describe('suggestions', () => {
   it('says what was told lately and what was turned down', async () => {
     rows.queue = [[row('a')], [{ topic: 'Told before', headline: null }]]
     generateText.mockResolvedValue('{"topics":[{"topic":"One","why":"w","articles":[1]}]}')
-    expect(await suggestTopics(voice, provider, ['Turned down'])).toEqual([{ topic: 'One', why: 'w', market: ['a'] }])
+    expect(await suggestTopics(voice, provider, { turnedDown: ['Turned down'] })).toEqual([{ topic: 'One', why: 'w', market: ['a'] }])
     const { system, prompt } = generateText.mock.calls[0][0]
     expect(prompt).toMatch(/Told before[^]*Turned down/)
     expect(system).toContain('live events')
