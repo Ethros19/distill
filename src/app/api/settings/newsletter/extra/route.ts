@@ -7,7 +7,6 @@ import { NewsletterError } from '@/lib/newsletter'
 import { DraftAction, LoadAction, SendAction, TakeAction, TestAction, TopicPictureAction, WordsAction, problemWith } from '@/lib/newsletter-actions'
 import { hasRole } from '@/lib/permissions'
 import { isQuarter } from '@/lib/quarter'
-import { topicFromSignal } from '@/lib/signal-topics'
 import { TOPIC_MAX } from '@/lib/topic-issue'
 
 /** Writing about one story in depth takes a few minutes */
@@ -22,7 +21,6 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('blank'), ...id }),
   z.object({ action: z.literal('write'), ...id, topic: z.string().trim().min(3, 'Enter a topic.').max(TOPIC_MAX) }),
   z.object({ action: z.literal('trends'), ...id, quarter: z.string().refine(isQuarter, 'Choose a quarter.') }),
-  z.object({ action: z.literal('signal-topic'), signal: z.uuid() }),
   z.object({ action: z.literal('delete'), ...id }),
   LoadAction.extend(id),
   WordsAction.extend(id),
@@ -62,8 +60,6 @@ export async function POST(request: NextRequest) {
       case 'trends':
         await writeExtraTrends(body.id, body.quarter, origin)
         break
-      case 'signal-topic':
-        return NextResponse.json({ topic: await topicFromSignal(body.signal) })
       case 'load':
         await loadExtra(body.id, body.issue, access.userId, origin)
         break

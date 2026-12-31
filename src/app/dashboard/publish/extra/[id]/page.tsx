@@ -8,7 +8,7 @@ import { listExtras, unsentExtras, viewExtra } from '@/lib/extra-issues'
 import { getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
-import { startChoices } from '@/lib/signal-topics'
+import { noChoices, startChoices } from '@/lib/signal-topics'
 import { IssueNav } from '../../issue-nav'
 import { Problem, loadReview } from '../../review'
 import { ExtraReview } from '../extra-review'
@@ -26,7 +26,7 @@ export default async function ExtraIssuePage({ params }: { params: Promise<{ id:
   const { review } = result
   const [extra, rows, page, people] = await Promise.all([viewExtra(id, review.listId), listExtras(), getPage(), listPeople()])
   if (!extra) notFound()
-  const choices = extra.out ? { signals: [], reports: [] } : await startChoices()
+  const choices = extra.out ? noChoices() : await startChoices()
   const weekly = review.draft?.scheduledAt ?? review.draft?.sentAt ?? null
   const others = rows.flatMap((r) => (r.id !== id && r.at ? [{ name: r.label, at: r.at }] : []))
 

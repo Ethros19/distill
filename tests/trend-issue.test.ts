@@ -10,6 +10,7 @@ vi.mock('@/lib/db', () => {
     })
   return { db: { select: () => query() } }
 })
+vi.mock('next/cache', () => ({ unstable_cache: (run: unknown) => run }))
 vi.mock('@/lib/read-page', async (original) => ({ ...(await original<object>()), readPage: vi.fn().mockResolvedValue(null) }))
 vi.mock('@/lib/choose-graphics', () => ({ chooseGraphics: vi.fn().mockResolvedValue(new Map()) }))
 const generateText = vi.fn()
@@ -18,7 +19,7 @@ vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ com
 vi.mock('@/lib/stream-config', () => ({ getStreams: async () => [] }))
 
 import type { LLMProvider } from '@/lib/llm/provider'
-import { reportChoices, strongSignals, topicFromSignal } from '@/lib/signal-topics'
+import { reportChoices, signalTopics, strongSignals } from '@/lib/signal-topics'
 import { articlesBehind, writeTrendsIssue } from '@/lib/trend-issue'
 import type { TrendReport } from '@/lib/trends'
 
@@ -103,17 +104,19 @@ describe('starting from a signal', () => {
     expect((await strongSignals()).map((s) => s.id)).toEqual(['strong', 'weak'])
   })
 
-  it('gives back only the question for readers', async () => {
-    rows.queue = [[{ statement: 'Bigco wants to build its own' }]]
-    generateText.mockResolvedValue('{"topic":"Why not just build it yourself?"}')
-    expect(await topicFromSignal('s')).toBe('Why not just build it yourself?')
+  it('offers the question behind each, and leaves out one that holds none', async () => {
+    rows.queue = [[signal('build', { strength: 5 }), signal('bug')]]
+    generateText.mockImplementation(async ({ prompt }) => JSON.stringify({ topic: prompt.includes('build') ? 'Why not just build it yourself?' : '' }))
+    expect(await signalTopics()).toEqual({ signals: [expect.objectContaining({ id: 'build', topic: 'Why not just build it yourself?' })], failed: false })
     expect(generateText.mock.calls[0][0].prompt).not.toContain('PRIVATE CONTEXT')
   })
 
-  it('says so when it holds nothing for readers, or is closed', async () => {
-    rows.queue = [[{ statement: 'Our upload fails' }]]
-    generateText.mockResolvedValue('{"topic":""}')
-    await expect(topicFromSignal('s')).rejects.toThrow('no question in it for readers')
-    await expect(topicFromSignal('gone')).rejects.toThrow('no longer open')
+  it('keeps the others when one fails, and says so when all do', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    rows.queue = [[signal('build', { strength: 5 }), signal('hire')], [signal('build')], []]
+    generateText.mockRejectedValueOnce(new Error('busy')).mockResolvedValueOnce('{"topic":"Who is hiring?"}').mockRejectedValueOnce(new Error('busy'))
+    expect(await signalTopics()).toMatchObject({ signals: [{ id: 'hire' }], failed: false })
+    expect(await signalTopics()).toEqual({ signals: [], failed: true })
+    expect(await signalTopics()).toEqual({ signals: [], failed: false })
   })
 })

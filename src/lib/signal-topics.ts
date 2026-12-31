@@ -1,10 +1,10 @@
-import { and, desc, eq, gte, notInArray } from 'drizzle-orm'
+import { desc, eq, gte } from 'drizzle-orm'
+import { unstable_cache } from 'next/cache'
 import { z } from 'zod'
 import { getWorkspaceProfile, publicAbout } from './company-config'
 import { db } from './db'
 import { TOPIC_FROM_SIGNAL_SYSTEM_PROMPT } from './llm/topic-prompt'
 import { getLLMProviderAsync } from './llm/provider-factory'
-import { NewsletterError } from './newsletter'
 import { WEEK, quarterLabel, weeksOf, type Quarter } from './quarter'
 import { signals, syntheses } from './schema'
 import { sortSignals } from './signal-ranking'
@@ -46,20 +46,40 @@ export async function strongSignals(now = new Date()): Promise<StrongSignal[]> {
   return kept.map(({ row: { id, statement, week } }) => ({ id, statement, week }))
 }
 
-/** The question behind a signal, for readers. A signal can name customers and deals, so it goes no further than this: only the question is written about, after a person has read it. */
-export async function topicFromSignal(id: string): Promise<string> {
-  const [[signal], profile, streams, provider] = await Promise.all([
-    db.select({ statement: signals.statement }).from(signals).where(and(eq(signals.id, id), notInArray(signals.status, ['resolved', 'dismissed']))),
-    getWorkspaceProfile(),
-    getStreams(),
-    getLLMProviderAsync(),
-  ])
-  if (!signal) throw new NewsletterError('This signal is no longer open. Reload the page.')
+/** The question behind a signal, for readers. Empty when there is none. A signal can name customers and deals, so it goes no further than this: only the question is written about, after a person has read it. */
+export async function topicFromSignal(statement: string): Promise<string> {
+  const [profile, streams, provider] = await Promise.all([getWorkspaceProfile(), getStreams(), getLLMProviderAsync()])
   const about = publicAbout(profile.companyName, streams)
-  const answer = await provider.generateText({ system: TOPIC_FROM_SIGNAL_SYSTEM_PROMPT, prompt: [about && `THE COMPANY:\n${about}`, `THE SIGNAL:\n${signal.statement}`].filter(Boolean).join('\n\n'), quality: 'best' })
-  const topic = plainWords(z.object({ topic: z.string().trim() }).parse(readJson(answer)).topic).slice(0, TOPIC_MAX)
-  if (!topic) throw new NewsletterError("This one is only about your own product or one deal, so there's no question in it for readers. Choose another, or type your own.")
-  return topic
+  const answer = await provider.generateText({ system: TOPIC_FROM_SIGNAL_SYSTEM_PROMPT, prompt: [about && `THE COMPANY:\n${about}`, `THE SIGNAL:\n${statement}`].filter(Boolean).join('\n\n'), quality: 'best' })
+  return plainWords(z.object({ topic: z.string().trim() }).parse(readJson(answer)).topic).slice(0, TOPIC_MAX)
+}
+
+/** Each signal is worded once, so the list is there at once from then on */
+const wordedOnce = unstable_cache(topicFromSignal, ['signal-topic'])
+
+export interface SignalTopics {
+  signals: (StrongSignal & { topic: string })[]
+  /** None could be worded, which is not the same as there being none */
+  failed: boolean
+}
+
+/** The strongest signals that hold a question for readers, with that question. Never throws, because a page can show without it. */
+export async function signalTopics(): Promise<SignalTopics> {
+  try {
+    const strong = await strongSignals()
+    const worded = await Promise.allSettled(strong.map((s) => wordedOnce(s.statement)))
+    for (const w of worded) if (w.status === 'rejected') console.error('[signal topics]', w.reason)
+    return {
+      signals: strong.flatMap((s, i) => {
+        const w = worded[i]
+        return w.status === 'fulfilled' && w.value ? [{ ...s, topic: w.value }] : []
+      }),
+      failed: strong.length > 0 && worded.every((w) => w.status === 'rejected'),
+    }
+  } catch (error) {
+    console.error('[signal topics]', error)
+    return { signals: [], failed: true }
+  }
 }
 
 /** A Macro Trend Report, as it stands on the Trends page */
@@ -83,11 +103,15 @@ export async function reportChoices(): Promise<ReportChoice[]> {
 }
 
 export interface StartChoices {
-  signals: StrongSignal[]
+  /** Still on its way when the page shows, because wording them can take a few seconds */
+  signals: Promise<SignalTopics>
   reports: ReportChoice[]
 }
 
 export async function startChoices(): Promise<StartChoices> {
-  const [strong, reports] = await Promise.all([strongSignals(), reportChoices()])
-  return { signals: strong, reports }
+  const signals = signalTopics()
+  return { signals, reports: await reportChoices() }
 }
+
+/** For an issue that can't be started again */
+export const noChoices = (): StartChoices => ({ signals: Promise.resolve({ signals: [], failed: false }), reports: [] })
