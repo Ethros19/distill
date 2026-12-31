@@ -41,6 +41,10 @@ A single-topic issue that is still waiting when the next Monday comes moves into
 
 **Load it from a file** takes an issue that was written somewhere else. It becomes this week's draft. When this week's has already gone out, it waits, and Monday's run puts it in the new draft.
 
+You don't have to wait to read it. **Read and edit**, beside the waiting issue on the Newsletter page, opens it with a preview of the email. Its words, picture and take can be changed there until Monday's run takes it, with the changes you saved. It has no draft in Resend yet, so it can't be tested or sent before then. It also shows under **Web page**, where it can be read but not published.
+
+**Save as file**, at the top of a waiting single-topic issue, makes the same kind of file from what is on the screen, with its pictures. Use it to keep a good issue for another week, or to turn the weekly one into a special issue. A drawing is saved as a picture, and the articles behind the issue and the list of figures to check aren't kept.
+
 The file is JSON. Only `distill`, `headline` and `story` are required.
 
 ```json
@@ -69,11 +73,34 @@ The file is JSON. Only `distill`, `headline` and `story` are required.
 - Pictures are PNG or JPEG, and the whole file 12 MB at most.
 - The take is signed by the person who loads the file, or by the author named on the web page when Distill has no name for them.
 
+## Who changed it last
+
+Every issue says who edited it last and when: a person, or Distill when it wrote the words. That shows under the title of the weekly issue, the one that waits and each special issue, and in the status line under **Web page**. Only people who work on the newsletter see it, never readers. An issue that was changed before Distill kept this shows the time without a name. Changes made in Resend aren't counted.
+
+## Special issues
+
+**Special issues** starts one beside the weekly issue, on any day, such as a special on the quarter. There can be several at once.
+
+- It starts from a topic, a trend report, a file or a blank page. There is no survey.
+- **From a topic:** type one, or pick a question that comes from one of your strongest signals of the last three weeks. A signal can name customers and deals, so Distill words the question behind each for outside readers, once, and you can change it. One with no question for them isn't listed. Only the question is used to find articles and write.
+- **From the trend report:** it uses the Macro Trend Report on the Trends page. The report decides which trends, in what order, and which published articles show each. The issue is written from those articles alone. The report is partly based on your own calls, so none of its words are passed on. A trend needs articles from two different weeks, or it is left out.
+- It has a title of its own, such as "Q4 trends in event finance", in place of the newsletter's name. The subject line is that title, then the headline. It also stands at the top of the email and on the web page.
+- It goes to the same readers, with the same steps: edit, take, test, then send or schedule. Someone who unsubscribes from one leaves both.
+- It waits until a person sends it. Monday's run doesn't replace it, move it or count it as the week's issue.
+- Distill warns when two issues would go out less than a day apart. It doesn't stop you.
+- Under **Special issues** are the drafts and scheduled ones. **Delete** beside a draft or at its top removes it for good, with its draft in Resend. **Delete all** does that for every draft, but not for scheduled ones. Once one goes out it moves to **Sent**, with every weekly issue, newest first. That list comes from Resend.
+- LinkedIn posts still come from the weekly issue.
+
 ## For developers
 
-Nothing here needs a database change. An issue is kept in `syntheses.overview.newsletter` (`format`, `topics`, `issue`), and one that waits for its week in the `newsletter_next` setting.
+Nothing here needs a database change. The week's issue is kept in `syntheses.overview.newsletter` (`format`, `topics`, `issue`), and one that waits for its week in the `newsletter_next` setting. A special issue has a setting of its own, `extra_issue_<id>`. The take and the web page of either are in `issue_<id>`.
 
 - `src/lib/topic-issue.ts`: the shape of an issue
 - `src/lib/topic-writer.ts` and `src/lib/llm/topic-prompt.ts`: suggesting, finding and writing
+- `src/lib/next-store.ts`, `src/lib/next-issue.ts`: the issue that waits for Monday
+- `src/lib/last-edit.ts`: who changed an issue last, in a `last_edit_<id>` setting
 - `src/lib/issue-file.ts`: the file
+- `src/lib/extra-store.ts` and `src/lib/extra-issues.ts`: issues beside the weekly one
+- `src/lib/signal-topics.ts` and `src/lib/trend-issue.ts`: starting from a signal or a trend report
+- `src/lib/sent-issues.ts`: what went out
 - `src/lib/newsletter.ts`: choosing, saving, carrying over and drafting

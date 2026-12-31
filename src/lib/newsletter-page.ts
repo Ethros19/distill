@@ -107,6 +107,8 @@ export interface PublishedIssue {
   at: string
   /** Put there by a scheduled send, so it goes again if that is cancelled */
   scheduled?: boolean
+  /** What an extra issue is called. A week's issue has none. */
+  label?: string
   headline: string
   intro: string
   take?: string
@@ -166,12 +168,13 @@ const editedTopic = ({ picture: before }: PublishedTopic, { picture, takeHeading
 /** The issue with these changes. Pictures can only be kept or taken out. */
 export function applyEdit(issue: PublishedIssue, edit: IssueEdit): PublishedIssue {
   const named = (urls: string[], before: Source[] = []) => urls.map((url) => before.find((s) => s.url === url) ?? { url, label: new URL(url).hostname.replace(/^www\./, '') })
-  const { slug, at, scheduled, takeBy, read, editedAt } = issue
+  const { slug, at, scheduled, label, takeBy, read, editedAt } = issue
   return {
     slug,
     at,
     ...(scheduled ? { scheduled } : {}),
     ...(editedAt ? { editedAt } : {}),
+    ...(label ? { label } : {}),
     headline: edit.headline,
     intro: edit.intro,
     ...(edit.correction ? { correction: edit.correction } : {}),

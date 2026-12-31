@@ -16,8 +16,9 @@ export function PublishNav() {
   return (
     <nav aria-label="Publish" className="mt-2 flex gap-4 sm:mt-0 sm:gap-7">
       {PAGES.map(({ href, label }) => {
-        // An issue is changed on a page of its own, inside Web page
-        const current = pathname === href || (href !== '/dashboard/publish' && pathname.startsWith(`${href}/`))
+        // An issue is changed on a page of its own, inside Web page. The next, special and sent issues are inside Newsletter.
+        const inside = href === '/dashboard/publish' ? [`${href}/extra`, `${href}/next`, `${href}/sent`] : [href]
+        const current = pathname === href || inside.some((at) => pathname === at || pathname.startsWith(`${at}/`))
         return (
           <Link
             key={href}

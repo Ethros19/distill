@@ -27,11 +27,13 @@ function Part({ title, note, open = false, children }: { title: string; note?: s
 }
 
 /** The issue about one story, in the order of the email. children: the take, which comes after the story. */
-export function TopicPanel({ issue, words, setWords, changed, act, children }: {
+export function TopicPanel({ issue, words, setWords, changed, drafted = true, act, children }: {
   issue: NonNullable<Week['issue']>
   words: TopicWords
   setWords: (words: TopicWords) => void
   changed: boolean
+  /** Saving also brings a draft up to date */
+  drafted?: boolean
   act: Act
   children: ReactNode
 }) {
@@ -152,7 +154,7 @@ export function TopicPanel({ issue, words, setWords, changed, act, children }: {
 
       <div className="sticky bottom-14 z-10 space-y-3 rounded-b-xl border-t border-edge bg-panel p-5 sm:bottom-11">
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => run('words', { action: 'words', words, was: issue.savedAt }, 'Your changes are in the draft.')} disabled={!changed || busy || !words.headline.trim() || !words.story.trim()} className={PRIMARY}>{busy && doing === 'words' ? 'Saving\u2026' : 'Save to the draft'}</button>
+          <button type="button" onClick={() => run('words', { action: 'words', words, was: issue.savedAt }, drafted ? 'Your changes are in the draft.' : 'Your changes are saved.')} disabled={!changed || busy || !words.headline.trim() || !words.story.trim()} className={PRIMARY}>{busy && doing === 'words' ? 'Saving\u2026' : drafted ? 'Save to the draft' : 'Save'}</button>
           {changed && <button type="button" onClick={() => setWords(wordsOf(issue))} disabled={busy} className={SECONDARY}>Undo changes</button>}
           <p className="text-xs text-dim">{changed ? 'Not saved yet.' : 'Everything is saved.'}</p>
         </div>

@@ -13,5 +13,9 @@ export interface Act {
 export const FIELD = 'rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 export const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
 export const SECONDARY = 'rounded-lg border border-edge px-4 py-2 text-sm font-medium text-dim hover:border-accent/40 hover:text-accent disabled:opacity-50'
+/** Asks before deleting something. Takes its padding from where it is. */
+export const DELETE = 'shrink-0 rounded-lg border border-edge text-sm font-medium text-dim hover:border-sig-high/40 hover:text-sig-high disabled:opacity-50'
+/** Deletes it for good */
+export const DANGER = 'rounded-lg bg-sig-high px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
 
 export const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`

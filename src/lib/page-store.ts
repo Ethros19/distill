@@ -59,7 +59,11 @@ function parse(value: string | undefined): SavedIssue {
 export const getSavedIssue = async (synthesisId: string): Promise<SavedIssue> => parse(await get(ISSUE + synthesisId))
 export const saveIssue = (synthesisId: string, issue: SavedIssue): Promise<void> => put(ISSUE + synthesisId, JSON.stringify(issue))
 
-/** Everything saved about issues, by synthesis id */
+export async function dropIssue(id: string): Promise<void> {
+  await db.delete(settings).where(eq(settings.key, ISSUE + id))
+}
+
+/** Everything saved about issues, by the id of their synthesis or extra issue */
 export async function allSavedIssues(): Promise<Map<string, SavedIssue>> {
   const rows = await db.select({ key: settings.key, value: settings.value }).from(settings).where(sql`left(${settings.key}, ${ISSUE.length}) = ${ISSUE}`)
   return new Map(rows.map((r) => [r.key.slice(ISSUE.length), parse(r.value)]))

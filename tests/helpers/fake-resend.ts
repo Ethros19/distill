@@ -94,6 +94,14 @@ export function fakeResend() {
         if (body.send) state.sent.push({ id: state.broadcasts.at(-1)!.id, to: ['sent on creation'] })
         return ok({ id: state.broadcasts.at(-1)!.id })
       }
+      if (method === 'GET' && !key) {
+        // Newest first, without its subject or content
+        const all = [...state.broadcasts].reverse()
+        const start = searchParams.get('after') ? all.findIndex((b) => b.id === searchParams.get('after')) + 1 : 0
+        const limit = Number(searchParams.get('limit') ?? 20)
+        const data = all.slice(start, start + limit).map(({ id, name, segment_id, status, scheduled_at, sent_at }) => ({ id, name, segment_id, status, scheduled_at, sent_at }))
+        return ok({ object: 'list', has_more: start + limit < all.length, data })
+      }
       const found = state.broadcasts.find((b) => b.id === key)
       if (!found) return missing
       if (sub === 'send') {
@@ -102,6 +110,9 @@ export function fakeResend() {
         Object.assign(found, body?.scheduled_at ? { status: 'scheduled', scheduled_at: body.scheduled_at } : { status: 'sent', sent_at: new Date().toISOString() })
       } else if (method === 'PATCH') {
         for (const [field, value] of Object.entries(body)) if (value !== undefined) found[field] = value
+      } else if (method === 'DELETE') {
+        state.broadcasts = state.broadcasts.filter((b) => b !== found)
+        return ok({ object: 'broadcast', id: found.id, deleted: true })
       }
       return ok(found)
     }

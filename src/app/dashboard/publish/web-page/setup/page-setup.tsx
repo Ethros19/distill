@@ -1,20 +1,16 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import type { IssueRow } from '@/lib/issues'
 import { pageDefaults, type PageSettings } from '@/lib/newsletter-page'
-import { squarePhoto } from '../../components/square-photo'
-import { Note, type NoteState } from '../note'
-import { useKept } from '../use-kept'
+import { squarePhoto } from '../../../components/square-photo'
+import { Note, type NoteState } from '../../note'
+import { useKept } from '../../use-kept'
 
 const FIELD = 'w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
 const SECONDARY = 'rounded-lg border border-edge px-4 py-2 text-sm font-medium text-dim hover:border-accent/40 hover:text-accent disabled:opacity-50'
 const LINK = 'py-1 text-sm text-accent hover:text-ink disabled:opacity-50'
-/** Older issues wait behind a button */
-const SHOWN = 10
 
 /** What to call a field when the server says it is wrong */
 const FIELD_NAMES: Record<string, string> = { address: 'Address', homepage: 'Your website', privacyUrl: 'Privacy policy', color: 'Colour' }
@@ -53,22 +49,18 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-
 /** here: this app's own address, when it is known */
-export function WebPage({ settings: initial, issues, hasPhoto, here }: { settings: Settings; issues: IssueRow[]; hasPhoto: boolean; here: string | null }) {
+export function PageSetup({ settings: initial, hasPhoto, here }: { settings: Settings; hasPhoto: boolean; here: string | null }) {
   const router = useRouter()
   const [saved, setSaved] = useState(initial)
   const [settings, setSettings] = useKept('web-page', saved)
   const [show, setShow] = useState<'page' | 'issue'>('page')
-  const [allIssues, setAllIssues] = useState(false)
   const [html, setHtml] = useState('')
   const [previewError, setPreviewError] = useState('')
   const [redraw, setRedraw] = useState(0)
   const [working, setWorking] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [note, setNote] = useState<NoteState | null>(null)
-  const [copied, setCopied] = useState<string | null>(null)
   const firstPreview = useRef(true)
 
   const { page } = settings
@@ -133,24 +125,6 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
       setSettings({ ...next, page: kept })
       return done
     })
-
-  async function copy(id: string) {
-    setNote(null)
-    try {
-      const issue = post<{ title: string; html: string }>({ action: 'copy', id })
-      const as = (type: string, text: (i: { title: string; html: string }) => string) => issue.then((i) => new Blob([text(i)], { type }))
-      // Given as promises, because Safari only allows copying at the moment of the click
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          'text/html': as('text/html', (i) => i.html),
-          'text/plain': as('text/plain', (i) => new DOMParser().parseFromString(i.html.replace(/<\/(p|h2)>/g, '\n\n'), 'text/html').body.textContent ?? ''),
-        }),
-      ])
-      setCopied(id)
-    } catch (e) {
-      setNote({ at: `issue-${id}`, text: e instanceof DOMException ? "Your browser didn't allow copying. Try again, or use another browser." : message(e), bad: true })
-    }
-  }
 
   const input = (key: 'covers' | 'company' | 'author' | 'role' | 'homepage' | 'address' | 'button' | 'note' | 'privacyUrl', max: number, placeholder = '') => (
     <input value={page[key]} maxLength={max} placeholder={placeholder} onChange={(e) => set({ [key]: e.target.value })} className={FIELD} />
@@ -263,36 +237,6 @@ export function WebPage({ settings: initial, issues, hasPhoto, here }: { setting
           <iframe title="Web page preview" sandbox="" srcDoc={html} className="block h-[75vh] w-full bg-white" />
         </div>
       </div>
-
-      <section className="space-y-3 rounded-xl border border-edge bg-panel p-5">
-        <h4 className="text-sm font-medium text-ink">Issues</h4>
-        <p className="text-sm text-dim">Copy for my website copies an issue with its headings and links, ready to paste into a blog on any site. To correct an issue that is on the page, choose Edit.</p>
-        {issues.length === 0 ? (
-          <p className="text-sm text-dim">There isn&apos;t a newsletter yet. One is written with each weekly synthesis that finds market news.</p>
-        ) : (
-          <ul className="divide-y divide-edge-dim">
-            {(allIssues ? issues : issues.slice(0, SHOWN)).map((issue) => (
-              <li key={issue.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3">
-                <div className="min-w-0 flex-1 basis-64">
-                  <p className="text-sm text-ink">{issue.headline}</p>
-                  <p className="text-xs text-muted">{day(issue.date)}, {issue.state === 'live' ? 'on the page' : issue.state === 'scheduled' ? 'goes on the page when it is sent' : 'not on the page'}</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-4">
-                  {issue.state === 'live' && <Link href={`/dashboard/publish/web-page/${issue.id}`} aria-label={`Edit ${issue.headline}`} className={LINK}>Edit</Link>}
-                  <button onClick={() => copy(issue.id)} className={LINK}>{copied === issue.id ? 'Copied' : 'Copy for my website'}</button>
-                  {issue.state === 'off' ? (
-                    <button onClick={() => run(`issue-${issue.id}`, async () => { await post({ action: 'publish', id: issue.id }); return saved.page.on ? 'It is on the page. That can take a minute to show.' : "It is on the page, which isn't public yet." })} disabled={working} className={LINK}>Put on the page</button>
-                  ) : (
-                    <button onClick={() => run(`issue-${issue.id}`, async () => { await post({ action: 'remove', id: issue.id }); return 'It is off the page. That can take a minute or two to show.' })} disabled={working} className={LINK}>Take off the page</button>
-                  )}
-                </div>
-                {note?.at === `issue-${issue.id}` && <div className="basis-full"><Note note={note} at={`issue-${issue.id}`} /></div>}
-              </li>
-            ))}
-          </ul>
-        )}
-        {!allIssues && issues.length > SHOWN && <button onClick={() => setAllIssues(true)} className={LINK}>Show all {issues.length} issues</button>}
-      </section>
     </div>
   )
 }

@@ -77,7 +77,8 @@ vi.mock('@/lib/weekly-email', () => ({
   },
 }))
 
-import { addReaders, approveDraft, askForTopic, canRewriteLatest, changeTopicPicture, chooseFormat, dropNext, findTopics, getReview, getStoryPictures, getWeek, loadIssue, nextHeadline, prepareNewsletter, rewriteLatest, saveTake, saveTopicWords, startWeek, writeTopic } from '@/lib/newsletter'
+import { addReaders, approveDraft, askForTopic, canRewriteLatest, changeTopicPicture, chooseFormat, findTopics, getReview, getStoryPictures, getWeek, loadIssue, prepareNewsletter, rewriteLatest, saveTake, saveTopicWords, startWeek, writeTopic } from '@/lib/newsletter'
+import { dropNext, readNext } from '@/lib/next-store'
 import type { Synthesis } from '@/lib/schema'
 import { TopicError } from '@/lib/topic-writer'
 
@@ -267,13 +268,16 @@ describe('an issue from a file', () => {
     await chooseFormat('survey', SITE)
     await send()
     expect(await loadIssue(file, 'user-1', SITE)).toBe('next')
-    expect(await nextHeadline()).toBe('Loaded')
+    expect((await readNext())!.issue.headline).toBe('Loaded')
     expect(drafts()).toEqual([['Survey', 'sent']])
 
+    state.settings.set('last_edit_next', '{"at":"t"}')
     const monday = await startWeek(week('r2', { format: 'survey', topics: [{ topic: 'Idea', why: 'w', market: [] }] }))
     expect(monday.overview!.newsletter).toMatchObject({ format: 'topic', issue: { headline: 'Loaded' }, topics: [{ topic: 'Idea' }] })
     expect(state.saved.get('r2')).toMatchObject({ take: 'Mine', takeHeading: 'My take: look' })
-    expect(await nextHeadline()).toBeNull()
+    // Who changed it last goes with it
+    expect([state.settings.get('last_edit_r2'), state.settings.has('last_edit_next')]).toEqual(['{"at":"t"}', false])
+    expect(await readNext()).toBeNull()
   })
 
   it('is still used in a week when the newsletter could not be written', async () => {
@@ -304,7 +308,7 @@ describe('an issue from a file', () => {
   it('can be taken out before Monday', async () => {
     await loadIssue(file, 'user-1', SITE)
     await dropNext()
-    expect(await nextHeadline()).toBeNull()
+    expect(await readNext()).toBeNull()
   })
 
   it('refuses pictures that were not saved', async () => {

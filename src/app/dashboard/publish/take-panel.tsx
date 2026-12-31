@@ -6,7 +6,7 @@ import { FIELD, PRIMARY, type Act } from './act'
 import { Note } from './note'
 
 /** A person's own words, added to the draft and signed by them */
-export function TakePanel({ about = 'week', heading, setHeading, questions = [], saved, take, setTake, by, setBy, name, setName, people, pageAuthor, former, changed, stale, act }: {
+export function TakePanel({ about = 'week', heading, setHeading, questions = [], saved, take, setTake, by, setBy, name, setName, people, pageAuthor, former, changed, stale, drafted = true, undrafted = 'Saved. It goes in the draft once there is a story.', act }: {
   /** 'story' when the issue is about one: the take is then as long as it needs to be, and has a heading of its own */
   about?: 'week' | 'story'
   heading: string
@@ -28,6 +28,10 @@ export function TakePanel({ about = 'week', heading, setHeading, questions = [],
   changed: boolean
   /** Their photo changed after the draft was made */
   stale: boolean
+  /** There is enough of an issue to have a draft */
+  drafted?: boolean
+  /** What to say after saving when there is none */
+  undrafted?: string
   act: Act
 }) {
   const { busy, doing, run } = act
@@ -89,8 +93,8 @@ export function TakePanel({ about = 'week', heading, setHeading, questions = [],
       )}
       {(changed || stale) && (
         <div className="space-y-2">
-          <button onClick={() => run('take', { action: 'take', take, heading, by: by ? { id: by, name } : null }, take.trim() ? 'The take is in the draft.' : 'The take is out of the draft.')} disabled={busy || tooLong || (nameless && !name.trim() && !!take.trim())} className={PRIMARY}>{busy && doing === 'take' ? 'Saving\u2026' : 'Save to the draft'}</button>
-          <p className="text-xs text-dim">{stale && !changed ? "The draft doesn't have their newest name or photo yet. " : ''}This also replaces any changes made in Resend.</p>
+          <button onClick={() => run('take', { action: 'take', take, heading, by: by ? { id: by, name } : null }, !drafted ? undrafted : take.trim() ? 'The take is in the draft.' : 'The take is out of the draft.')} disabled={busy || tooLong || (nameless && !name.trim() && !!take.trim())} className={PRIMARY}>{busy && doing === 'take' ? 'Saving\u2026' : drafted ? 'Save to the draft' : 'Save'}</button>
+          <p className="text-xs text-dim">{stale && !changed ? "The draft doesn't have their newest name or photo yet. " : ''}{drafted && 'This also replaces any changes made in Resend.'}</p>
         </div>
       )}
       <Note note={act.note} at="take" />

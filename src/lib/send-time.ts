@@ -18,7 +18,7 @@ export function isSendHour(now: Date): boolean {
 }
 
 /** The next weekly synthesis: Mondays at 07:00 UTC, as in vercel.json */
-function nextSynthesis(now: Date): number {
+export function nextSynthesis(now: Date): number {
   const monday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ((8 - now.getUTCDay()) % 7), 7)
   return monday > now.getTime() ? monday : monday + 7 * 24 * HOUR_MS
 }
@@ -34,3 +34,26 @@ export function nextSend(now: Date): Date | null {
 
 /** Such as "Tuesday, 29 December at 9am New York time" */
 export const sendLabel = (at: Date) => `${at.toLocaleDateString('en-GB', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long' })} at ${SEND_TIME}`
+
+const DAY_MS = 24 * HOUR_MS
+
+/** An email that went out or is scheduled */
+export interface Send {
+  name: string
+  at: string
+}
+
+const gap = (at: Date, send: { at: string }) => Math.abs(Date.parse(send.at) - at.getTime())
+
+/** The one closest to this time, when that is less than a day away */
+export const closeSend = (at: Date, sends: Send[]): Send | null => sends.filter((s) => gap(at, s) < DAY_MS).sort((a, b) => gap(at, a) - gap(at, b))[0] ?? null
+
+/** The weekly issue's usual time, when that is still to come and less than a day from this one. weekly: when the current one goes or went out. After that week's synthesis, it is the one for that week. */
+export function closeUsual(at: Date, weekly: string | null, now = new Date()): Date | null {
+  const first = Math.floor((at.getTime() - DAY_MS) / HOUR_MS + 1) * HOUR_MS
+  for (let hour = first; hour < at.getTime() + DAY_MS; hour += HOUR_MS) {
+    const slot = new Date(hour)
+    if (isSendHour(slot)) return hour > now.getTime() && !(weekly && Date.parse(weekly) >= Date.UTC(slot.getUTCFullYear(), slot.getUTCMonth(), slot.getUTCDate() - 1, 7)) ? slot : null
+  }
+  return null
+}

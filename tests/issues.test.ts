@@ -14,6 +14,9 @@ vi.mock('@/lib/db', () => ({
   db: { select: () => ({ from: () => ({ where: () => ({ limit: async () => (state.run ? [state.run] : []), orderBy: () => Object.assign(Promise.resolve(state.articles), { limit: async () => state.runs }) }) }) }) },
 }))
 vi.mock('@/lib/people', () => ({ authorNow }))
+vi.mock('@/lib/extra-store', () => ({ getExtra: async () => null, allExtras: async () => [], asNewsletter: vi.fn() }))
+vi.mock('@/lib/last-edit', async (real) => ({ ...(await real<object>()), allEdits: async () => new Map() }))
+vi.mock('@/lib/next-store', () => ({ readNext: async () => null }))
 vi.mock('@/lib/story-pictures', () => ({
   storyExtras: async () => [{ picture: { kind: 'drawn', src: '/email-graphic/x.png', alt: 'A rose' } }, { page: 'https://acme.example/how' }],
 }))
@@ -24,7 +27,7 @@ vi.mock('@/lib/weekly-email', () => ({
   publicLinks: async () => new Map([['m1', { url: 'https://news.example/a', label: 'news.example' }]]),
 }))
 
-import { draftIssue, editIssue, followBroadcast, liveIssue, pageBehind, publicIssues, publishByHand, publishIssue, rebuildPage, unpublishIssue } from '@/lib/issues'
+import { draftIssue, editIssue, followBroadcast, listIssues, liveIssue, newestIssue, pageBehind, publicIssues, publishByHand, publishIssue, rebuildPage, unpublishIssue } from '@/lib/issues'
 import { IssueEditSchema } from '@/lib/newsletter-page'
 
 const story = (title: string, market: string[], help?: string) => ({ title, what: 'W', why: 'Y', market, ...(help ? { help, helpFrom: ['Secret: feature'] } : {}) })
@@ -66,6 +69,25 @@ describe('publishing an issue', () => {
     Object.assign(state.run as object, { createdAt: new Date('2026-12-14T07:00:00Z') })
     await publishByHand('r')
     expect((await publicIssues())[0]).toMatchObject({ at: '2026-12-14T07:00:00.000Z', slug: '2026-12-14-roses' })
+  })
+
+  it('stays where readers can see it when its email is scheduled, or cancelled again', async () => {
+    Object.assign(state.run as object, { createdAt: new Date('2026-12-14T07:00:00Z') })
+    await publishByHand('r')
+    Object.assign((state.run as { newsletter: object }).newsletter, { headline: 'Tulips' })
+    await publishIssue('r', '2026-12-29T14:00:00.000Z', true)
+    // With the words that were approved
+    expect((await publicIssues())[0]).toMatchObject({ headline: 'Tulips', at: '2026-12-14T07:00:00.000Z', slug: '2026-12-14-roses' })
+    await followBroadcast('r', cast('scheduled', '2026-12-29T14:00:00Z'))
+    await followBroadcast('r', cast('canceled'))
+    expect(await live()).toEqual(['Tulips'])
+  })
+
+  it('gives two issues with the same day and headline an address each', async () => {
+    state.saved.set('other', { page: { slug: '2026-12-24-roses', at: '2026-12-24T09:00:00.000Z' } })
+    await publishIssue('r')
+    await publishIssue('r')
+    expect((state.saved.get('r') as { page: { slug: string } }).page.slug).toBe('2026-12-24-roses-2')
   })
 
   it('does nothing without a newsletter', async () => {
@@ -248,5 +270,21 @@ describe('following the email', () => {
     await followBroadcast('r', cast('scheduled', '2026-12-30 09:00:00.000+00'))
     await followBroadcast('r', cast('sent', '2026-12-24 08:00:00.000+00'))
     expect(await live()).toEqual(['Roses'])
+  })
+})
+
+describe('choosing an issue to look at', () => {
+  it('leaves out a week without a topic, and says which were taken off', async () => {
+    state.runs = [{ id: 'new', headline: 'Survey words', createdAt: new Date(NOW), unwritten: true }, { id: 'r', headline: 'Roses', createdAt: new Date(NOW - 1) }]
+    state.saved.set('r', { off: true })
+    expect(await listIssues()).toMatchObject([{ id: 'r', state: 'off', removed: true }])
+  })
+
+  it('starts with the one being worked on, then the newest weekly one', () => {
+    const rows = [{ id: 'special', label: 'Q4' }, { id: 'b' }, { id: 'a' }].map((r) => ({ headline: '', date: '', state: 'off' as const, ...r }))
+    expect(newestIssue(rows, 'a')?.id).toBe('a')
+    expect(newestIssue(rows, null)?.id).toBe('b')
+    expect(newestIssue(rows.slice(0, 1), 'gone')?.id).toBe('special')
+    expect(newestIssue([], null)).toBeUndefined()
   })
 })

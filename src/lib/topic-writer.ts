@@ -88,7 +88,7 @@ async function toldLately(): Promise<string[]> {
   return rows.flatMap(({ topic, headline }) => topic || headline || [])
 }
 
-function readJson(text: string): unknown {
+export function readJson(text: string): unknown {
   const json = text.match(/\{[\s\S]*\}/)?.[0]
   if (!json) throw new Error('The answer held no JSON')
   return JSON.parse(json)
@@ -158,7 +158,7 @@ export async function readArticle({ url, title, summary, content }: Article, max
   return { text: [stored || title, summary].filter(Boolean).join('\n'), full: false }
 }
 
-const WrittenSchema = z.object({
+export const WrittenSchema = z.object({
   headline: line,
   preview: z.string().trim().default(''),
   intro: line,
@@ -169,7 +169,7 @@ const WrittenSchema = z.object({
 })
 
 /** A bracket or a space in an address would end the link early */
-const bracketed = (url: string) => url.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20')
+export const bracketed = (url: string) => url.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20')
 
 const markdown = new Marked({ gfm: true, breaks: true })
 
@@ -273,7 +273,7 @@ export async function writeTopicIssue(topic: string, { strategy, wording, covers
     readJson(await provider.generateText({ system: WRITE_TOPIC_SYSTEM_PROMPT + subjectRules(covers) + strategyRules(strategy) + wording, prompt: buildWritePrompt(topic, readings, publicAbout), quality: 'deep' })),
   )
 
-  const sources: TopicSource[] = readings.map(({ article, full, role }) => ({ id: article.id, url: article.url, label: article.label, title: article.title, full, ...(role === 'links' ? { link: true } : {}) }))
+  const sources = readings.map(({ article, full, role }) => sourceOf(article, full, role === 'links'))
   const words: Omit<TopicWords, 'signoff' | 'moment'> = {
     headline: plainWords(written.headline),
     preview: plainWords(written.preview),
@@ -283,13 +283,28 @@ export async function writeTopicIssue(topic: string, { strategy, wording, covers
     nearby: found.nearby.length > 0 ? linkSources(written.nearby, sources) : '',
     links: found.links.length > 0 ? linkSources(written.links, sources) : '',
   }
+  return finish({ topic, words, questions: written.questions, sources, readings, wording, provider })
+}
+
+export const sourceOf = ({ id, url, label, title }: Article, full: boolean, link: boolean): TopicSource => ({ id, url, label, title, full, ...(link ? { link: true } : {}) })
+
+/** The words as an issue, with a picture and what a person should check. readings: everything the AI could take a fact from. */
+export async function finish({ topic, words, questions, sources, readings, wording, provider }: {
+  topic: string
+  words: Omit<TopicWords, 'signoff' | 'moment'>
+  questions: string[]
+  sources: TopicSource[]
+  readings: { title: string; text: string }[]
+  wording: string
+  provider: LLMProvider
+}): Promise<Omit<TopicIssue, 'signoff'>> {
   const now = new Date().toISOString()
   return {
     topic,
     ...words,
     moment: '',
     ...(await draw(words, wording, provider)),
-    questions: written.questions.slice(0, 4),
+    questions: questions.slice(0, 4),
     market: [...new Set(sources.map((s) => s.id))],
     sources,
     check: unsourced(Object.values(words).join('\n\n'), readings.map(({ text, title }) => `${title}\n${text}`)),
