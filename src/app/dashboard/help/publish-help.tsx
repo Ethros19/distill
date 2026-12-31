@@ -75,7 +75,7 @@ export function publishHelp(role: Role): HelpSection[] {
               ['Correcting an issue', <>Choose it under Web page, then <strong>Edit</strong>. You can change the words and links, remove a story or picture, and add a note that tells readers what you put right. Its address stays the same. Emails already sent don’t change.</>],
               ['Past issues', 'The page lists the last six under the newest one. Once there are more, it also links to a page with every issue by month.'],
               ['Rebuild the page', 'When the page no longer matches your newsletter or a special issue, a notice says so there and on Web page. Rebuild the page brings it up to date. It takes off any issue that was never your newsletter, and leaves an issue you corrected by hand as it is.'],
-              ['Signing up', 'New readers confirm from an email before they are added, so nobody can sign up someone else.'],
+              ['Signing up', 'New readers confirm from an email before they are added, so nobody can sign up someone else. They can give a first name there, for emails that greet people by name.'],
               ['On your own website', <>Use <strong>Copy article</strong> to paste an issue into your blog. Or have your web developer show the page at your own address, then enter it under Address in Page setup.</>],
             ]}
           />

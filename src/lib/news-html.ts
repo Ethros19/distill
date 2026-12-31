@@ -44,7 +44,8 @@ a{color:inherit;text-underline-offset:3px}:focus-visible{outline:3px solid var(-
 .hero.one{grid-template-columns:minmax(0,46rem)}
 .lead{font-size:20px;line-height:1.5;color:var(--soft);margin-top:20px;max-width:40ch}
 form{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px;max-width:460px}
-input[type=email]{flex:1 1 200px;min-height:48px;padding:0 14px;border:1px solid var(--ink);border-radius:6px;background:var(--card);color:inherit;font:17px var(--text)}
+label{flex:1 0 100%;font-size:16px;font-weight:600}
+input:is([type=email],[name=firstName]){flex:1 1 200px;min-height:48px;padding:0 14px;border:1px solid var(--ink);border-radius:6px;background:var(--card);color:inherit;font:17px var(--text)}
 .trap{position:absolute;left:-9999px}
 .small{font-size:14px;color:var(--soft);margin-top:12px}
 .read h2{font-size:26px;line-height:1.15}.read p{font-size:16px;color:var(--soft);margin:8px 0 12px}
@@ -285,8 +286,12 @@ export function renderMessage(view: NewsView, title: string, text: string, form 
   return shell(view, { title: `${title} | ${view.name}`, description: text, path: '/join', index: false }, `<div class="message"><h1>${esc(title)}</h1><p class="lead">${esc(text)}</p>${form}</div>`)
 }
 
+/** The longest first name the form takes */
+export const NAME_MAX = 60
+
+/** Asked here and not in the first form, where every extra box costs sign-ups */
 export const confirmForm = ({ base }: NewsView, token: string) =>
-  `<form method="post" action="${esc(`${base}/confirm`)}"><input type="hidden" name="t" value="${esc(token)}"><button class="btn">Yes, sign me up</button></form>`
+  `<form method="post" action="${esc(`${base}/confirm`)}"><input type="hidden" name="t" value="${esc(token)}"><label for="first-name">First name (optional)</label><input id="first-name" name="firstName" maxlength="${NAME_MAX}" autocomplete="given-name"><button class="btn">Yes, sign me up</button></form>`
 
 /** Plain headings, text and links, to paste into a blog on any site. Its title goes in the blog's own title box. */
 export function renderForPasting(view: NewsView, issue: PublishedIssue): string {

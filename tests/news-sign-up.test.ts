@@ -51,7 +51,19 @@ describe('signing up', () => {
     expect(await text(await openLink(new Request(link())))).toBe('One last step')
     expect(joinList).not.toHaveBeenCalled()
     expect(await text(await confirm(form('confirm', { t: link().searchParams.get('t')! })))).toBe("You&#39;re on the list")
-    expect(joinList).toHaveBeenCalledWith('ana@x.example')
+    expect(joinList).toHaveBeenCalledWith('ana@x.example', '')
+  })
+
+  it('asks for a first name on the last step, and never lets it be code', async () => {
+    const t = await makeToken('ana@x.example')
+    expect(await (await openLink(new Request(`https://distill.example/news/confirm?t=${t}`))).text()).toContain('name="firstName"')
+    const given = async (firstName: string) => {
+      await confirm(form('confirm', { t, firstName }))
+      return joinList.mock.lastCall![1]
+    }
+    expect(await given("  Zoë  Anne-Marie O'Neil ")).toBe("Zoë Anne-Marie O'Neil")
+    expect(await given('<b>{{{contact.email}}}</b>\r\n')).toBe('b contact.email /b')
+    expect(await given('x'.repeat(500))).toHaveLength(60)
   })
 
   it('refuses a link that was changed, made up or is too old', async () => {
