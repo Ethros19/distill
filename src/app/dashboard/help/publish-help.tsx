@@ -104,7 +104,7 @@ export function publishHelp(role: Role): HelpSection[] {
           />
           <p>Distill never posts for you, and what you write here is only visible to you.</p>
           <p>You do the tagging yourself because pasted text can’t carry a tag. Distill finds the names in the articles behind the post and never opens LinkedIn, so check that you have the right person.</p>
-          <p>If your product answers the story, you get a <strong>suggested first comment</strong> with a link. Putting it in a comment keeps the post itself about the news.</p>
+          <p>When your <strong>web page</strong> is on, each post tells readers that the whole issue is linked in the first comment, and you get that <strong>first comment</strong> to copy. The link shows once the issue has been sent or is on your page. If your product answers the story, the comment has a link to it too.</p>
         </>
       ),
     },

@@ -7,6 +7,7 @@ import { EmailDesignSchema } from '@/lib/email-design'
 import { asNewsletter } from '@/lib/extra-store'
 import { toIssueFile } from '@/lib/issue-file'
 import { drawCard } from '@/lib/linkedin-card'
+import { linkedInSystemPrompt } from '@/lib/llm/linkedin-prompt'
 import { seriesChoiceRules, seriesRules } from '@/lib/llm/topic-prompt'
 import { renderArchive, renderIssue, renderPage, type NewsView } from '@/lib/news-html'
 import { PageSettingsSchema, applyEdit, type IssueEdit, type PublishedIssue } from '@/lib/newsletter-page'
@@ -104,5 +105,15 @@ describe('series', () => {
     const marked = Buffer.from(await drawCard({ ...card, series: { name: 'The money', icon: 'coins' } }))
     expect(marked.readUInt32BE(20)).toBe(1350)
     expect(marked.equals(plain)).toBe(false)
+  })
+})
+
+describe('a LinkedIn post that leads to the issue', () => {
+  it('says where the rest is only when readers can open it', () => {
+    expect(linkedInSystemPrompt('me')).toContain("don't mention the newsletter")
+    expect(linkedInSystemPrompt('me')).not.toContain('first comment')
+    expect(linkedInSystemPrompt('me', 6)).toContain('one of 6 points')
+    expect(linkedInSystemPrompt('me', 6)).not.toContain("don't mention the newsletter")
+    expect(linkedInSystemPrompt('company', 0)).toContain('the link is in the first comment')
   })
 })

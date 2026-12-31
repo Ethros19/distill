@@ -56,6 +56,10 @@ A company can have up to four kinds of issue that take turns, such as Finance, N
 - **Every issue** can be moved to another series, or to none, until it goes out. That goes for special issues and one that was loaded from a file too. A survey has no series.
 - Once an issue is on the web page or has been sent, a new name, icon or colour in the settings doesn't change the email. The page offers to update an issue that is still a draft.
 
+## From LinkedIn to the issue
+
+When the web page is on, each LinkedIn post says in one sentence that the whole issue is linked in the first comment. **First comment** has the text to paste, with the issue's address and the page where people sign up. The address exists once the issue has been sent, scheduled or published. While the web page is off, posts don't mention the newsletter.
+
 ## Two or three issues to choose from
 
 **Email settings > Issues to choose from** makes Distill write two or three whole issues, each on a theme of its own and from a different series, if there are any. They are written after the weekly run, one every 10 minutes, and the people who can approve the newsletter get an email when they are ready.
