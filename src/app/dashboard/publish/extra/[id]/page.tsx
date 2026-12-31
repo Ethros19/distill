@@ -5,11 +5,13 @@ import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 import { getCurrentAccess } from '@/lib/current-access'
 import { listExtras, unsentExtras, viewExtra } from '@/lib/extra-issues'
+import { changedOnPage } from '@/lib/issues'
 import { getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
 import { noChoices, startChoices } from '@/lib/signal-topics'
 import { IssueNav } from '../../issue-nav'
+import { PageBehindNotice } from '../../page-behind'
 import { Problem, loadReview } from '../../review'
 import { ExtraReview } from '../extra-review'
 
@@ -26,6 +28,7 @@ export default async function ExtraIssuePage({ params }: { params: Promise<{ id:
   const { review } = result
   const [extra, rows, page, people] = await Promise.all([viewExtra(id, review.listId), listExtras(), getPage(), listPeople()])
   if (!extra) notFound()
+  const [stale] = extra.out ? [] : await changedOnPage([id])
   const choices = extra.out ? noChoices() : await startChoices()
   const weekly = review.draft?.scheduledAt ?? review.draft?.sentAt ?? null
   const others = rows.flatMap((r) => (r.id !== id && r.at ? [{ name: r.label, at: r.at }] : []))
@@ -33,6 +36,7 @@ export default async function ExtraIssuePage({ params }: { params: Promise<{ id:
   return (
     <div className="space-y-6 sm:space-y-8">
       <IssueNav extras={unsentExtras(rows)} current={rows.find((r) => r.id === id)?.state === 'sent' ? 'sent' : 'extra'} />
+      <PageBehindNotice special={id} behind={stale ? { headline: stale.headline, changed: true, onPage: true, extra: [] } : null} isPublic={page.on} />
       <ExtraReview
         extra={extra}
         choices={choices}

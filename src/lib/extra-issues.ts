@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { allExtras, addExtra, changeExtra, dropExtra, getExtra, type ExtraIssue } from './extra-store'
 import type { LoadedIssue } from './issue-file'
-import { followBroadcast } from './issues'
+import { followBroadcast, matchSent } from './issues'
 import type { LLMProvider } from './llm/provider'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import {
@@ -113,13 +113,16 @@ export async function nameExtra(id: string, label: string, origin: string): Prom
   await follow(id, origin)
 }
 
+/** The weekly one says how a person signs off. Before there is one, the last special issue does. */
+const usualSignoff = async (): Promise<string> => (await lastSignoff()) || ((await allExtras()).find((e) => e.issue?.signoff)?.issue?.signoff ?? '')
+
 /** An empty page, for a person to write */
 export async function startBlank(id: string): Promise<void> {
   const { label, issue: before } = await open(id)
   if (before) throw new NewsletterError(REPLACED_ISSUE)
   const now = new Date().toISOString()
   await saveContent(id, null, {
-    topic: label, headline: '', preview: '', intro: '', story: '', nearby: '', moment: '', links: '', signoff: await lastSignoff(),
+    topic: label, headline: '', preview: '', intro: '', story: '', nearby: '', moment: '', links: '', signoff: await usualSignoff(),
     questions: [], market: [], sources: [], check: [], by: 'person', writtenAt: now, savedAt: now,
   })
 }
@@ -137,7 +140,7 @@ export async function writeExtraTrends(id: string, quarter: Quarter, origin: str
 /** What a person wrote about something else still stands */
 async function writeInto(id: string, origin: string, write: (known: Voice, provider: LLMProvider) => Promise<Omit<TopicIssue, 'signoff'>>): Promise<void> {
   const { issue: before } = await open(id)
-  const [known, provider, signoff] = await Promise.all([voice(), getLLMProviderAsync(), before?.signoff || lastSignoff()])
+  const [known, provider, signoff] = await Promise.all([voice(), getLLMProviderAsync(), before?.signoff || usualSignoff()])
   try {
     const issue = await write(known, provider)
     // Writing takes a few minutes, and it may have gone out meanwhile
@@ -260,6 +263,7 @@ export async function listExtras(): Promise<ExtraRow[]> {
       await followEmail(extra, broadcast)
       if (broadcast && status === 'sent') {
         const at = new Date(broadcast.sent_at ?? Date.now()).toISOString()
+        await updatePage(() => matchSent(id))
         await changeExtra(id, (now) => ({ ...now, sentAt: at }))
         rows.push({ ...row, state: 'sent', at })
       } else if (broadcast && status === 'scheduled') rows.push({ ...row, state: 'scheduled', at: broadcast.scheduled_at })

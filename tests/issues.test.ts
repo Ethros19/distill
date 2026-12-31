@@ -81,6 +81,13 @@ describe('publishing an issue', () => {
     expect(await live()).toEqual(['Tulips'])
   })
 
+  it('gives two issues with the same day and headline an address each', async () => {
+    state.saved.set('other', { page: { slug: '2026-12-24-roses', at: '2026-12-24T09:00:00.000Z' } })
+    await publishIssue('r')
+    await publishIssue('r')
+    expect((state.saved.get('r') as { page: { slug: string } }).page.slug).toBe('2026-12-24-roses-2')
+  })
+
   it('does nothing without a newsletter', async () => {
     state.run = null
     expect(await publishIssue('r')).toBe(false)

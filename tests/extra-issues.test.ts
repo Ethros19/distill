@@ -49,7 +49,7 @@ vi.mock('@/lib/trend-issue', () => ({ writeTrendsIssue }))
 
 import { approveExtra, deleteExtra, draftExtra, listExtras, loadExtra, moveExtras, nameExtra, saveExtraTake, saveExtraWords, startBlank, startExtra, testExtra, unsentExtras, viewExtra, writeExtra, writeExtraTrends } from '@/lib/extra-issues'
 import { getExtra } from '@/lib/extra-store'
-import { listIssues, publicIssues } from '@/lib/issues'
+import { changedOnPage, listIssues, publicIssues, publishByHand } from '@/lib/issues'
 import { chooseList } from '@/lib/newsletter'
 import { getSavedIssue } from '@/lib/page-store'
 
@@ -177,6 +177,30 @@ describe('an extra issue', () => {
     expect(now.behind).toBe(true)
     await expect(approveExtra(id, now.draft!.version)).rejects.toThrow('before your latest changes')
     expect(resend.state.sent).toEqual([])
+  })
+
+  it("isn't sent when a colleague saves a change while it is being checked", async () => {
+    const id = await written()
+    const { version } = (await view(id)).draft!
+    const { calls, broadcasts } = resend.state
+    calls.push = (...made) => {
+      if (made[0].includes('contacts')) broadcasts.at(-1)!.html = 'Not read by anyone'
+      return Array.prototype.push.apply(calls, made)
+    }
+    await expect(approveExtra(id, version)).rejects.toThrow('changed after you opened')
+    expect(resend.state.sent).toEqual([])
+  })
+
+  it('says when the page has an older version, and brings it in step once Resend sent it', async () => {
+    const id = await written()
+    await publishByHand(id)
+    expect(await changedOnPage([id])).toEqual([])
+    await saveExtraWords(id, { ...words, headline: 'New words' }, (await getExtra(id))!.issue!.savedAt, SITE)
+    expect(await changedOnPage([id])).toEqual([{ id, headline: 'Rates are up' }])
+    const { page } = await getSavedIssue(id)
+    Object.assign(resend.state.broadcasts.at(-1)!, { status: 'sent', sent_at: new Date().toISOString() })
+    await listExtras()
+    expect((await getSavedIssue(id)).page).toMatchObject({ headline: 'New words', slug: page!.slug, at: page!.at })
   })
 
   it("isn't sent twice when Resend no longer has it", async () => {

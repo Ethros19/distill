@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
 import { listExtras } from '@/lib/extra-issues'
-import { listIssues, newestIssue, pageAddress, pageBehind } from '@/lib/issues'
+import { changedOnPage, listIssues, newestIssue, pageAddress, pageBehind } from '@/lib/issues'
 import { isSettled, syncPage } from '@/lib/newsletter'
 import { draftRun, getPage } from '@/lib/page-store'
 import { hasRole } from '@/lib/permissions'
@@ -24,7 +24,7 @@ export default async function WebPagePage({ searchParams }: { searchParams: Prom
   })
   const extras = await listExtras()
   // When Resend can't say, it may have gone out, so only what is certain is reported
-  const [{ issue: asked }, page, issues, draft, behind] = await Promise.all([searchParams, getPage(), listIssues(), draftRun(), pageBehind(status === undefined || isSettled(status))])
+  const [{ issue: asked }, page, issues, draft, specials, behind] = await Promise.all([searchParams, getPage(), listIssues(), draftRun(), changedOnPage(extras.filter((e) => e.state === 'draft').map((e) => e.id)), pageBehind(status === undefined || isSettled(status))])
   // Also when Resend can't say, because asking once too often does no harm
   const unsent = [...(draft && !isSettled(status) ? [{ id: draft, href: '/dashboard/publish' }] : []), ...extras.filter((e) => e.state === 'draft').map(({ id }) => ({ id, href: `/dashboard/publish/extra/${id}` }))]
 
@@ -32,6 +32,7 @@ export default async function WebPagePage({ searchParams }: { searchParams: Prom
     <div className="space-y-6">
       <PageNav current="issue" />
       <PageBehindNotice behind={behind} isPublic={page.on} />
+      {specials.map(({ id, headline }) => <PageBehindNotice key={id} special={id} behind={{ headline, changed: true, onPage: true, extra: [] }} isPublic={page.on} />)}
       <IssueView
         issues={issues}
         first={(issues.find((i) => i.id === asked) ?? newestIssue(issues, draft))?.id ?? null}

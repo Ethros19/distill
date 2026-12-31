@@ -202,6 +202,14 @@ async function freeze(run: Run, design: EmailDesign, at: string, saved: SavedIss
   }
 }
 
+/** Two issues can share a day and a headline, but each needs an address of its own */
+async function ownSlug(id: string, slug: string): Promise<string> {
+  const taken = new Set([...(await allSavedIssues())].flatMap(([other, { page, edited }]) => (other === id ? [] : [(page ?? edited)?.slug])))
+  let own = slug
+  for (let n = 2; taken.has(own); n++) own = `${slug}-${n}`
+  return own
+}
+
 /** Puts an issue on the page, from this moment on. One that readers can already see stays there when its email is scheduled. False when there is no such newsletter. */
 export async function publishIssue(id: string, at = new Date().toISOString(), scheduled = false): Promise<boolean> {
   const [run, saved, design] = await Promise.all([getRun(id), getSavedIssue(id), getEmailDesign()])
@@ -212,6 +220,7 @@ export async function publishIssue(id: string, at = new Date().toISOString(), sc
   const from = stays ? saved.page!.at : at
   // Its corrections were kept when it came off
   const page = saved.edited ? { ...saved.edited, at: from } : await freeze(run, design, from, saved)
+  if (!saved.edited && !saved.page) page.slug = await ownSlug(id, page.slug)
   await saveIssue(id, { ...written(saved), page: { ...page, ...(scheduled && !stays ? { scheduled } : {}) } })
   return true
 }
@@ -223,7 +232,7 @@ export async function publishByHand(id: string): Promise<boolean> {
     await saveIssue(id, { ...written(saved), page: saved.edited })
     return true
   }
-  return run ? publishIssue(id, run.createdAt.toISOString()) : false
+  return run ? publishIssue(id, saved.page && !saved.page.scheduled ? saved.page.at : run.createdAt.toISOString()) : false
 }
 
 /** Takes an issue off the page. By hand, it stays off. Its corrections are kept either way. */
@@ -322,6 +331,29 @@ export interface PageBehind {
   extra: { id: string; headline: string }[]
 }
 
+/** The copy on the page is from before the issue changed. One corrected by hand is meant to differ. */
+async function hasChanged(id: string, own: SavedIssue): Promise<boolean> {
+  if (!own.page || own.page.editedAt) return false
+  const [run, design] = await Promise.all([getRun(id), getEmailDesign()])
+  return run !== null && contentOf(JSON.parse(JSON.stringify(await freeze(run, design, own.page.at, own)))) !== contentOf(own.page)
+}
+
+/** Of these issues, the ones that readers of the page see an older version of */
+export async function changedOnPage(ids: string[]): Promise<{ id: string; headline: string }[]> {
+  const found: { id: string; headline: string }[] = []
+  for (const id of ids) {
+    const own = await getSavedIssue(id)
+    if (isLive(own.page) && (await hasChanged(id, own))) found.push({ id, headline: own.page.headline })
+  }
+  return found
+}
+
+/** Once its email went out, an issue that was already on the page says the same */
+export async function matchSent(id: string): Promise<void> {
+  const own = await getSavedIssue(id)
+  if (isLive(own.page) && (await hasChanged(id, own))) await publishIssue(id, own.page.at)
+}
+
 async function compare(sent: boolean): Promise<(PageBehind & { id: string }) | null> {
   const [runs, saved, draft] = await Promise.all([recentRuns(), allSavedIssues(), draftRun()])
   const at = draft ? runs.findIndex((r) => r.id === draft) : 0
@@ -332,12 +364,8 @@ async function compare(sent: boolean): Promise<(PageBehind & { id: string }) | n
   const own = saved.get(id) ?? {}
   // Someone chose to have the others instead
   if (own.off) return null
-  let changed = false
-  // Once it is sent, the page keeps what readers got. One corrected by hand is meant to differ.
-  if (own.page && !own.page.editedAt && !sent) {
-    const [run, design] = await Promise.all([getRun(id), getEmailDesign()])
-    changed = run !== null && contentOf(JSON.parse(JSON.stringify(await freeze(run, design, own.page.at, own)))) !== contentOf(own.page)
-  }
+  // Once it is sent, the page keeps what readers got
+  const changed = !sent && (await hasChanged(id, own))
   return changed || extra.length > 0 ? { id, headline: own.page?.headline ?? headline, changed, onPage: Boolean(own.page), extra } : null
 }
 

@@ -8,7 +8,6 @@ import { db } from './db'
 import { FIRST_NAME, NO_NAME, UNSUBSCRIBE, esc } from './digest'
 import { named, sendNotice, sendTestEmail } from './email'
 import { getEmailConfig } from './integration-config'
-import { allExtras } from './extra-store'
 import { followBroadcast, publishIssue, rebuildPage } from './issues'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import { writeNewsletter, writeOpening, type Newsletter, type NewsletterStory } from './overview'
@@ -573,7 +572,7 @@ export async function findTopics(): Promise<void> {
   await saveWeek(run, { topics })
 }
 
-/** The last one a person used, since most sign off the same way each week */
+/** The last one a person used in a weekly issue, since most sign off the same way each week. A special issue's is about that issue. */
 export async function lastSignoff(): Promise<string> {
   const [row] = await db
     .select({ signoff: sql<string | null>`${syntheses.overview} #>> '{newsletter,issue,signoff}'`, createdAt: syntheses.createdAt })
@@ -581,8 +580,7 @@ export async function lastSignoff(): Promise<string> {
     .where(sql`coalesce(${syntheses.overview} #>> '{newsletter,issue,signoff}', '') <> ''`)
     .orderBy(desc(syntheses.createdAt))
     .limit(1)
-  const extra = (await allExtras()).find((e) => e.issue?.signoff)
-  return extra?.issue && !(row && row.createdAt > new Date(extra.createdAt)) ? extra.issue.signoff : (row?.signoff ?? '')
+  return row?.signoff ?? ''
 }
 
 /** Writes the issue about this topic and puts it in the draft. chosen: the articles behind a suggestion. Sends nothing. */
@@ -971,16 +969,21 @@ export async function approveDraft(version: string, at?: string): Promise<void> 
   await publishSent(draft!.synthesisId, at)
 }
 
+const CHANGED = 'The newsletter changed after you opened this page. Reload, read it again, then send it.'
+
 /** The checks every issue has to pass, and then the send. behind: the draft is from before the latest changes. */
 export async function sendApproved(resend: Resend, broadcast: Broadcast | null, version: string, behind: boolean, at?: string): Promise<void> {
   if (!broadcast) throw new NewsletterError('There is no newsletter waiting. Create a draft first.')
   if (broadcast.status !== 'draft') throw new NewsletterError('This newsletter has already been sent or scheduled.')
-  if (!broadcast.html || versionOf(broadcast) !== version) throw new NewsletterError('The newsletter changed after you opened this page. Reload, read it again, then send it.')
+  if (!broadcast.html || versionOf(broadcast) !== version) throw new NewsletterError(CHANGED)
   const segmentId = (await read(SEGMENT))[SEGMENT]
   if (behind) throw new NewsletterError("This draft is from before your latest changes. Update the draft, read it again, then send it.")
   if (!segmentId || broadcast.segment_id !== segmentId) throw new NewsletterError("This draft is set to go to a different list in Resend. Choose the list again under Readers, or send it from Resend.")
   const readers = (await listContacts(resend, segmentId)).filter((c) => !c.unsubscribed)
   if (readers.length === 0) throw new NewsletterError('Nobody is on the list yet. Add someone first.')
+  // Reading a long list takes a while, and someone may have saved a change meanwhile
+  const now = await find(() => resend.broadcasts.get(broadcast.id))
+  if (!now || now.status !== 'draft' || versionOf(now) !== version) throw new NewsletterError(CHANGED)
   await call(() => resend.broadcasts.send(broadcast.id, at ? { scheduledAt: at } : undefined))
 }
 
