@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { allExtras, addExtra, changeExtra, dropExtra, getExtra, type ExtraIssue } from './extra-store'
 import type { LoadedIssue } from './issue-file'
+import { dropEdit } from './last-edit'
 import { followBroadcast, matchSent } from './issues'
 import type { LLMProvider } from './llm/provider'
 import { getLLMProviderAsync } from './llm/provider-factory'
@@ -218,6 +219,7 @@ export async function deleteExtra(id: string): Promise<void> {
   }
   await dropExtra(id)
   await dropIssue(id)
+  await dropEdit(id)
 }
 
 /** The waiting drafts go to the list that was just chosen */

@@ -73,6 +73,10 @@ The file is JSON. Only `distill`, `headline` and `story` are required.
 - Pictures are PNG or JPEG, and the whole file 12 MB at most.
 - The take is signed by the person who loads the file, or by the author named on the web page when Distill has no name for them.
 
+## Who changed it last
+
+Every issue says who edited it last and when: a person, or Distill when it wrote the words. That shows under the title of the weekly issue, the one that waits and each special issue, and in the status line under **Web page**. Only people who work on the newsletter see it, never readers. An issue that was changed before Distill kept this shows the time without a name. Changes made in Resend aren't counted.
+
 ## Special issues
 
 **Special issues** starts one beside the weekly issue, on any day, such as a special on the quarter. There can be several at once.
@@ -94,6 +98,7 @@ Nothing here needs a database change. The week's issue is kept in `syntheses.ove
 - `src/lib/topic-issue.ts`: the shape of an issue
 - `src/lib/topic-writer.ts` and `src/lib/llm/topic-prompt.ts`: suggesting, finding and writing
 - `src/lib/next-store.ts`, `src/lib/next-issue.ts`: the issue that waits for Monday
+- `src/lib/last-edit.ts`: who changed an issue last, in a `last_edit_<id>` setting
 - `src/lib/issue-file.ts`: the file
 - `src/lib/extra-store.ts` and `src/lib/extra-issues.ts`: issues beside the weekly one
 - `src/lib/signal-topics.ts` and `src/lib/trend-issue.ts`: starting from a signal or a trend report

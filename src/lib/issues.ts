@@ -5,6 +5,7 @@ import type { EmailDesign } from './email-design'
 import { allExtras, asNewsletter, getExtra } from './extra-store'
 import type { NewsView } from './news-html'
 import { applyEdit, sharedTopics, topicsOf, type Headline, type IssueEdit, type PageSettings, type Picture, type PublishedIssue } from './newsletter-page'
+import { allEdits, lastEdit, type Known, type LastEdit } from './last-edit'
 import { NEXT_ID } from './next-id'
 import { readNext } from './next-store'
 import { allSavedIssues, draftRun, getPage, getSavedIssue, photoVersion, saveIssue, type SavedIssue } from './page-store'
@@ -301,11 +302,13 @@ export interface IssueRow {
   /** Someone took it off, so sending it doesn't put it back */
   removed?: boolean
   slug?: string
+  /** Missing when that isn't known */
+  last?: LastEdit
 }
 
 /** Recent newsletters, the one that waits for Monday, and every one on the page */
 export async function listIssues(now = Date.now()): Promise<IssueRow[]> {
-  const [runs, saved, extras, next] = await Promise.all([recentRuns(), allSavedIssues(), allExtras(), readNext()])
+  const [runs, saved, extras, next, edits] = await Promise.all([recentRuns(), allSavedIssues(), allExtras(), readNext(), allEdits()])
   const labels = new Map(extras.map((e) => [e.id, e.label]))
   const rows = new Map<string, IssueRow>(runs.filter((r) => !r.unwritten).map((r) => [r.id, { id: r.id, headline: r.headline, date: r.createdAt.toISOString(), state: 'off' }]))
   if (next) rows.set(NEXT_ID, { id: NEXT_ID, headline: next.issue.headline, date: next.issue.savedAt, state: 'off' })
@@ -316,14 +319,27 @@ export async function listIssues(now = Date.now()): Promise<IssueRow[]> {
     const row = rows.get(id)
     if (row && off && !page) row.removed = true
   }
-  return [...rows.values()].map((row) => (labels.has(row.id) ? { ...row, label: labels.get(row.id) } : row)).sort((a, b) => b.date.localeCompare(a.date))
+  const known = new Map<string, Known>([
+    ...runs.map((r) => [r.id, { issue: r.issue, writtenAt: r.rewrittenAt ?? r.createdAt.toISOString() }] as const),
+    ...extras.map((e) => [e.id, { issue: e.issue, writtenAt: e.createdAt }] as const),
+    ...(next ? [[NEXT_ID, { issue: next.issue, writtenAt: next.issue.writtenAt }] as const] : []),
+  ])
+  const lastOf = (id: string): LastEdit | undefined => {
+    const { page, edited } = saved.get(id) ?? {}
+    const correctedAt = (page ?? edited)?.editedAt
+    const about = known.get(id)
+    // An old one that is only on the page doesn't say when it was written
+    const writtenAt = about?.writtenAt ?? correctedAt ?? edits.get(id)?.at
+    return writtenAt ? lastEdit(edits.get(id), { ...about, writtenAt, correctedAt }) : undefined
+  }
+  return [...rows.values()].map((row) => ({ ...row, ...(labels.has(row.id) ? { label: labels.get(row.id) } : {}), last: lastOf(row.id) })).sort((a, b) => b.date.localeCompare(a.date))
 }
 
 /** The one that is being worked on, or the newest weekly one */
 export const newestIssue = (rows: IssueRow[], draft: string | null): IssueRow | undefined => rows.find((r) => r.id === draft) ?? rows.find((r) => !r.label && r.id !== NEXT_ID) ?? rows[0]
 
 /** Newsletters written lately, newest first. unwritten: its topic hasn't been chosen, so there is nothing to read yet. */
-const recentRuns = () => db.select({ id: syntheses.id, createdAt: syntheses.createdAt, unwritten: sql<boolean>`coalesce(${syntheses.overview} #>> '{newsletter,format}' = 'topic' and ${syntheses.overview} #> '{newsletter,issue}' is null, false)`, headline: sql<string>`case when ${syntheses.overview} #>> '{newsletter,format}' = 'topic' then coalesce(${syntheses.overview} #>> '{newsletter,issue,headline}', ${syntheses.overview} #>> '{newsletter,headline}') else ${syntheses.overview} #>> '{newsletter,headline}' end` }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(12)
+const recentRuns = () => db.select({ id: syntheses.id, createdAt: syntheses.createdAt, rewrittenAt: sql<string | null>`${syntheses.overview} #>> '{newsletter,rewrittenAt}'`, issue: sql<Known['issue']>`case when ${syntheses.overview} #>> '{newsletter,format}' = 'topic' then ${syntheses.overview} #> '{newsletter,issue}' end`, unwritten: sql<boolean>`coalesce(${syntheses.overview} #>> '{newsletter,format}' = 'topic' and ${syntheses.overview} #> '{newsletter,issue}' is null, false)`, headline: sql<string>`case when ${syntheses.overview} #>> '{newsletter,format}' = 'topic' then coalesce(${syntheses.overview} #>> '{newsletter,issue,headline}', ${syntheses.overview} #>> '{newsletter,headline}') else ${syntheses.overview} #>> '{newsletter,headline}' end` }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(12)
 
 /** What readers would notice. The rest, such as its address and how much was read, may differ. */
 const contentOf = ({ headline, intro, take, takeBy, items, also, topic }: PublishedIssue) => JSON.stringify([headline, intro, take, takeBy, items, also, topic])

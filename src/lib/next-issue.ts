@@ -1,4 +1,5 @@
-import { NewsletterError, REPLACED_ISSUE, asRead, signer, withPicture, withWords, type PictureChange, type Review } from './newsletter'
+import { FIRST_NAME, NO_NAME, UNSUBSCRIBE } from './digest'
+import { NewsletterError, REPLACED_ISSUE, signer, withPicture, withWords, type PictureChange, type Review } from './newsletter'
 import { changeNext, readNext, type Next } from './next-store'
 import { topicPicture, type StoryPicture } from './story-pictures'
 import type { TopicIssue, TopicWords } from './topic-issue'
@@ -51,6 +52,6 @@ export async function viewNext(origin: string): Promise<NextView | null> {
     issue: { ...next.issue, ...(picture ? { picture } : {}) },
     take: { take: next.take ?? '', takeHeading: next.takeHeading ?? '', takeBy: next.by ? { id: next.by.id, name: next.by.name } : null },
     subject: letter.subject,
-    html: asRead(letter.html),
+    html: letter.html.replaceAll(FIRST_NAME, NO_NAME).replaceAll(UNSUBSCRIBE, '#'),
   }
 }

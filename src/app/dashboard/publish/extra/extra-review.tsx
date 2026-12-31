@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ExtraView } from '@/lib/extra-issues'
+import type { LastEdit } from '@/lib/last-edit'
 import { LABEL_MAX } from '@/lib/extra-label'
 import { showsAuthor } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
@@ -12,6 +13,7 @@ import type { StartChoices } from '@/lib/signal-topics'
 import type { TopicWords } from '@/lib/topic-issue'
 import { DANGER, DELETE, FIELD, SECONDARY, people } from '../act'
 import { Ask } from '../ask'
+import { LastEdited } from '../last-edited'
 import { Note } from '../note'
 import { Preview } from '../preview'
 import { SaveFile } from '../save-file'
@@ -26,7 +28,7 @@ import { EXTRA_API, StartPanel } from './start-panel'
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 
 /** An issue beside the weekly one, from its first words to sending it. weekly: when the current weekly issue goes or went out, if it has a time. */
-export function ExtraReview({ extra, choices, readers, sends, weekly, people: team, you, yourEmail, pageAuthor }: { extra: ExtraView; choices: StartChoices; readers: number; sends: Send[]; weekly: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string }) {
+export function ExtraReview({ extra, last, choices, readers, sends, weekly, people: team, you, yourEmail, pageAuthor }: { extra: ExtraView; last: LastEdit | undefined; choices: StartChoices; readers: number; sends: Send[]; weekly: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string }) {
   const { id, issue, draft, behind, out } = extra
   const { take: savedTake, takeHeading: savedHeading, takeBy: savedBy } = extra.take
   const [{ take, by, heading }, setForm] = useKept(`take:${id}:${JSON.stringify([savedTake, savedHeading, savedBy?.id])}`, { take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you), heading: savedHeading })
@@ -91,6 +93,7 @@ export function ExtraReview({ extra, choices, readers, sends, weekly, people: te
               </>
             )}
           </p>
+          {issue && <p className="mt-3 empty:hidden"><LastEdited last={last} /></p>}
           {issue && extra.written && behind && !out && (
             <p className="mt-2 text-sm text-ink">
               {waiting && <>The draft doesn&apos;t have your latest changes yet. </>}

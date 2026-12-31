@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
 import { moveExtras } from '@/lib/extra-issues'
-import { NewsletterError, addReaders, approveDraft, changePicture, changeTopicPicture, chooseFormat, chooseList, cutStory, draftLatest, findTopics, loadIssue, orderStories, removeReader, renameReader, rewriteLatest, rewriteOpening, saveTake, saveTopicWords, testDraft, writeTopic } from '@/lib/newsletter'
+import { dropEdit, markEdit } from '@/lib/last-edit'
+import { NewsletterError, addReaders, approveDraft, changePicture, changeTopicPicture, chooseFormat, chooseList, currentWeek, cutStory, draftLatest, findTopics, loadIssue, orderStories, removeReader, renameReader, rewriteLatest, rewriteOpening, saveTake, saveTopicWords, testDraft, writeTopic } from '@/lib/newsletter'
 import { DraftAction, LoadAction, PersonName, SendAction, TakeAction, TestAction, TopicPictureAction, WordsAction, problemWith } from '@/lib/newsletter-actions'
+import { NEXT_ID } from '@/lib/next-id'
 import { dropNext } from '@/lib/next-store'
-import { isPhoto } from '@/lib/page-store'
+import { draftRun, isPhoto } from '@/lib/page-store'
 import { setHeadshot } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
 import { PICTURE_ID } from '@/lib/product-picture'
@@ -51,6 +53,10 @@ const Schema = z.discriminatedUnion('action', [
   SendAction,
 ])
 
+/** What changes the words or pictures of the issue, and whose they are then */
+const BY_HAND = ['picture', 'order', 'cut', 'format', 'words', 'topic-picture']
+const BY_DISTILL = ['rewrite', 'opening', 'write']
+
 /** Make or refresh the draft, change its readers, or approve it */
 export async function POST(request: NextRequest) {
   const access = await getAccess(request.headers)
@@ -67,7 +73,11 @@ export async function POST(request: NextRequest) {
   try {
     if (body.action === 'redraft') return NextResponse.json(await redraftStrategy(body.strategy))
     if (body.action === 'test') return NextResponse.json({ sent: await testDraft(body.to, request.nextUrl.origin) })
-    if (body.action === 'load') return NextResponse.json({ when: await loadIssue(body.issue, access.userId, request.nextUrl.origin) })
+    if (body.action === 'load') {
+      const when = await loadIssue(body.issue, access.userId, request.nextUrl.origin)
+      await markEdit(when === 'next' ? NEXT_ID : currentWeek, access.userId)
+      return NextResponse.json({ when })
+    }
     if (body.action === 'draft') await draftLatest(request.nextUrl.origin)
     else if (body.action === 'strategy') await saveStrategy(body.strategy)
     else if (body.action === 'rewrite') await rewriteLatest(request.nextUrl.origin)
@@ -81,8 +91,10 @@ export async function POST(request: NextRequest) {
     else if (body.action === 'write') await writeTopic(body.topic, body.articles, request.nextUrl.origin)
     else if (body.action === 'words') await saveTopicWords(body.words, body.was, request.nextUrl.origin)
     else if (body.action === 'topic-picture') await changeTopicPicture(body.change, body.was, request.nextUrl.origin)
-    else if (body.action === 'drop-next') await dropNext()
-    else if (body.action === 'headshot') {
+    else if (body.action === 'drop-next') {
+      await dropNext()
+      await dropEdit(NEXT_ID)
+    } else if (body.action === 'headshot') {
       const id = await setHeadshot(body.id, body.photo)
       if (body.photo && !id) return NextResponse.json({ error: 'Use a JPG or PNG picture.' }, { status: 422 })
     } else if (body.action === 'list') {
@@ -95,6 +107,10 @@ export async function POST(request: NextRequest) {
       await approveDraft(body.version, body.at)
       console.log(`[newsletter] approved by user ${access.userId}`)
     }
+    // A take goes in the draft that is waiting, even when a newer week has been written since
+    if (body.action === 'take') await markEdit(async () => (await draftRun()) ?? currentWeek(), access.userId)
+    else if (BY_HAND.includes(body.action)) await markEdit(currentWeek, access.userId)
+    else if (BY_DISTILL.includes(body.action)) await markEdit(currentWeek, null)
     return NextResponse.json({ ok: true })
   } catch (error) {
     if (error instanceof NewsletterError) return NextResponse.json({ error: error.message }, { status: 409 })

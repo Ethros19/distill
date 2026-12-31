@@ -271,9 +271,12 @@ describe('an issue from a file', () => {
     expect((await readNext())!.issue.headline).toBe('Loaded')
     expect(drafts()).toEqual([['Survey', 'sent']])
 
+    state.settings.set('last_edit_next', '{"at":"t"}')
     const monday = await startWeek(week('r2', { format: 'survey', topics: [{ topic: 'Idea', why: 'w', market: [] }] }))
     expect(monday.overview!.newsletter).toMatchObject({ format: 'topic', issue: { headline: 'Loaded' }, topics: [{ topic: 'Idea' }] })
     expect(state.saved.get('r2')).toMatchObject({ take: 'Mine', takeHeading: 'My take: look' })
+    // Who changed it last goes with it
+    expect([state.settings.get('last_edit_r2'), state.settings.has('last_edit_next')]).toEqual(['{"at":"t"}', false])
     expect(await readNext()).toBeNull()
   })
 

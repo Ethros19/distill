@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import type { LastEdit } from '@/lib/last-edit'
 import type { Review, StoryPictures, Week } from '@/lib/newsletter'
 import { showsAuthor } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
@@ -9,6 +10,7 @@ import type { TopicWords } from '@/lib/topic-issue'
 import { SEND_WHEN, closeSend, nextSend, type Send } from '@/lib/send-time'
 import { PRIMARY, people } from './act'
 import { FormatPanel, NextIssue } from './format-panel'
+import { LastEdited } from './last-edited'
 import { Note } from './note'
 import { Preview } from './preview'
 import { SaveFile } from './save-file'
@@ -23,7 +25,7 @@ import { when } from './when'
 
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 /** sends: the extra issues that went out or are scheduled */
-export function NewsletterReview({ review, sends, pictures, week, next, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; sends: Send[]; pictures: StoryPictures | null; week: Week | null; next: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
+export function NewsletterReview({ review, sends, pictures, week, last, next, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; sends: Send[]; pictures: StoryPictures | null; week: Week | null; last: LastEdit | undefined; next: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
   const savedTake = review.draft?.take ?? ''
   const savedBy = review.draft?.takeBy ?? null
   const savedHeading = review.draft?.takeHeading ?? ''
@@ -115,6 +117,7 @@ export function NewsletterReview({ review, sends, pictures, week, next, people: 
               </>
             )}
           </p>
+          {!choosing && (draft || issue) && <p className="mt-3"><LastEdited last={last} /></p>}
           {waiting && !choosing && week?.behind && (
             <p className="mt-2 text-sm text-ink">
               The draft doesn&apos;t have your latest changes yet. <button onClick={() => makeDraft('preview')} disabled={busy} className={LINK}>Update the draft</button>

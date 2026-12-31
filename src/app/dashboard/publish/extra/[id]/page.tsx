@@ -5,7 +5,7 @@ import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 import { getCurrentAccess } from '@/lib/current-access'
 import { listExtras, unsentExtras, viewExtra } from '@/lib/extra-issues'
-import { changedOnPage } from '@/lib/issues'
+import { changedOnPage, listIssues } from '@/lib/issues'
 import { getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
@@ -29,6 +29,7 @@ export default async function ExtraIssuePage({ params }: { params: Promise<{ id:
   const [extra, rows, page, people] = await Promise.all([viewExtra(id, review.listId), listExtras(), getPage(), listPeople()])
   if (!extra) notFound()
   const [stale] = extra.out ? [] : await changedOnPage([id])
+  const last = (await listIssues()).find((i) => i.id === id)?.last
   const choices = extra.out ? noChoices() : await startChoices()
   const weekly = review.draft?.scheduledAt ?? review.draft?.sentAt ?? null
   const others = rows.flatMap((r) => (r.id !== id && r.at ? [{ name: r.label, at: r.at }] : []))
@@ -39,6 +40,7 @@ export default async function ExtraIssuePage({ params }: { params: Promise<{ id:
       <PageBehindNotice special={id} behind={stale ? { headline: stale.headline, changed: true, onPage: true, extra: [] } : null} isPublic={page.on} />
       <ExtraReview
         extra={extra}
+        last={last}
         choices={choices}
         readers={review.readers.filter((r) => !r.unsubscribed).length}
         sends={[...others, ...(weekly ? [{ name: 'Your weekly issue', at: weekly }] : [])]}

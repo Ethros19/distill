@@ -7,6 +7,7 @@ import type { IssueRow } from '@/lib/issues'
 import { NEXT_ID } from '@/lib/next-id'
 import { FIELD, PRIMARY, SECONDARY } from '../act'
 import { Ask } from '../ask'
+import { LastEdited } from '../last-edited'
 import { Note } from '../note'
 import { post, useAct } from '../use-act'
 
@@ -114,7 +115,10 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
               {issue.state !== 'off' && <button type="button" onClick={() => act.run('page', { action: 'remove', id: issue.id }, issue.state === 'scheduled' ? "It won't be published when it is sent." : 'Unpublished. That can take a minute or two to show.')} disabled={busy} className={SECONDARY}>{issue.state === 'scheduled' ? "Don't publish" : 'Unpublish'}</button>}
             </div>
           </div>
-          <p className="text-sm text-dim">{status}</p>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+            <p className="text-sm text-dim">{status}</p>
+            <LastEdited last={issue.last} />
+          </div>
           {asking && (
             <Ask question={address ? 'Publish it now? Anyone can read it before the email goes out.' : 'Publish it now, before the email goes out? Nobody sees it until your web page is public.'}>
               <button type="button" onClick={publish} disabled={busy} className={PRIMARY}>Publish now</button>

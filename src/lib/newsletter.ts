@@ -11,6 +11,8 @@ import { getEmailConfig } from './integration-config'
 import { followBroadcast, publishIssue, rebuildPage } from './issues'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import { writeNewsletter, writeOpening, type Newsletter, type NewsletterStory } from './overview'
+import { copyEdit, dropEdit } from './last-edit'
+import { NEXT_ID } from './next-id'
 import { dropNext, readNext, saveNext, type Next } from './next-store'
 import { DRAFT, getPage, getSavedIssue, saveIssue, type SavedIssue } from './page-store'
 import { getPerson, renamePerson, type TakeAuthor } from './people'
@@ -525,6 +527,9 @@ export async function voice(): Promise<Voice> {
 }
 
 /** The week being worked on, as long as it can still change */
+/** The week that is being worked on */
+export const currentWeek = async (): Promise<string> => (await latestRun()).id
+
 async function openRun(): Promise<Synthesis> {
   const run = await latestRun()
   if (await wentOut(run)) throw new NewsletterError(SETTLED)
@@ -677,6 +682,7 @@ async function putIn(run: Synthesis, { issue, take, takeHeading, by }: Next): Pr
  */
 export async function startWeek(run: Synthesis): Promise<Synthesis> {
   let next = await readNext()
+  let from = NEXT_ID
   const ready = next !== null
   if (!next) {
     const draft = await readDraft()
@@ -687,6 +693,7 @@ export async function startWeek(run: Synthesis): Promise<Synthesis> {
       const { issue } = newsletter
       const { take, takeHeading, by } = await getSavedIssue(last.id)
       next = { issue, take, takeHeading, by }
+      from = last.id
     }
   }
   if (!next) return run
@@ -697,11 +704,13 @@ export async function startWeek(run: Synthesis): Promise<Synthesis> {
     await db.update(syntheses).set({ overview: { ...(run.overview ?? { bottomLine: '', items: [], also: [], marketRead: 0 }), newsletter } }).where(eq(syntheses.id, run.id))
   }
   await putIn(run, next)
+  await copyEdit(from, run.id)
   if (ready) {
     // Someone may have saved a change while it was put in
     const now = await readNext()
     if (now && JSON.stringify(now) !== JSON.stringify(next)) await putIn(run, now)
     await dropNext()
+    await dropEdit(NEXT_ID)
   }
   return (await runById(run.id)) ?? run
 }

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
 import { approveExtra, changeExtraPicture, deleteExtra, draftExtra, loadExtra, nameExtra, saveExtraTake, saveExtraWords, startBlank, startExtra, testExtra, writeExtra, writeExtraTrends } from '@/lib/extra-issues'
 import { LABEL_MAX } from '@/lib/extra-label'
+import { markEdit } from '@/lib/last-edit'
 import { NewsletterError } from '@/lib/newsletter'
 import { DraftAction, LoadAction, SendAction, TakeAction, TestAction, TopicPictureAction, WordsAction, problemWith } from '@/lib/newsletter-actions'
 import { hasRole } from '@/lib/permissions'
@@ -30,6 +31,9 @@ const Schema = z.discriminatedUnion('action', [
   TestAction.extend(id),
   SendAction.extend(id),
 ])
+
+/** What a person changes in the issue. Distill writes the others. */
+const BY_HAND = ['label', 'blank', 'load', 'words', 'topic-picture', 'take']
 
 /** Start, change, test, approve or delete an issue beside the weekly one */
 export async function POST(request: NextRequest) {
@@ -82,6 +86,8 @@ export async function POST(request: NextRequest) {
         await approveExtra(body.id, body.version, body.at)
         console.log(`[extra issue] approved by user ${access.userId}`)
     }
+    if (BY_HAND.includes(body.action)) await markEdit(body.id, access.userId)
+    else if (body.action === 'write' || body.action === 'trends') await markEdit(body.id, null)
     return NextResponse.json({ ok: true })
   } catch (error) {
     if (error instanceof NewsletterError) return NextResponse.json({ error: error.message }, { status: 409 })

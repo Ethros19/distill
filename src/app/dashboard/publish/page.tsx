@@ -6,9 +6,9 @@ import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
 import { listExtras, unsentExtras } from '@/lib/extra-issues'
 import { GONE, getStoryPictures, getWeek, isSettled } from '@/lib/newsletter'
-import { pageBehind } from '@/lib/issues'
+import { listIssues, pageBehind } from '@/lib/issues'
 import { readNext } from '@/lib/next-store'
-import { getPage } from '@/lib/page-store'
+import { draftRun, getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
 import { OPEN_COOKIE, parseOpen } from '../sources/lib/open-sections'
@@ -33,6 +33,7 @@ export default async function NewsletterPage() {
   // Once it has gone out, its pictures can't change
   const pictures = !draft || draft.status === 'draft' ? await getStoryPictures(draft?.html ?? null) : null
   // Without a draft there is no telling whether it was sent. After the review, which brings the page in step with a newsletter that went out
+  const [issues, current] = await Promise.all([listIssues(), draftRun()])
   const behind = await pageBehind(isSettled(draft?.status ?? GONE))
 
   return (
@@ -44,6 +45,7 @@ export default async function NewsletterPage() {
       sends={extras.flatMap(({ label, at }) => (at ? [{ name: label, at }] : []))}
       pictures={pictures}
       week={week}
+      last={issues.find((i) => i.id === (current ?? week?.id))?.last}
       next={next?.issue.headline ?? null}
       people={people}
       you={access.userId}

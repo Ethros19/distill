@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
+import { getAccess } from '@/lib/auth'
 import { EmailDesignSchema } from '@/lib/email-design'
 import { draftIssue, editIssue, liveIssue, newsView, publicIssues, publishByHand, unpublishIssue } from '@/lib/issues'
+import { markEdit } from '@/lib/last-edit'
 import { renderForPasting, renderIssue, renderPage } from '@/lib/news-html'
 import { NewsletterError, matchPage } from '@/lib/newsletter'
 import { IssueEditSchema, PageSettingsSchema, applyEdit } from '@/lib/newsletter-page'
@@ -72,6 +74,8 @@ export async function POST(request: NextRequest) {
         const result = await editIssue(body.id, body.edit, body.was)
         if (result === 'gone') return NextResponse.json({ error: OFF }, { status: 404 })
         if (result === 'changed') return NextResponse.json({ error: 'Someone else changed this issue after you opened it. Copy your changes, then reload the page.' }, { status: 409 })
+        const access = await getAccess(request.headers)
+        if (access) await markEdit(body.id, access.userId)
         return NextResponse.json(result)
       }
       case 'photo':

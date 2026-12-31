@@ -302,6 +302,7 @@ describe('the issue that waits for Monday', () => {
     expect(next).toMatchObject({ subject: 'Rates are up', take: { take: 'Mine', takeBy: { id: 'u1', name: 'Ana' } } })
     expect(next.html).toContain('Many reasons.')
     expect(next.html).toContain('Mine')
+    expect(next.html).not.toContain('%%')
     expect(resend.state.broadcasts).toHaveLength(1)
   })
 
