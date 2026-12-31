@@ -24,7 +24,7 @@ export default async function EditIssuePage({ params }: { params: Promise<{ id: 
       {issue ? (
         <IssueEditor id={id} issue={issue} address={page.on ? `${pageAddress(page, '')}/${issue.slug}` : null} />
       ) : (
-        <p className="rounded-xl border border-edge bg-panel p-5 text-sm text-ink">This issue isn&apos;t on the page, so there is nothing to correct. Put it on the page first, then edit it.</p>
+        <p className="rounded-xl border border-edge bg-panel p-5 text-sm text-ink">This issue isn&apos;t published, so there is nothing to correct. Publish it first, then edit it.</p>
       )}
     </div>
   )

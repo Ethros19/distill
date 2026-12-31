@@ -23,7 +23,7 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('edit'), id: z.uuid(), edit: IssueEditSchema, was: z.string().max(40).nullable() }),
 ])
 
-const OFF = 'This issue is no longer on the page, so it can\'t be changed here. Go back to Web page.'
+const OFF = 'This issue is no longer published, so it can\'t be changed here. Go back to Web page.'
 /** Where in an issue something is wrong, such as "Story 2: " */
 const place = ([, list, n]: PropertyKey[]) => (typeof n !== 'number' ? '' : `${list === 'items' ? 'Story' : list === 'also' ? 'Also this week, line' : 'What you read, line'} ${n + 1}: `)
 

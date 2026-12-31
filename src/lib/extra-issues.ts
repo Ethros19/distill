@@ -209,7 +209,7 @@ export async function deleteExtra(id: string): Promise<void> {
   if (!extra) return
   const [broadcast, saved] = await Promise.all([broadcastFor(extra), getSavedIssue(id)])
   if (isOut(extra, broadcast)) throw new NewsletterError("This issue has already been sent or scheduled, so it can't be deleted.")
-  if (saved.page) throw new NewsletterError('This issue is on the web page. Take it off there first.')
+  if (saved.page) throw new NewsletterError('This issue is on the web page. Unpublish it there first.')
   if (broadcast?.status === 'draft') {
     const { resend } = await connect()
     await find(() => resend.broadcasts.remove(broadcast.id))

@@ -77,16 +77,16 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
 
   const waiting = unsent[issue.id]
   const groups = [
-    { label: 'Not on the page yet', rows: issues.filter((i) => i.state !== 'live') },
-    { label: 'On the page', rows: issues.filter((i) => i.state === 'live') },
+    { label: 'Not published', rows: issues.filter((i) => i.state !== 'live') },
+    { label: 'Published', rows: issues.filter((i) => i.state === 'live') },
   ].filter((g) => g.rows.length > 0)
   const status =
-    issue.state === 'live' ? (address ? <>On the page since {day(issue.date)}. <a href={`${address}/${issue.slug}`} target="_blank" rel="noreferrer" className={LINK}>See it there</a></> : <>On the page, which isn&apos;t public yet. <Link href="/dashboard/publish/web-page/setup" className={LINK}>Page setup</Link></>)
-    : issue.state === 'scheduled' ? `Goes on the page when it is sent, ${day(issue.date)}.`
-    : issue.removed ? 'Taken off the page. Sending it won\u2019t put it back.'
-    : waiting ? 'Goes on the page by itself when you send it.'
-    : 'Not on the page.'
-  const put = () => act.run('page', { action: 'publish', id: issue.id }, address ? 'It is on the page. That can take a minute to show.' : "It is on the page, which isn't public yet.")
+    issue.state === 'live' ? (address ? <>Published {day(issue.date)}. <a href={`${address}/${issue.slug}`} target="_blank" rel="noreferrer" className={LINK}>See it on your web page</a></> : <>Published, but your web page isn&apos;t public yet. <Link href="/dashboard/publish/web-page/setup" className={LINK}>Make it public in Page setup</Link></>)
+    : issue.state === 'scheduled' ? `Publishes by itself when the email goes out, ${day(issue.date)}.`
+    : issue.removed ? 'Not published. Someone took it off, so sending the email won\u2019t publish it.'
+    : waiting ? 'Not published. It publishes by itself when you send the email, or you can publish it now.'
+    : 'Not published.'
+  const publish = () => act.run('page', { action: 'publish', id: issue.id }, address ? 'Published. That can take a minute to show.' : "Published, but your web page isn't public yet.")
 
   return (
     <div className="space-y-4">
@@ -105,19 +105,16 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
               </select>
             </label>
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={async () => { setCopied(false); setCopied(await copy()) }} disabled={busy} className={PRIMARY}>{copied ? 'Copied' : 'Copy for my website'}</button>
+              {issue.state === 'off' && <button type="button" onClick={() => (waiting ? setAsking(true) : publish())} disabled={busy} className={PRIMARY}>Publish</button>}
               {issue.state === 'live' ? <Link href={`/dashboard/publish/web-page/${issue.id}`} className={SECONDARY}>Edit</Link> : waiting && <Link href={waiting} className={SECONDARY}>Edit</Link>}
-              {issue.state === 'off' ? (
-                <button type="button" onClick={() => (waiting ? setAsking(true) : put())} disabled={busy} className={SECONDARY}>Put on the page</button>
-              ) : (
-                <button type="button" onClick={() => act.run('page', { action: 'remove', id: issue.id }, 'It is off the page. That can take a minute or two to show.')} disabled={busy} className={SECONDARY}>{issue.state === 'scheduled' ? 'Keep off the page' : 'Take off the page'}</button>
-              )}
+              <button type="button" onClick={async () => { setCopied(false); setCopied(await copy()) }} disabled={busy} title="Copies the whole issue, ready to paste into a blog on another site" className={SECONDARY}>{copied ? 'Copied' : 'Copy article'}</button>
+              {issue.state !== 'off' && <button type="button" onClick={() => act.run('page', { action: 'remove', id: issue.id }, issue.state === 'scheduled' ? "It won't be published when it is sent." : 'Unpublished. That can take a minute or two to show.')} disabled={busy} className={SECONDARY}>{issue.state === 'scheduled' ? "Don't publish" : 'Unpublish'}</button>}
             </div>
           </div>
           <p className="text-sm text-dim">{status}</p>
           {asking && (
-            <Ask question={address ? 'Put it on the page now? People can read it before the email goes out.' : 'Put it on the page now, before the email goes out? The page isn\u2019t public yet.'}>
-              <button type="button" onClick={put} disabled={busy} className={PRIMARY}>Put on the page</button>
+            <Ask question={address ? 'Publish it now? Anyone can read it before the email goes out.' : 'Publish it now, before the email goes out? Nobody sees it until your web page is public.'}>
+              <button type="button" onClick={publish} disabled={busy} className={PRIMARY}>Publish now</button>
               <button type="button" onClick={() => setAsking(false)} disabled={busy} className={SECONDARY}>Cancel</button>
             </Ask>
           )}
