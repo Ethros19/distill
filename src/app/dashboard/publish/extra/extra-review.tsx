@@ -10,7 +10,7 @@ import type { Person } from '@/lib/people'
 import { closeSend, closeUsual, sendLabel, type Send } from '@/lib/send-time'
 import type { StartChoices } from '@/lib/signal-topics'
 import type { TopicWords } from '@/lib/topic-issue'
-import { FIELD, PRIMARY, SECONDARY, people } from '../act'
+import { DANGER, DELETE, FIELD, SECONDARY, people } from '../act'
 import { Ask } from '../ask'
 import { Note } from '../note'
 import { Preview } from '../preview'
@@ -34,7 +34,6 @@ export function ExtraReview({ extra, choices, readers, sends, weekly, people: te
   const [name, setName] = useState('')
   const [step, setStep] = useState<Step | null>(null)
   const [again, setAgain] = useState(false)
-  const [deleting, setDeleting] = useState(false)
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
   const act = useAct(
@@ -58,6 +57,8 @@ export function ExtraReview({ extra, choices, readers, sends, weekly, people: te
   const ready = waiting && !unsaved && !behind && draft.html !== null
   const makeDraft = (at: string) => act.run(at, { action: 'draft' }, 'The draft is up to date.')
   const readersLink = <Link href="/dashboard/publish#readers" className={LINK}>{people(readers)}</Link>
+
+  const deleteButton = <button type="button" onClick={() => setStep('delete')} disabled={busy} className={`${DELETE} px-4 py-2`}>Delete</button>
 
   function near(at: Date): string | null {
     const close = closeSend(at, sends)
@@ -97,8 +98,25 @@ export function ExtraReview({ extra, choices, readers, sends, weekly, people: te
           {waiting && !draft.ownList && <p className="mt-2 text-sm text-sig-high">In Resend, this draft is set to go to a different list. <Link href="/dashboard/publish#readers" className="underline">Choose the list again</Link> to fix that.</p>}
           {waiting && draft.html === null && <p className="mt-2 text-sm text-dim">Its content can&apos;t be shown here. Open it in Resend to read and send it.</p>}
         </div>
-        <div className="space-y-3 lg:-mb-3 lg:max-w-sm lg:self-end">
-          {waiting && <SendSteps step={step} setStep={setStep} act={act} version={draft.version} readers={readers} canSend={ready && draft.ownList && readers > 0} canTest={ready} near={near} yourEmail={yourEmail} />}
+        <div className="space-y-3 lg:-mb-3 lg:max-w-md lg:self-end">
+          {waiting && <SendSteps step={step} setStep={setStep} act={act} version={draft.version} readers={readers} canSend={ready && draft.ownList && readers > 0} canTest={ready} near={near} yourEmail={yourEmail}>{deleteButton}</SendSteps>}
+          {!waiting && !out && step !== 'delete' && <div className="flex lg:justify-end">{deleteButton}</div>}
+          {!out && step === 'delete' && (
+            <Ask question="Delete this issue, with its words and your take? You can't undo it.">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (await act.run('delete', { action: 'delete' }, 'Deleted.')) router.push('/dashboard/publish/extra')
+                }}
+                disabled={busy}
+                className={DANGER}
+              >
+                {busy && doing === 'delete' ? 'Deleting\u2026' : 'Delete it'}
+              </button>
+              <button type="button" onClick={() => setStep(null)} disabled={busy} className={SECONDARY}>Cancel</button>
+            </Ask>
+          )}
+          <Note note={note} at="delete" />
           {waiting && unsaved && <p className="text-sm text-ink lg:text-right">{nameUnsaved ? 'Save the title first.' : takeUnsaved ? 'Save your personal take first.' : 'Save your changes to the issue first.'}</p>}
         </div>
       </header>
@@ -154,28 +172,6 @@ export function ExtraReview({ extra, choices, readers, sends, weekly, people: te
             </div>
           )}
           <Preview draft={draft} empty="Your draft will show here once it has a subject and a story." refresh="This replaces the draft with your latest email settings. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
-        </div>
-      )}
-
-      {!out && (
-        <div className="max-w-md space-y-3 text-sm">
-          {deleting ? (
-            <Ask question="Delete this issue, with its words and your take? You can't undo it.">
-              <button
-                onClick={async () => {
-                  if (await act.run('delete', { action: 'delete' }, 'Deleted.')) router.push('/dashboard/publish/extra')
-                }}
-                disabled={busy}
-                className={PRIMARY}
-              >
-                {busy && doing === 'delete' ? 'Deleting\u2026' : 'Delete it'}
-              </button>
-              <button onClick={() => setDeleting(false)} disabled={busy} className={SECONDARY}>Cancel</button>
-            </Ask>
-          ) : (
-            <button onClick={() => setDeleting(true)} disabled={busy} className="text-dim hover:text-sig-high disabled:opacity-50">Delete this issue</button>
-          )}
-          <Note note={note} at="delete" />
         </div>
       )}
     </div>

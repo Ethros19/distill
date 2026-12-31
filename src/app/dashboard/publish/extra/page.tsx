@@ -26,12 +26,7 @@ export default async function SpecialIssuesPage() {
         <h3 className="font-display text-3xl leading-[1.15] text-ink sm:text-4xl">Special issues</h3>
         <p className="mt-3 max-w-2xl text-sm text-dim">Send something extra on any day, such as a special on the quarter&apos;s trends. The weekly issue carries on as usual, and nobody gets this one until you send it.</p>
       </div>
-      {extras.length > 0 && (
-        <section aria-labelledby="yours-title" className="max-w-3xl space-y-3">
-          <h4 id="yours-title" className="text-sm font-medium text-ink">{extras.some((e) => e.state === 'scheduled') ? 'Drafts and scheduled' : 'Drafts'}</h4>
-          <UnsentList extras={extras} />
-        </section>
-      )}
+      <UnsentList extras={extras} />
       <StartPanel choices={choices} />
     </div>
   )

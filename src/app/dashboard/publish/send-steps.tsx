@@ -1,13 +1,13 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { sendLabel } from '@/lib/send-time'
 import { FIELD, PRIMARY, SECONDARY, people, type Act } from './act'
 import { Ask } from './ask'
 import { Note } from './note'
 
-export type Step = 'approve' | 'send' | 'schedule' | 'test' | 'refresh'
+export type Step = 'approve' | 'send' | 'schedule' | 'test' | 'refresh' | 'delete'
 
 /** The ways to send a draft that is waiting, each with its own last question */
-export function SendSteps({ step, setStep, act, version, readers, canSend, canTest, slot = null, behind, testBehind, near, yourEmail }: {
+export function SendSteps({ step, setStep, act, version, readers, canSend, canTest, slot = null, behind, testBehind, near, yourEmail, children }: {
   step: Step | null
   setStep: (step: Step | null) => void
   act: Act
@@ -23,6 +23,8 @@ export function SendSteps({ step, setStep, act, version, readers, canSend, canTe
   /** Said when another issue goes out around this time */
   near: (at: Date) => string | null
   yourEmail: string
+  /** Another button, after the ways to send it */
+  children?: ReactNode
 }) {
   const { busy, doing, note } = act
   const [testTo, setTestTo] = useState(yourEmail)
@@ -51,6 +53,7 @@ export function SendSteps({ step, setStep, act, version, readers, canSend, canTe
             Send now
           </button>
           <button onClick={() => setStep('test')} disabled={!canTest || busy} className={SECONDARY}>Send a test</button>
+          {children}
         </div>
       )}
       {step === 'approve' && slot && (
