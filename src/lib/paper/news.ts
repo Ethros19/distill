@@ -4,6 +4,7 @@ import type { LLMProvider } from '../llm/provider'
 import { readableText } from '../llm/overview-prompt'
 import { FIX_NEWS, PICK_NEWS_SYSTEM_PROMPT, WRITE_NEWS_SYSTEM_PROMPT, buildNewsPrompt, buildPickPrompt, type NewsReading } from '../llm/paper-prompt'
 import { ICONS, type Icon } from '../graphic-icons'
+import { readPicture as readOwnPicture } from '../product-picture'
 import { isPublicUrl } from '../public-url'
 import { articleText, readPage, readPicture } from '../read-page'
 import { inputs } from '../schema'
@@ -36,10 +37,16 @@ export interface Article {
   at: Date
 }
 
+/** What a picture is made from, so it can be printed again for another place on the page */
+/** own: a picture a person added, by its id */
+export type PictureSource = { photo: string } | { drawing: Icon[] } | { own: string }
+
 export interface Picture {
   png: Buffer
   alt: string
   credit: string
+  size?: Size
+  from?: PictureSource
 }
 
 export interface Story {
@@ -51,11 +58,19 @@ export interface Story {
   picture: Picture | null
 }
 
+/** A single sentence, with its article */
+export interface Short {
+  text: string
+  url: string
+  publication: string
+  stream: string | null
+}
+
 export interface News {
   lead: (Story & { standfirst: string; forUs: string }) | null
   second: Story | null
   stories: Story[]
-  also: { text: string; url: string; publication: string; stream: string | null }[]
+  also: Short[]
 }
 
 const oneLine = (text: string) => plainWords(text).replace(/\s+/g, ' ').trim()
@@ -165,13 +180,27 @@ async function read(article: Article, job: NewsReading['job']): Promise<Read> {
   return { article, job, full, text: full ? longest.slice(0, max) : [stored || article.title, article.summary].filter(Boolean).join('\n').slice(0, max), picture: home && pictureOf(home) === picture ? null : picture }
 }
 
+/** Null when it can't be printed, such as a photo that is gone */
+export async function printPicture(from: PictureSource, size: Size, publication: string): Promise<Picture | null> {
+  if ('photo' in from) {
+    const photo = await readPicture(from.photo)
+    const png = photo && (await printPhoto(photo, size))
+    return png && { png, alt: `Picture from ${publication}`, credit: `Picture: ${publication}`, size, from }
+  }
+  if ('own' in from) {
+    const own = await readOwnPicture(from.own)
+    const png = own && (await printPhoto(own.bytes, size))
+    return png && { png, alt: '', credit: '', size, from }
+  }
+  const { drawing } = from
+  if (drawing.length === 0) return null
+  return { png: await drawScene(drawing, size), alt: `Drawing of ${drawing.map((d) => d.replace(/-/g, ' ')).join(', ')}`, credit: 'Drawing: Distill', size, from }
+}
+
 /** Its own photo, or a drawing. A photo that several articles share is only their site's logo. */
 async function illustrate({ article, picture }: Read, drawing: Icon[], size: Size, shared: Set<string>): Promise<Picture | null> {
-  const photo = picture && !shared.has(picture) ? await readPicture(picture) : null
-  const printed = photo && (await printPhoto(photo, size))
-  if (printed) return { png: printed, alt: `Picture from ${article.publication}`, credit: `Picture: ${article.publication}` }
-  if (drawing.length === 0) return null
-  return { png: await drawScene(drawing, size), alt: `Drawing of ${drawing.map((d) => d.replace(/-/g, ' ')).join(', ')}`, credit: 'Drawing: Distill' }
+  const photo = picture && !shared.has(picture) ? await printPicture({ photo: picture }, size, article.publication) : null
+  return photo ?? printPicture({ drawing }, size, article.publication)
 }
 
 export interface Desk {

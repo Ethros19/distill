@@ -11,9 +11,9 @@ vi.mock('@/lib/db', () => ({ db: { select: () => ({ from: () => ({ where: (where
 import type { LLMProvider } from '@/lib/llm/provider'
 import { checkWritten, loadNews, parsePick, pictureOf, writeNews, type Article } from '@/lib/paper/news'
 import { PaperOptionsSchema, daysLabel } from '@/lib/paper/options'
-import { SIZES, drawScene, printPhoto } from '@/lib/paper/pictures'
+import { SIZES, drawLine, drawScene, printPhoto } from '@/lib/paper/pictures'
 import { renderPaper, type Paper } from '@/lib/paper/render'
-import { TickerSchema, amount, readTicker } from '@/lib/paper/ticker'
+import { TickerSchema, amount, readTicker, trendOf } from '@/lib/paper/ticker'
 import { clock, coverLine, dueEdition, editionNow } from '@/lib/paper/when'
 import { movedIn, projectDates, readWork, type IssueNode, type WorkGroup } from '@/lib/paper/work'
 import { parseLines, plainLines } from '@/lib/paper/work-lines'
@@ -133,6 +133,18 @@ describe("the company's own figures", () => {
   ])('says what is wrong with an answer', async (answer, says) => {
     vi.stubGlobal('fetch', async () => answer)
     await expect(readTicker('https://app.example.com', null, edition)).rejects.toThrow(says)
+  })
+
+  it('takes a second row of bars only with one for each day', () => {
+    const days = [{ day: '2026-12-29', value: 1 }, { day: '2026-12-30', value: 2 }]
+    const ok = (values: number[]) => TickerSchema.safeParse({ ...figures, chart: { title: 'T', days, below: { title: 'B', values } } }).success
+    expect([ok([1, 2]), ok([1]), ok([1, 2, 3]), ok([1, -2])]).toEqual([true, false, false, false])
+  })
+
+  it('compares the newest half of the days with the half before', () => {
+    expect(trendOf([...Array(15).fill(1), ...Array(15).fill(3)])).toEqual({ days: 15, before: 1, now: 3 })
+    expect(trendOf([100, ...Array(7).fill(1), ...Array(7).fill(2)])).toEqual({ days: 7, before: 1, now: 2 })
+    expect(trendOf(Array(13).fill(1))).toBeNull()
   })
 
   it('writes amounts the way people do', () => {
@@ -364,7 +376,7 @@ const paper: Paper = {
   company: nasty,
   subjectOf: () => nasty,
   news: { lead: { ...story, standfirst: nasty, forUs: nasty }, second: story, stories: [story, story, story], also: [{ text: nasty, url: story.url, publication: nasty, stream: null }] },
-  ticker: TickerSchema.parse({ source: nasty, figures: [{ label: '<b>x</b>', value: 1 }], chart: { title: nasty, note: nasty, days: [{ day: '2026-12-29', value: 0 }, { day: '2026-12-30', value: 0 }] }, table: { title: nasty, rows: [{ label: nasty, note: '<i>', value: 1 }] }, lines: [nasty] }),
+  ticker: TickerSchema.parse({ source: nasty, figures: [{ label: '<b>x</b>', value: 1 }], chart: { title: nasty, note: nasty, days: [{ day: '2026-12-29', value: 0 }, { day: '2026-12-30', value: 0 }], below: { title: nasty, values: [0, 1] } }, table: { title: nasty, rows: [{ label: nasty, note: '<i>', value: 1 }] }, lines: [nasty] }),
   work: { moved: [{ state: nasty, finished: false, hidden: 1, lines: [{ text: nasty, items: [{ id: nasty, title: '', url: story.url }] }] }], waiting: [], dated: [{ name: nasty, url: story.url, due: '2026-12-01', done: 40 }], undated: [{ name: nasty, url: story.url, due: null, done: 90 }] },
   missing: [nasty],
 }
@@ -384,12 +396,68 @@ describe('the page', () => {
     expect(pictures).toHaveLength(5)
   })
 
+  it('prints an article without a source, or with only a headline, as it is', () => {
+    const own = { ...story, headline: 'Happy New Year', paragraphs: [], url: '', publication: '', picture: { png: Buffer.from('p'), alt: '', credit: '' } }
+    const { html } = renderPaper({ ...paper, news: { lead: { ...own, standfirst: '', forUs: '' }, second: { ...own, paragraphs: ['Hello.'] }, stories: [], also: [] } })
+    expect(html).not.toContain('href=""')
+    expect(html).not.toContain('<p style="margin:5px 0 13px')
+    expect(html).toContain('alt="Happy New Year"')
+    expect(html).toContain('Hello.')
+  })
+
   it('stays under the size where Gmail cuts an email off', () => {
     const long = { ...story, paragraphs: Array.from({ length: 3 }, () => 'word & '.repeat(1500)) }
     const { html, pictures } = renderPaper({ ...paper, news: { ...paper.news, stories: [long, long, long] } })
     expect(Buffer.byteLength(html)).toBeLessThan(102_000)
     expect(html.match(/word/g)!.length).toBeGreaterThan(0)
     expect([...html.matchAll(/cid:/g)]).toHaveLength(pictures.length)
+  })
+
+  it('draws one graph under the figures, with every day in it', () => {
+    const days = Array.from({ length: 30 }, (_, i) => ({ day: `2026-12-${String(i + 1).padStart(2, '0')}`, value: i === 25 ? 4.75 : i % 2 }))
+    const chart = { title: 'AI spend per day', currency: 'USD', days, below: { title: 'Customers in per day', values: days.map((_, i) => i % 3) } }
+    const { html } = renderPaper({ ...paper, ticker: TickerSchema.parse({ ...figures, chart }) })
+    expect(html.match(/title="Dec \d+: /g)).toHaveLength(60)
+    expect(html).toContain('title="Dec 26: $4.75"')
+    expect(html.indexOf('AI spend per day')).toBeLessThan(html.indexOf('class="lead"'))
+    expect(html).toContain('a day in the last 15 days')
+    // Every row of a table has to fill the same 30 columns
+    for (const row of html.match(/<tr[^>]*>(?:<td colspan[^>]*>[^<]*<\/td>)+<\/tr>/g)!) expect([...row.matchAll(/colspan="(\d+)"/g)].reduce((n, m) => n + Number(m[1]), 0)).toBe(30)
+  })
+
+  it('draws the first figure as a line when there is a picture of it, over bars for the second', async () => {
+    const days = [2, 0, 4.75, 1].map((value, i) => ({ day: `2026-12-0${i + 1}`, value }))
+    const chart = { title: 'AI spend per day', currency: 'USD', days, below: { title: 'Customers in per day', values: [1, 2, 0, 3] } }
+    const line = await drawLine(days.map((d) => d.value))
+    const { html, pictures } = renderPaper({ ...paper, line, ticker: TickerSchema.parse({ ...figures, chart }) })
+    expect(pictures[0]).toEqual({ id: 'graph', png: line })
+    expect(html.match(/src="cid:graph"/g)).toHaveLength(1)
+    // Said in words too, for whoever doesn't see the picture
+    expect(html).toContain('alt="Line graph, Dec 1 to Dec 4. Highest: $4.75 on Dec 3. Last: $1.00 on Dec 4."')
+    expect(html.match(/title="Dec \d+: /g)).toHaveLength(4)
+    expect(html).not.toContain('title="Dec 3: $4.75"')
+    // Without a graph there is nothing to attach
+    expect(renderPaper({ ...paper, line, ticker: TickerSchema.parse(figures) }).pictures.map((x) => x.id)).not.toContain('graph')
+  })
+
+  it.each([[[2, 0, 4.75, 1]], [Array(30).fill(0)]])('draws a line from edge to edge, with the baseline below: %j', async (values) => {
+    const { data, info } = await sharp(await drawLine(values)).greyscale().raw().toBuffer({ resolveWithObject: true })
+    const dark = (i: number) => {
+      const x = Math.floor(((i + 0.5) / values.length) * info.width)
+      for (let y = 0; y < info.height; y++) if (data[(y * info.width + x) * info.channels] < 90) return y / info.height
+      return 1
+    }
+    const top = Math.max(...values)
+    values.forEach((v, i) => expect(Math.abs(dark(i) - (top ? 1 - v / top : 1))).toBeLessThan(0.1))
+  })
+
+  it('marks the articles for the screen only, and says which are in it', () => {
+    const named = { ...paper, news: { lead: { ...paper.news.lead!, id: 'story-1' }, second: null, stories: [{ ...story, id: 'story-2' }], also: [{ ...paper.news.also[0], id: 'brief-1' }] } }
+    const marked = (html: string) => new Set([...html.matchAll(/data-article="([^"]+)"/g)].map((m) => m[1]))
+    expect([...marked(renderPaper(named, { marks: true }).html)].sort()).toEqual(['brief-1', 'story-1', 'story-2'])
+    expect(renderPaper(named)).toMatchObject({ html: expect.not.stringContaining('data-article'), articles: ['story-1', 'story-2', 'brief-1'] })
+    const long = { ...named.news.stories[0], paragraphs: ['word '.repeat(25_000)] }
+    expect(renderPaper({ ...named, news: { ...named.news, stories: [long] } }).articles).not.toContain('story-2')
   })
 
   it('leaves out what there is none of, and says what is missing', () => {

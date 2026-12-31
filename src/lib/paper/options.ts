@@ -23,6 +23,8 @@ export const PaperOptionsSchema = z.object({
     .max(MAX_READERS, `The paper can go to ${MAX_READERS} people at most.`)
     .transform((all) => [...new Set(all)])
     .default([]),
+  /** Who reads it first. The others only get it once somebody sends it. Empty: it goes out by itself. */
+  reviewer: z.string().trim().toLowerCase().pipe(z.union([z.literal(''), z.email('Check the address of who reads it first.')])).default(''),
   /** 0 is Sunday */
   days: z.array(z.number().int().min(0).max(6)).min(1, 'Choose at least one day.').transform((all) => [...new Set(all)].sort()).default([1, 2, 3, 4, 5]),
   hour: z.number().int().min(0).max(23).default(7),

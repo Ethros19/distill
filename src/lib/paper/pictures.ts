@@ -7,8 +7,8 @@ export const INK = '#1b1a17'
 export const PAPER = '#fbf8ef'
 
 /** Twice the size they are shown at, so they are sharp on phones */
-export const SIZES = { lead: { width: 1288, height: 560 }, story: { width: 620, height: 340 } }
-export type Size = keyof typeof SIZES
+export const SIZES = { lead: { width: 1288, height: 560 }, story: { width: 620, height: 340 }, graph: { width: 1288, height: 240 } }
+export type Size = 'lead' | 'story'
 
 /** A picture smaller than this turns to mush */
 const LEAST = 300
@@ -71,6 +71,20 @@ export async function printPhoto(source: Buffer, size: Size): Promise<Buffer | n
     console.error('[paper] picture not printed:', error instanceof Error ? error.message : error)
     return null
   }
+}
+
+/** Values along a line, for a graph. The middle of each step is the middle of its column, so bars with as many columns line up below it. The baseline is the lower edge. */
+export async function drawLine(values: number[]): Promise<Buffer> {
+  const { width, height } = SIZES.graph
+  const top = Math.max(...values) || 1
+  // Room for half the line's weight, and for the dots
+  const [up, down] = [12, 4]
+  const points = values.map((value, i) => ({ x: ((i + 0.5) / values.length) * width, y: height - down - (value / top) * (height - up - down) }))
+  const line = points.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
+  const [first, last] = [points[0], points[points.length - 1]]
+  const dots = [points[values.lastIndexOf(Math.max(...values))], last].map(({ x, y }) => `<circle cx="${x}" cy="${y}" r="9" fill="${INK}" stroke="${PAPER}" stroke-width="4"/>`)
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="${PAPER}"/><polygon points="${first.x},${height} ${line} ${last.x},${height}" fill="${INK}" fill-opacity="0.09"/><polyline points="${line}" fill="none" stroke="${INK}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>${dots.join('')}</svg>`
+  return sharp(Buffer.from(svg)).png({ palette: true, colours: 32, compressionLevel: 9 }).toBuffer()
 }
 
 /** A scene from up to three icons, the first one large in the middle */

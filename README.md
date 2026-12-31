@@ -327,6 +327,8 @@ Add feeds in Sources (`/dashboard/sources`). Distill polls them on a configurabl
 
 An internal morning email laid out like a newspaper: news from your feeds, what your team moved forward in Linear, and your project dates. Set it up under Publish > Daily paper. It is off until you add readers and turn it on.
 
+Click an article in the paper to edit it or leave it out, drag the stories to reorder them, or add an article of your own, and the page lays itself out again. With a reviewer set, each paper waits: the reviewer gets an email when it is made, and it goes to the readers only when a Content Admin sends it. Without one it goes out by itself.
+
 It can also print figures from your own product, such as sign-ups or what your AI costs. Add an address to your product that answers a `GET` with totals, then enter it with its key on the same page. Distill asks for a time range and sends the key in a header:
 
 ```
@@ -341,13 +343,14 @@ Authorization: Bearer <key>
     { "label": "Signups", "value": 3, "before": 1 },
     { "label": "AI spend", "value": 1.2, "before": 2.4, "currency": "USD" }
   ],
-  "chart": { "title": "AI spend per day", "currency": "USD", "days": [{ "day": "2026-12-29", "value": 2.4 }, { "day": "2026-12-30", "value": 1.2 }] },
+  "chart": { "title": "AI spend per day", "currency": "USD", "days": [{ "day": "2026-12-29", "value": 2.4 }, { "day": "2026-12-30", "value": 1.2 }],
+    "below": { "title": "Signups per day", "values": [1, 3] } },
   "table": { "title": "AI spend by feature", "currency": "USD", "rows": [{ "label": "Search", "note": "3 calls", "value": 0.8 }] },
   "lines": ["5 of 40 accounts signed in this week."]
 }
 ```
 
-`figures` needs one to six entries, with labels of up to 18 characters. Table labels can have 40, notes in the table 20, and lines 200. `before` is the same figure for the time just before, as long. `chart`, `table` and `lines` can be left out. The address has to be public, start with `https://` and answer within 20 seconds. Send totals only, never names: they go out by email.
+`figures` needs one to six entries, with labels of up to 18 characters. Table labels can have 40, notes in the table 20, and lines 200. `before` is the same figure for the time just before, as long. `chart` is the one graph, printed under the figures as a line. Send 30 days to show a month; from 14 days on, the paper also compares the newer half with the older. `below` is a second row of bars for the same days, with one value for each. `chart`, `table` and `lines` can be left out. The address has to be public, start with `https://` and answer within 20 seconds. Send totals only, never names: they go out by email.
 
 ## Cron Jobs
 
@@ -356,7 +359,7 @@ Configured in `vercel.json`. Requires `CRON_SECRET` env var.
 | Job | Schedule | What it does |
 |-----|----------|--------------|
 | `/api/cron/feeds` | 4:00am UTC daily | Fetches new articles from every feed, before the paper is made |
-| `/api/cron/paper` | 5:00am UTC daily, again at 5:30am | Makes the daily paper that is due and hands it to Resend, which delivers it at the hour you chose. The second run only does something when the first one failed. Does nothing while the paper is off |
+| `/api/cron/paper` | 5:00am UTC daily, again at 5:30am | Makes the daily paper that is due and hands it to Resend, which delivers it at the hour you chose. With a reviewer set, it emails the reviewer instead. The second run only does something when the first one failed. Does nothing while the paper is off |
 | `/api/cron/daily` | 6:30am UTC daily | Retries structuring for failed/unprocessed inputs, cleans expired sessions |
 | `/api/cron/synthesis` | 7:00am UTC Mondays | Polls RSS feeds, runs synthesis on recent inputs, generates narrative, emails Signals to the team, drafts the newsletter and asks admins to review it, or to choose its topic when the week starts as a single topic. An approved newsletter goes out at 9am New York time on Tuesday (`src/lib/send-time.ts`) |
 | `/api/cron/website` | 6:00am UTC Sundays | Reads the company website and, if it changed, proposes a new product description to approve in Settings |
