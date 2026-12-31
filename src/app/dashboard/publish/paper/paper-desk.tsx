@@ -109,7 +109,7 @@ function Options({ saved, waits, states, zones, admins, yourEmail, act }: { save
       <label className={LABEL}>
         Readers
         <textarea value={readers} onChange={(e) => setReaders(e.target.value)} rows={3} placeholder="name@company.com" className={`${FIELD} mt-1 block w-full font-normal`} />
-        <span className="mt-1 block font-normal">One address on each line. It holds your team&apos;s work, so keep it to people inside your company.</span>
+        <span className="mt-1 block font-normal">One address on each line. It holds your team&apos;s work and what customers told you, so keep it to people inside your company.</span>
       </label>
       <fieldset>
         <legend className={LABEL}>Days</legend>
@@ -312,7 +312,7 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
   }
 
   return (
-    <Section titleId="paper-title" title="Daily paper" help="A morning email for your own team, laid out like a newspaper: the news from your feeds, what your team finished, and what waits for you. It never goes to your readers or on your web page.">
+    <Section titleId="paper-title" title="Daily paper" help="A morning email for your own team, laid out like a newspaper: the news from your feeds, what came up in your calls and emails, what your team finished, and what waits for you. It never goes to your readers or on your web page.">
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <div className="space-y-6">
           {article && open && (

@@ -325,7 +325,7 @@ Add feeds in Sources (`/dashboard/sources`). Distill polls them on a configurabl
 
 ## Daily Paper
 
-An internal morning email laid out like a newspaper: news from your feeds, what your team moved forward in Linear, and your project dates. Set it up under Publish > Daily paper. It is off until you add readers and turn it on.
+An internal morning email laid out like a newspaper: news from your feeds, what came up in your calls and emails, what your team moved forward in Linear, and your project dates. Set it up under Publish > Daily paper. It is off until you add readers and turn it on.
 
 Click an article in the paper to edit it or leave it out, drag the stories to reorder them, or add an article of your own, and the page lays itself out again. With a reviewer set, each paper waits: the reviewer gets an email when it is made, and it goes to the readers only when a Content Admin sends it. Without one it goes out by itself.
 
@@ -359,6 +359,7 @@ Configured in `vercel.json`. Requires `CRON_SECRET` env var.
 | Job | Schedule | What it does |
 |-----|----------|--------------|
 | `/api/cron/feeds` | 4:00am UTC daily | Fetches new articles from every feed, before the paper is made |
+| `/api/cron/granola` | 4:15am UTC daily | Brings in new call notes from Granola, before the paper is made |
 | `/api/cron/paper` | 5:00am UTC daily, again at 5:30am | Makes the daily paper that is due and hands it to Resend, which delivers it at the hour you chose. With a reviewer set, it emails the reviewer instead. The second run only does something when the first one failed. Does nothing while the paper is off |
 | `/api/cron/daily` | 6:30am UTC daily | Retries structuring for failed/unprocessed inputs, cleans expired sessions |
 | `/api/cron/synthesis` | 7:00am UTC Mondays | Polls RSS feeds, runs synthesis on recent inputs, generates narrative, emails Signals to the team, drafts the newsletter and asks admins to review it, or to choose its topic when the week starts as a single topic. An approved newsletter goes out at 9am New York time on Tuesday (`src/lib/send-time.ts`) |

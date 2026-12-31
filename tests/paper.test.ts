@@ -4,12 +4,13 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { linear, rows, asked } = vi.hoisted(() => ({ linear: vi.fn(), rows: [] as object[], asked: [] as { where: unknown; limit: number }[] }))
+const { linear, rows, asked } = vi.hoisted(() => ({ linear: vi.fn(), rows: [] as object[], asked: [] as { where: unknown; order: unknown[]; limit: number }[] }))
 vi.mock('@/lib/integration-config', () => ({ getLinearConfig: linear }))
-vi.mock('@/lib/db', () => ({ db: { select: () => ({ from: () => ({ where: (where: unknown) => ({ orderBy: () => ({ limit: async (limit: number) => (asked.push({ where, limit }), rows) }) }) }) }) } }))
+vi.mock('@/lib/db', () => ({ db: { select: () => ({ from: () => ({ where: (where: unknown) => ({ orderBy: (...order: unknown[]) => ({ limit: async (limit: number) => (asked.push({ where, order, limit }), rows) }) }) }) }) } }))
 
 import type { LLMProvider } from '@/lib/llm/provider'
 import { checkWritten, loadNews, parsePick, pictureOf, writeNews, type Article } from '@/lib/paper/news'
+import { loadNotes, writeNotes, type Heard } from '@/lib/paper/notes'
 import { PaperOptionsSchema, daysLabel } from '@/lib/paper/options'
 import { SIZES, drawLine, drawScene, printPhoto } from '@/lib/paper/pictures'
 import { renderPaper, type Paper } from '@/lib/paper/render'
@@ -331,6 +332,95 @@ describe('the news', () => {
   })
 })
 
+const input = (id: string, source: string, content: string, more = {}) => ({ id, source, contributor: 'Rae Moss <rae@acme.example>', content, createdAt: at('2026-12-30T10:00:00Z'), publishedAt: null, ...more })
+const heard = (n: number, text: string, more: Partial<Heard> = {}): Heard => ({ input: `in-${n}`, kind: 'email', title: `Subject ${n}`, from: `Email from Rae, Dec ${n}`, url: '', text, ...more })
+const told = (...notes: [number, string, string][]) => JSON.stringify({ notes: notes.map(([note, headline, text]) => ({ note, headline, text })) })
+
+describe('what people told the team', () => {
+  it('names where each came from, and leaves out what was told', async () => {
+    const call = 'Call notes: Budget review\nDate: 2026-12-29\nGranola: https://notes.granola.ai/d/ab-12\n\nThey like it.'
+    rows.push(input('b', 'granola', call, { publishedAt: at('2026-12-30T01:00:00Z') }), input('c', 'phone_call', 'She called.'), input('a', 'email', '[Support] Hello\nHi.'), input('d', 'paste', 'A thought.', { contributor: 'Bo' }), input('e', 'email', 'Old news.'), input('f', 'paste', 'Another.', { contributor: 'dashboard' }))
+    const found = await loadNotes(at('2026-12-30T00:00:00Z'), ['note:e', 'https://news.example.com/1'], 'America/New_York')
+    expect(found.map((h) => [h.input, h.kind, h.from])).toEqual([
+      ['b', 'call', 'Call: Budget review, Dec 29'],
+      ['c', 'call', 'Call: Rae Moss, Dec 30'],
+      ['a', 'email', 'Email from Rae Moss, Dec 30'],
+      ['d', 'note', 'Note: Bo, Dec 30'],
+      ['f', 'note', 'Note, Dec 30'],
+    ])
+    expect(found.map((h) => h.url)).toEqual(['https://notes.granola.ai/d/ab-12', '', '', '', ''])
+  })
+
+  it('takes a link from a call that was imported only, and only to Granola', async () => {
+    rows.push(input('a', 'email', 'Hi\nGranola: https://notes.granola.ai/d/ab-12'), input('b', 'granola', 'Call notes: X\nGranola: https://notes.granola.ai.evil.example/d/1'), input('c', 'granola', 'Call notes: X\nGranola: javascript:alert(1)'))
+    expect((await loadNotes(at('2026-12-30T00:00:00Z'), [], 'UTC')).map((h) => h.url)).toEqual(['', '', ''])
+  })
+
+  it('asks for calls first, for no articles, work items or posts, and only for new ones', async () => {
+    await loadNotes(at('2026-12-30T00:00:00Z'), [], 'UTC')
+    expect(new PgDialect().sqlToQuery(asked.at(-1)!.order[0] as SQL)).toMatchObject({ sql: '"inputs"."source" in ($1, $2, $3) desc', params: ['granola', 'meeting', 'phone_call'] })
+    const { sql, params } = new PgDialect().sqlToQuery(asked.at(-1)!.where as SQL)
+    expect(sql).toContain('"inputs"."source" not in')
+    expect(sql).toContain('"inputs"."feed_url" is null')
+    expect(params).toEqual(expect.arrayContaining([...ARTICLE_SOURCES, 'linear', 'linear-document', 'linkedin', '2026-12-30T00:00:00.000Z', '2026-12-27T00:00:00.000Z']))
+  })
+
+  it('does not ask the AI when nobody said anything', async () => {
+    const { provider: p, generateText } = provider()
+    expect(await writeNotes([], { ...desk, provider: p })).toEqual([])
+    expect(generateText).not.toHaveBeenCalled()
+  })
+
+  it('uses each note once, drops one that is not on the list, and prints six at most', async () => {
+    const all = Array.from({ length: 8 }, (_, i) => heard(i + 1, 'We want it.'))
+    const { provider: p } = provider(told([1, 'One', 'A.'], [1, 'Again', 'B.'], [99, 'Made up', 'C.'], ...[2, 3, 4, 5, 6, 7].map((n): [number, string, string] => [n, 'More', 'D.'])))
+    expect((await writeNotes(all, { ...desk, provider: p })).map((n) => n.input)).toEqual(['in-1', 'in-2', 'in-3', 'in-4', 'in-5', 'in-6'])
+  })
+
+  it('points to its source when a figure stays wrong', async () => {
+    const wrong = told([1, 'Rae pays more', 'Rae will pay $900.'], [2, 'Cy pays', 'Cy will pay $40.'])
+    const { provider: p, generateText } = provider(wrong, wrong)
+    const notes = await writeNotes([heard(1, 'We will pay $40.'), heard(2, 'We will pay $40.')], { ...desk, provider: p })
+    expect(notes.map((n) => [n.headline, n.text])).toEqual([['Subject 1', expect.stringContaining('read it at its source')], ['Cy pays', 'Cy will pay $40.']])
+    expect(generateText).toHaveBeenCalledTimes(2)
+    expect((generateText.mock.calls as unknown as [{ prompt: string }][])[1][0].prompt).toContain('$900')
+  })
+
+  it('gives a call that was passed over twice the place of the last email', async () => {
+    const all = [...[1, 2, 3].map((n) => heard(n, 'We want it.', { kind: 'call' })), ...[4, 5, 6, 7].map((n) => heard(n, 'Hello.'))]
+    const answer = told(...[4, 1, 5, 2, 6, 7].map((n): [number, string, string] => [n, `Item ${n}`, 'A.']))
+    const { provider: p, generateText } = provider(answer, answer)
+    const notes = await writeNotes(all, { ...desk, provider: p })
+    expect(generateText).toHaveBeenCalledTimes(2)
+    expect(notes.map((n) => n.headline)).toEqual(['Item 4', 'Item 1', 'Item 5', 'Item 2', 'Item 6', 'Subject 3'])
+  })
+
+  it('does not ask again when six calls fill the section', async () => {
+    const all = Array.from({ length: 8 }, (_, i) => heard(i + 1, 'We want it.', { kind: 'call' }))
+    const { provider: p, generateText } = provider(told(...[1, 2, 3, 4, 5, 6].map((n): [number, string, string] => [n, `Item ${n}`, 'A.'])))
+    expect(await writeNotes(all, { ...desk, provider: p })).toHaveLength(6)
+    expect(generateText).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks again for a call that was passed over, but not for an email', async () => {
+    const notes = [heard(1, 'We want it.', { kind: 'call' }), heard(2, 'Hello.', { kind: 'call' }), heard(3, 'Buy this.')]
+    const { provider: p, generateText } = provider(told([1, 'One', 'A.']), told([1, 'One', 'A.'], [2, 'Two', 'B.']))
+    expect((await writeNotes(notes, { ...desk, provider: p })).map((n) => n.input)).toEqual(['in-1', 'in-2'])
+    const [, [{ prompt }]] = generateText.mock.calls as unknown as [{ prompt: string }][]
+    expect(prompt).toContain('Note 2 is a call')
+    expect(prompt).not.toContain('Note 3 is')
+  })
+
+  it('tries once more after a bad answer, and then says so', async () => {
+    const good = provider('no', told([1, 'Rae asks', 'Rae asks.']))
+    expect(await writeNotes([heard(1, 'Can we?')], { ...desk, provider: good.provider })).toHaveLength(1)
+    // What a customer said must not end up in the logs with the error
+    const leak = '{"notes": [Rae is leaving us}'
+    await expect(writeNotes([heard(1, 'Can we?')], { ...desk, provider: provider(leak, leak).provider })).rejects.toThrow(/^The answer about the notes was not the JSON that was asked for$/)
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toMatch(/Rae|leaving/)
+  })
+})
+
 describe('the pictures', () => {
   it('prints in two colours at a fixed size', async () => {
     const photo = await sharp({ create: { width: 900, height: 600, channels: 3, background: '#4080c0' } }).png().toBuffer()
@@ -378,6 +468,7 @@ const paper: Paper = {
   news: { lead: { ...story, standfirst: nasty, forUs: nasty }, second: story, stories: [story, story, story], also: [{ text: nasty, url: story.url, publication: nasty, stream: null }] },
   ticker: TickerSchema.parse({ source: nasty, figures: [{ label: '<b>x</b>', value: 1 }], chart: { title: nasty, note: nasty, days: [{ day: '2026-12-29', value: 0 }, { day: '2026-12-30', value: 0 }], below: { title: nasty, values: [0, 1] } }, table: { title: nasty, rows: [{ label: nasty, note: '<i>', value: 1 }] }, lines: [nasty] }),
   work: { moved: [{ state: nasty, finished: false, hidden: 1, lines: [{ text: nasty, items: [{ id: nasty, title: '', url: story.url }] }] }], waiting: [], dated: [{ name: nasty, url: story.url, due: '2026-12-01', done: 40 }], undated: [{ name: nasty, url: story.url, due: null, done: 90 }] },
+  notes: [{ input: 'a', headline: nasty, text: nasty, from: nasty, url: 'https://notes.granola.ai/"onclick="x' }, { input: 'b', headline: 'Rae asks', text: 'For more.', from: 'Email from Rae, Dec 30', url: '' }],
   missing: [nasty],
 }
 
@@ -460,10 +551,26 @@ describe('the page', () => {
     expect(renderPaper({ ...named, news: { ...named.news, stories: [long] } }).articles).not.toContain('story-2')
   })
 
+  it('prints what people told the team first inside, each with where it came from', () => {
+    const { html, articles } = renderPaper({ ...paper, company: 'Acme', notes: paper.notes!.map((n, i) => ({ ...n, id: `note-${i + 1}` })) }, { marks: true })
+    expect(html.indexOf('>Inside Acme</div>')).toBeLessThan(html.indexOf('>The numbers</div>'))
+    expect(html).toContain('data-article="note-2"')
+    expect(html).toMatch(/>Email from Rae, Dec 30<\/p>/)
+    expect(articles).toEqual(expect.arrayContaining(['note-1', 'note-2']))
+    expect(html).toContain('your calls and emails')
+  })
+
+  it('keeps its two columns about as long as each other, in order', () => {
+    const notes = [900, 100, 100, 100].map((long, i) => ({ input: `${i}`, headline: `Item ${i}`, text: 'w'.repeat(long), from: 'A', url: '' }))
+    const { html } = renderPaper({ ...paper, notes })
+    const right = html.indexOf('class="col col2"', html.indexOf('Item 0'))
+    expect([0, 1, 2, 3].map((i) => html.indexOf(`Item ${i}`) > right)).toEqual([false, true, true, true])
+  })
+
   it('leaves out what there is none of, and says what is missing', () => {
-    const { html, subject } = renderPaper({ ...paper, name: 'The Daily', news: { lead: null, second: null, stories: [], also: [] }, ticker: null, work: null, missing: ['The news is missing today.'] })
+    const { html, subject } = renderPaper({ ...paper, notes: [], name: 'The Daily', news: { lead: null, second: null, stories: [], also: [] }, ticker: null, work: null, missing: ['The news is missing today.'] })
     expect(subject).toBe('The Daily: Thursday, December 31, 2026')
     expect(html).toContain('The news is missing today.')
-    expect(html).not.toMatch(/The numbers|Waiting for you|Project dates|Linear/)
+    expect(html).not.toMatch(/The numbers|Waiting for you|Project dates|Linear|calls and emails|Inside &lt;/)
   })
 })

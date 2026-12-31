@@ -1,4 +1,5 @@
 import type { News, Short, Story } from './news'
+import type { TeamNote } from './notes'
 import type { Paper } from './render'
 
 /** One paper as it is kept: its parts, so that a person can change it before it goes out */
@@ -18,7 +19,11 @@ export interface Brief extends Short {
   id: string
 }
 
-export interface Issue extends Omit<Paper, 'news' | 'subjectOf' | 'edition'> {
+export interface Note extends TeamNote {
+  id: string
+}
+
+export interface Issue extends Omit<Paper, 'news' | 'notes' | 'subjectOf' | 'edition'> {
   edition: { day: string; from: string; to: string; span: number }
   madeAt: string
   /** How often it was changed since */
@@ -40,6 +45,8 @@ export interface Issue extends Omit<Paper, 'news' | 'subjectOf' | 'edition'> {
   /** In the order of the page: the first one leads, the second is also on the front */
   reports: Report[]
   briefs: Brief[]
+  /** What people told the team. A paper from before there were any has none. */
+  notes?: Note[]
   /** The ones a person left out. They keep their place, so they can be put back. */
   out: string[]
 }
@@ -66,13 +73,14 @@ export function fromNews({ lead, second, stories, also }: News): Pick<Issue, 're
 }
 
 /** The page as it is laid out now: whatever is left moves up */
-export function toPaper({ edition, subjects, reports, briefs, out, ...rest }: Issue): Paper {
+export function toPaper({ edition, subjects, reports, briefs, notes = [], out, ...rest }: Issue): Paper {
   const [lead = null, second = null, ...stories] = reportsIn({ reports, out }).map((r) => (r.plain ? { ...r, picture: null } : r))
   return {
     ...rest,
     edition: { ...edition, from: new Date(edition.from), to: new Date(edition.to) },
     subjectOf: (stream) => subjects[stream ?? ''] ?? subjects[''],
     news: { lead, second, stories, also: briefs.filter((b) => !out.includes(b.id)) },
+    notes: notes.filter((n) => !out.includes(n.id)),
   }
 }
 

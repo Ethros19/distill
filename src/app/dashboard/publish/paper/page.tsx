@@ -40,6 +40,7 @@ async function proofOf(issue: Issue, { hour, timeZone, readers }: PaperOptions):
       out: issue.out.includes(r.id),
     })),
     ...issue.briefs.map((b) => ({ kind: 'brief' as const, id: b.id, headline: b.text, url: b.url, publication: b.publication, out: issue.out.includes(b.id) })),
+    ...(issue.notes ?? []).map((n) => ({ kind: 'note' as const, id: n.id, headline: n.headline, text: n.text, url: n.url, publication: n.from, out: issue.out.includes(n.id) })),
   ]
   return {
     version: versionOf(issue),

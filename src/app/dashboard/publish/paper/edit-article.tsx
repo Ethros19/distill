@@ -122,7 +122,7 @@ export function EditArticle({ article, edit, set, undo, saved, places, version, 
         aria-label={isNew ? 'Add an article' : 'Change this article'}
         onSubmit={async (e) => {
           e.preventDefault()
-          const body = value.kind === 'brief' ? { action: 'brief', version, id, text: value.headline } : isNew ? { action: 'add', version, headline: value.headline, standfirst: value.standfirst, text: value.text, place: value.place, photo } : { action: 'report', version, id, headline: value.headline, standfirst: value.standfirst, text: value.text, forUs: value.forUs, plain: value.plain, place: value.place, photo }
+          const body = value.kind === 'brief' ? { action: 'brief', version, id, text: value.headline } : value.kind === 'note' ? { action: 'note', version, id, headline: value.headline, text: value.text } : isNew ? { action: 'add', version, headline: value.headline, standfirst: value.standfirst, text: value.text, place: value.place, photo } : { action: 'report', version, id, headline: value.headline, standfirst: value.standfirst, text: value.text, forUs: value.forUs, plain: value.plain, place: value.place, photo }
           if (await act.run('article', body, isNew ? 'It is in the paper.' : 'Saved. The page is laid out again.', isNew ? 'add' : 'article')) {
             saved(edit ?? {})
             if (isNew) close()
@@ -133,12 +133,23 @@ export function EditArticle({ article, edit, set, undo, saved, places, version, 
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h4 className="text-sm font-medium text-ink">{isNew ? 'Add an article' : 'Change this article'}</h4>
-            <p className="mt-0.5 text-xs text-dim">{value.kind === 'report' && value.own ? 'In your own words' : <>From <a href={article.url} target="_blank" rel="noreferrer" className="text-accent hover:text-ink">{article.publication}</a></>}</p>
+            <p className="mt-0.5 text-xs text-dim">{value.kind === 'report' && value.own ? 'In your own words' : !article.url ? article.publication : <>From <a href={article.url} target="_blank" rel="noreferrer" className="text-accent hover:text-ink">{article.publication}</a></>}</p>
           </div>
           <button type="button" onClick={close} className={`${SECONDARY} shrink-0 px-3 py-1.5`}>Close</button>
         </div>
         {value.kind === 'report' ? (
           <ReportFields value={value} photo={photo} set={set} company={company} places={places} />
+        ) : value.kind === 'note' ? (
+          <>
+            <label className={LABEL}>
+              Headline
+              <textarea value={value.headline} onChange={(e) => set({ headline: e.target.value })} rows={2} maxLength={200} required className={INPUT} />
+            </label>
+            <label className={LABEL}>
+              What was said
+              <textarea value={value.text} onChange={(e) => set({ text: e.target.value })} rows={6} maxLength={1000} className={`${INPUT} leading-relaxed`} />
+            </label>
+          </>
         ) : (
           <label className={LABEL}>
             In short

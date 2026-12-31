@@ -7,6 +7,7 @@ import { getStreams } from '../stream-config'
 import { getWordingRules } from '../wording-settings'
 import { fromNews, isSending, reportsIn, toPaper, versionOf, waitingFor, type Issue } from './issue'
 import { loadNews, printPicture, writeNews, type News } from './news'
+import { loadNotes, toldAs, writeNotes } from './notes'
 import { drawLine } from './pictures'
 import { renderPaper } from './render'
 import { addTold, claimDay, dayState, finishDay, getCovered, getIssue, getOptions, getSource, getTold, holdDay, releaseDay, replaceIssue, saveIssue, type FiguresSource } from './store'
@@ -53,8 +54,14 @@ export async function makePaper(edition: Edition, now = new Date(), over?: strin
   const subjectOf = (stream: string | null) => (stream && labels.get(stream)) || 'Other news'
   const about = [profile.companyName, profile.productContext].filter(Boolean).join('\n')
 
-  const articles = await loadNews(new Date(now.getTime() - edition.span * DAY - SLACK), told, edition.span)
-  const [news, ticker, work] = await Promise.allSettled([writeNews(articles, { provider, about, wording, subjectOf }), figures(source, edition), workLines(edition, options.waiting, provider, wording)])
+  const since = new Date(now.getTime() - edition.span * DAY - SLACK)
+  const articles = await loadNews(since, told, edition.span)
+  const [news, ticker, work, notes] = await Promise.allSettled([
+    writeNews(articles, { provider, about, wording, subjectOf }),
+    figures(source, edition),
+    workLines(edition, options.waiting, provider, wording),
+    loadNotes(since, told, options.timeZone).then((heard) => writeNotes(heard, { provider, about, wording })),
+  ])
   const missing: string[] = []
   const got = <T>(part: PromiseSettledResult<T>, without: T, says: string): T => {
     if (part.status === 'fulfilled') return part.value
@@ -76,17 +83,18 @@ export async function makePaper(edition: Edition, now = new Date(), over?: strin
     // Without it, the graph has bars instead
     line: arrived?.chart ? await drawLine(arrived.chart.days.map((d) => d.value)).catch((error) => (console.error('[paper] graph not drawn:', reason(error)), null)) : null,
     work: got(work, null, 'The work is missing today, because Linear did not answer.'),
+    notes: got(notes, [], 'What came up in your calls and emails is missing today, because it could not be written.').map((n, i) => ({ ...n, id: `note-${i + 1}` })),
     missing,
   })
   const moved = issue.work ? issue.work.moved.length + issue.work.waiting.length : 0
-  if (issue.reports.length + issue.briefs.length + moved === 0 && !issue.ticker) throw new PaperError(missing.length > 0 ? missing.join(' ') : 'There is nothing to print yet. Add feeds under Sources, or connect Linear.')
+  if (issue.reports.length + issue.briefs.length + issue.notes!.length + moved === 0 && !issue.ticker) throw new PaperError(missing.length > 0 ? missing.join(' ') : 'There is nothing to print yet. Add feeds under Sources, or connect Linear.')
   if (over === undefined) await saveIssue(issue)
   else if (!(await replaceIssue(over, issue))) throw new PaperError(CHANGED)
   return issue
 }
 
 /** Also the ones a person left out: they were seen, so they aren't offered again */
-const urlsOf = ({ reports, briefs }: Issue) => [...reports, ...briefs].flatMap((a) => a.url || [])
+const toldIn = ({ reports, briefs, notes = [] }: Issue) => [...[...reports, ...briefs].flatMap((a) => a.url || []), ...notes.map(toldAs)]
 
 /** Changes the paper that was last made. Throws when it is not the one the person saw, or has gone out. */
 export async function changeIssue(version: string, by: string, change: (issue: Issue) => Issue): Promise<Issue> {
@@ -132,9 +140,9 @@ async function handOver(issue: Issue, name: string, readers: string[], at: Date,
 }
 
 const finish = ({ edition, ...issue }: Issue) =>
-  Promise.all([finishDay(edition.day, new Date(edition.to)), addTold(urlsOf({ edition, ...issue }))]).catch((error) => console.error('[paper] not marked as sent:', reason(error)))
+  Promise.all([finishDay(edition.day, new Date(edition.to)), addTold(toldIn({ edition, ...issue }))]).catch((error) => console.error('[paper] not marked as sent:', reason(error)))
 
-const isEmpty = ({ news: { lead, also }, work, ticker }: ReturnType<typeof toPaper>) => !lead && also.length === 0 && !ticker && !work?.moved.length && !work?.waiting.length
+const isEmpty = ({ news: { lead, also }, notes, work, ticker }: ReturnType<typeof toPaper>) => !lead && also.length === 0 && !notes?.length && !ticker && !work?.moved.length && !work?.waiting.length
 
 /**
  * Sends the paper a person has just read to every reader who hasn't got it: at

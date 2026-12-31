@@ -28,7 +28,8 @@ export interface ReportArticle extends Known {
   own: boolean
   place: Place
 }
-export type Article = ReportArticle | (Known & { kind: 'brief' })
+/** note: from a call or an email of the team's own */
+export type Article = ReportArticle | (Known & { kind: 'brief' }) | (Known & { kind: 'note'; text: string })
 
 /** The last paper that was made */
 export interface Proof {

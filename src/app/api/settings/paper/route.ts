@@ -55,6 +55,7 @@ const Schema = z.discriminatedUnion('action', [
   /** before: the one it goes in front of. Null for the end of a section. */
   z.object({ action: z.literal('move'), ...Article, place: PlaceSchema, before: Article.id.nullable() }),
   z.object({ action: z.literal('brief'), ...Article, text: line(500, 'Keep it under 500 characters.').refine(Boolean, 'Write something, or leave it out.') }),
+  z.object({ action: z.literal('note'), ...Article, headline: Words.headline, text: line(1000, 'Keep it under 1,000 characters.') }),
   z.object({ action: z.literal('out'), ...Article, out: z.boolean() }),
   z.object({ action: z.literal('send'), version: Article.version, to: z.array(z.string().max(254)).max(MAX_READERS) }),
   TestAction,
@@ -74,7 +75,7 @@ export async function POST(request: NextRequest) {
   const change = async (version: string, id: string | null, how: (issue: Issue) => Issue, to?: Place) => {
     await changeIssue(version, access.name || access.email, (issue) => {
       if (to && !placesIn(issue).includes(to)) throw new PaperError('That section isn’t in this paper.')
-      if (id !== null && ![...issue.reports, ...issue.briefs].some((a) => a.id === id)) throw new PaperError('That article isn’t in this paper.')
+      if (id !== null && ![...issue.reports, ...issue.briefs, ...(issue.notes ?? [])].some((a) => a.id === id)) throw new PaperError('That article isn’t in this paper.')
       return how(issue)
     })
     return NextResponse.json({ ok: true })
@@ -123,6 +124,8 @@ export async function POST(request: NextRequest) {
         return await change(body.version, body.id, (issue) => place(issue, body.id, body.place, body.before), body.place)
       case 'brief':
         return await change(body.version, body.id, (issue) => ({ ...issue, briefs: issue.briefs.map((b) => (b.id === body.id ? { ...b, text: body.text } : b)) }))
+      case 'note':
+        return await change(body.version, body.id, (issue) => ({ ...issue, notes: issue.notes?.map((n) => (n.id === body.id ? { ...n, headline: body.headline, text: body.text } : n)) }))
       case 'out':
         return await change(body.version, body.id, (issue) => takeOut(issue, body.id, body.out))
       case 'send': {
