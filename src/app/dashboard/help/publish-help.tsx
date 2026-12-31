@@ -122,12 +122,12 @@ export function publishHelp(role: Role): HelpSection[] {
           <Terms
             rows={[
               ['What is in it', 'The news from your feeds, what your team moved forward in Linear, what waits for you, and your project dates. A paper covers everything since the one before, so Monday’s has the weekend in it when you leave Saturday and Sunday out.'],
-              ['Who can read it', 'Only the addresses you enter. It names your team’s own work, so keep it to people inside your company. Security work that isn’t finished is counted, never described.'],
+              ['Who can read it', 'Only the addresses you enter. It names your team’s own work, so keep it to people inside your company. Security work that isn’t finished is counted, never described. Distill knows it by a label such as Security, or by words in the title, so label anything sensitive.'],
               ['Checking', 'It goes out without anyone approving it. Distill compares the figures and quotes in each story with its article, but that is a help, not a guarantee. Every story links to its source.'],
               ['Pictures', 'The picture that came with the article, printed in black dots, or a drawing when there is none.'],
               ['Waiting for you', 'Choose which states in Linear mean that something waits for a person, such as a review.'],
               ['Figures from your product', <>The black strip at the top, with totals such as sign-ups or what your AI costs. It needs an address in your own product that your developer adds. {accountAdmin ? 'The README says what it should answer.' : 'An Account Admin connects it.'}</>],
-              ['If something is missing', 'The rest is still sent, and the last line says what is missing. If no paper could be made, its readers get a short note instead.'],
+              ['If something is missing', 'The rest is still sent, and the last line says what is missing. If no paper could be made after two tries, its readers get a short note instead, and the next paper covers that day too.'],
             ]}
           />
         </>

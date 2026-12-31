@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isPublicUrl } from '../public-url'
+import { isOutside } from '../public-url'
 import type { Edition } from './when'
 
 /**
@@ -29,7 +29,7 @@ const MAX_BYTES = 100_000
 
 /** The key goes in a header, never in the address, and never to another address */
 export async function readTicker(address: string, key: string | null, { from, to }: Pick<Edition, 'from' | 'to'>): Promise<Ticker> {
-  if (!address.startsWith('https://') || !isPublicUrl(address)) throw new TickerError('The address for your figures has to start with https:// and be public.')
+  if (!address.startsWith('https://') || !(await isOutside(address))) throw new TickerError('The address for your figures has to start with https:// and be public.')
   const url = new URL(address)
   url.searchParams.set('from', from.toISOString())
   url.searchParams.set('to', to.toISOString())

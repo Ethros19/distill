@@ -19,6 +19,7 @@ import { drawScene, printPhoto, type Size } from './pictures'
 const DAY = 24 * 60 * 60 * 1000
 /** A feed can bring in something that is weeks old */
 const OLDEST = 3 * DAY
+/** For each day the paper covers */
 const MAX_LISTED = 150
 const MAX_CHARS = { lead: 30_000, story: 12_000, also: 2_000 }
 /** Shorter than this is a summary, whatever the site calls it */
@@ -60,16 +61,20 @@ export interface News {
 const oneLine = (text: string) => plainWords(text).replace(/\s+/g, ' ').trim()
 
 /** A feed's name can end in how it arrives, as in "The Paper → Email" */
-const publicationName = (feed: string | null) => (feed ?? '').split('→')[0].trim()
+const publicationName = (feed: string | null) => {
+  const name = (feed ?? '').split('→')[0].trim()
+  // Added by hand
+  return name === 'dashboard' ? '' : name
+}
 
 /** Articles that came in since this moment, newest first, without the ones already told */
-export async function loadNews(since: Date, told: string[] = []): Promise<Article[]> {
+export async function loadNews(since: Date, told: string[] = [], days = 1): Promise<Article[]> {
   const rows = await db
     .select({ url: inputs.feedUrl, contributor: inputs.contributor, summary: inputs.summary, content: inputs.rawContent, stream: inputs.stream, createdAt: inputs.createdAt, publishedAt: inputs.publishedAt })
     .from(inputs)
     .where(and(gte(inputs.createdAt, since), or(isNull(inputs.publishedAt), gte(inputs.publishedAt, new Date(since.getTime() - OLDEST))), inArray(inputs.source, ARTICLE_SOURCES), isNotNull(inputs.feedUrl)))
     .orderBy(desc(inputs.createdAt))
-    .limit(MAX_LISTED)
+    .limit(MAX_LISTED * Math.min(days, 3))
   const seen = new Set(told)
   return rows.flatMap(({ url, contributor, summary, content, stream, createdAt, publishedAt }) => {
     if (!url || !isPublicUrl(url) || seen.has(url)) return []

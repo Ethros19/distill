@@ -1,9 +1,12 @@
+import { lookup } from 'node:dns/promises'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { linear, rows } = vi.hoisted(() => ({ linear: vi.fn(), rows: [] as object[] }))
+const { linear, rows, asked } = vi.hoisted(() => ({ linear: vi.fn(), rows: [] as object[], asked: [] as { where: unknown; limit: number }[] }))
 vi.mock('@/lib/integration-config', () => ({ getLinearConfig: linear }))
-vi.mock('@/lib/db', () => ({ db: { select: () => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => rows }) }) }) }) } }))
+vi.mock('@/lib/db', () => ({ db: { select: () => ({ from: () => ({ where: (where: unknown) => ({ orderBy: () => ({ limit: async (limit: number) => (asked.push({ where, limit }), rows) }) }) }) }) } }))
 
 import type { LLMProvider } from '@/lib/llm/provider'
 import { checkWritten, loadNews, parsePick, pictureOf, writeNews, type Article } from '@/lib/paper/news'
@@ -14,6 +17,8 @@ import { TickerSchema, amount, readTicker } from '@/lib/paper/ticker'
 import { clock, coverLine, dueEdition, editionNow } from '@/lib/paper/when'
 import { movedIn, projectDates, readWork, type IssueNode, type WorkGroup } from '@/lib/paper/work'
 import { parseLines, plainLines } from '@/lib/paper/work-lines'
+import { readPicture } from '@/lib/read-page'
+import { ARTICLE_SOURCES } from '@/lib/source-roles'
 
 const WEEKDAYS = { days: [1, 2, 3, 4, 5], hour: 7, timeZone: 'Europe/London' }
 const at = (iso: string) => new Date(iso)
@@ -49,6 +54,25 @@ describe('which paper is due', () => {
       expect(new Set(days).size).toBe(6)
       expect(days).not.toContain(undefined)
     }
+  })
+
+  it.each(['Europe/London', 'America/New_York', 'Pacific/Auckland', 'Australia/Lord_Howe'])('skips and repeats no day of a whole year in %s, also when the clocks change', (timeZone) => {
+    for (let hour = 0; hour < 24; hour++) {
+      const due = Array.from({ length: 365 }, (_, i) => dueEdition(new Date(Date.UTC(2027, 0, 1 + i, 5, i % 60)), { days: [0, 1, 2, 3, 4, 5, 6], hour, timeZone })!)
+      due.slice(1).forEach((edition, i) => expect(Date.parse(edition.day) - Date.parse(due[i].day)).toBe(86_400_000))
+      // Late by the three hours and a changed clock at most, and never more than a day early
+      for (const [i, { sendAt }] of due.entries()) {
+        const wait = (sendAt.getTime() - Date.UTC(2027, 0, 1 + i, 5, i % 60)) / 3_600_000
+        expect(wait).toBeGreaterThan(-5.01)
+        expect(wait).toBeLessThan(22.01)
+      }
+    }
+  })
+
+  it('makes up for a day that failed, but not for a long break', () => {
+    const now = at('2026-12-31T05:00:00Z')
+    expect(dueEdition(now, WEEKDAYS, at('2026-12-29T04:00:00Z'))).toMatchObject({ from: at('2026-12-29T04:00:00Z'), to: at('2026-12-31T04:00:00Z'), span: 2 })
+    for (const since of ['2026-12-30T04:00:00Z', '2026-12-31T04:00:00Z', '2026-12-01T04:00:00Z']) expect(dueEdition(now, WEEKDAYS, at(since))).toMatchObject({ from: at('2026-12-30T04:00:00Z'), span: 1 })
   })
 
   it('keeps the hour when the clocks change', () => {
@@ -156,6 +180,13 @@ describe('the work', () => {
     expect(JSON.stringify(groups)).not.toMatch(/A-1|A-2/)
   })
 
+  it.each(['Fix login bypass', 'Stored XSS in avatars', 'API key exposed in logs', 'Close the token leak', 'CVE-2026-1234'])('hides "%s" without a label', (title) => {
+    const [group] = movedIn([{ ...issue('A-1', 'Doing', [['2026-12-30T12:00:00Z', 'Doing']]), title }], edition)
+    expect(group).toMatchObject({ hidden: 1, items: [] })
+    const [project] = projectDates([{ name: title, url: 'https://linear.app/acme/project/fix-it', targetDate: '2026-12-31', progress: 0.5, status: { type: 'started' } }]).dated
+    expect(project).toMatchObject({ name: 'Security work', url: 'https://linear.app', done: 50 })
+  })
+
   it('sorts projects by date and names the nearly finished ones without', () => {
     const project = (name: string, targetDate: string | null, progress: number, type = 'started') => ({ name, url: 'https://linear.app/p', targetDate, progress, status: { type } })
     const { dated, undated } = projectDates([project('Late', '2026-12-01', 0.5), project('Early', '2026-06-01', 0.253), project('Done', '2026-01-01', 1, 'completed'), project('Close', null, 0.8), project('Far', null, 0.79)])
@@ -174,6 +205,8 @@ describe('the work', () => {
     const work = await readWork(edition, ['Review'])
     expect(work?.moved[0].items.map((i) => i.id)).toEqual(['A-1', 'A-2'])
     expect(asked.every(({ variables }) => JSON.stringify(variables.filter).includes('"eq":"team"'))).toBe(true)
+    expect(asked.find(({ query }) => query.includes('history'))?.variables.filter).toMatchObject({ updatedAt: { gte: edition.from.toISOString() } })
+    expect(asked.find(({ query }) => query.includes('issues(') && !query.includes('history'))?.variables.filter).toMatchObject({ state: { name: { in: ['Review'] } } })
 
     vi.stubGlobal('fetch', async () => Response.json({ errors: [{ message: 'Rate limited' }] }, { status: 400 }))
     await expect(readWork(edition, [])).rejects.toThrow('Rate limited')
@@ -220,6 +253,21 @@ describe('the news', () => {
     rows.push(row('https://news.example.com/1'), row('https://news.example.com/1'), row('https://news.example.com/2'), row('http://localhost/3'), row(null))
     const found = await loadNews(at('2026-12-30T00:00:00Z'), ['https://news.example.com/2'])
     expect(found.map((a) => [a.url, a.title, a.publication])).toEqual([['https://news.example.com/1', 'A title', 'The News']])
+  })
+
+  it('asks only for published articles, and only for new ones', async () => {
+    asked.length = 0
+    await loadNews(at('2026-12-30T00:00:00Z'), [], 3)
+    const { sql, params } = new PgDialect().sqlToQuery(asked[0].where as SQL)
+    expect(sql).toMatch(/"inputs"\."created_at" >= \$1 and .*"inputs"\."published_at" >= \$2.*"inputs"\."source" in \(/)
+    expect(params).toEqual(['2026-12-30T00:00:00.000Z', '2026-12-27T00:00:00.000Z', ...ARTICLE_SOURCES])
+    expect(ARTICLE_SOURCES).not.toEqual(expect.arrayContaining(['email']))
+    expect(asked[0].limit).toBe(450)
+  })
+
+  it('credits an article that was added by hand to its site', async () => {
+    rows.push({ url: 'https://www.paper.example.com/1', contributor: 'dashboard', summary: null, content: 'T', stream: null, createdAt: new Date(), publishedAt: null })
+    expect((await loadNews(new Date()))[0].publication).toBe('paper.example.com')
   })
 
   it('gives an article one job, and drops a number that is not on the list', () => {
@@ -281,6 +329,26 @@ describe('the pictures', () => {
       expect(new Set(Array.from({ length: data.length / 3 }, (_, i) => data.subarray(i * 3, i * 3 + 3).toString('hex'))).size).toBeLessThanOrEqual(2)
     }
   })
+  it.each([
+    ['127.0.0.1', 4],
+    ['10.1.2.3', 4],
+    ['169.254.169.254', 4],
+    ['::1', 6],
+    ['::ffff:192.168.0.1', 6],
+    ['fd00::1', 6],
+  ])('never fetches one from a public name that leads to %s', async (address, family) => {
+    const fetched = vi.fn()
+    vi.stubGlobal('fetch', fetched)
+    vi.mocked(lookup).mockResolvedValueOnce([{ address: '93.184.215.14', family: 4 }, { address, family }] as never)
+    expect(await readPicture('https://img.example.com/a.jpg')).toBeNull()
+    expect(fetched).not.toHaveBeenCalled()
+  })
+  it('checks again where it is sent on to', async () => {
+    const fetched = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'http://wiki.corp/a.jpg' } }))
+    vi.stubGlobal('fetch', fetched)
+    expect(await readPicture('https://img.example.com/a.jpg')).toBeNull()
+    expect(fetched).toHaveBeenCalledTimes(1)
+  })
   it('refuses a logo, a drawing in code and a broken file', async () => {
     const small = await sharp({ create: { width: 120, height: 120, channels: 3, background: '#000' } }).png().toBuffer()
     const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600"/></svg>')
@@ -314,6 +382,14 @@ describe('the page', () => {
     const { html, pictures } = renderPaper(paper)
     expect([...html.matchAll(/cid:([\w-]+)/g)].map((m) => m[1]).sort()).toEqual(pictures.map((p) => p.id))
     expect(pictures).toHaveLength(5)
+  })
+
+  it('stays under the size where Gmail cuts an email off', () => {
+    const long = { ...story, paragraphs: Array.from({ length: 3 }, () => 'word & '.repeat(1500)) }
+    const { html, pictures } = renderPaper({ ...paper, news: { ...paper.news, stories: [long, long, long] } })
+    expect(Buffer.byteLength(html)).toBeLessThan(102_000)
+    expect(html.match(/word/g)!.length).toBeGreaterThan(0)
+    expect([...html.matchAll(/cid:/g)]).toHaveLength(pictures.length)
   })
 
   it('leaves out what there is none of, and says what is missing', () => {

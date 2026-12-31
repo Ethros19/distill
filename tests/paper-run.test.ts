@@ -14,6 +14,12 @@ const { store, access, sendPaper, sendNotice, writeNews, readWork, readTicker } 
 /** The settings table, in memory */
 vi.mock('@/lib/db', async () => {
   const { PgDialect } = await vi.importActual<typeof import('drizzle-orm/pg-core')>('drizzle-orm/pg-core')
+  /** Follows the condition as written, so a wrong one fails here too */
+  const mayChange = (where: SQL, value: string) => {
+    const { sql, params: [day, cutOff] } = new PgDialect().sqlToQuery(where)
+    if (sql !== '("settings"."value" not like $1 or "settings"."value" < $2)') throw new Error(`Not understood: ${sql}`)
+    return !value.startsWith(String(day).slice(0, -1)) || value < String(cutOff)
+  }
   const params = (where: SQL) => new PgDialect().sqlToQuery(where).params.map(String)
   return {
     db: {
@@ -21,7 +27,7 @@ vi.mock('@/lib/db', async () => {
       insert: () => ({
         values: ({ key, value }: { key: string; value: string }) => ({
           onConflictDoUpdate: ({ setWhere }: { setWhere?: SQL }) => {
-            const changed = !setWhere || store.get(key) !== value
+            const changed = !store.has(key) || !setWhere || mayChange(setWhere, store.get(key)!)
             if (changed) store.set(key, value)
             return Object.assign(Promise.resolve(), { returning: async () => (changed ? [{ key }] : []) })
           },
@@ -74,40 +80,78 @@ beforeEach(async () => {
 
 describe('the daily run', () => {
   it('makes the paper early and has it delivered at the chosen hour, once', async () => {
-    expect(await sendDuePaper(ORIGIN, MORNING)).toMatchObject({ recipients: options.readers })
+    expect(await sendDuePaper(ORIGIN, { now: MORNING })).toMatchObject({ recipients: options.readers })
     const [paper, name, to, when] = sendPaper.mock.calls[0]
     expect([paper.subject, name, to]).toEqual(['The Daily: Rates rose', 'The Daily', options.readers])
     expect(when).toEqual({ at: new Date('2026-12-31T07:00:00Z'), once: '2026-12-31' })
     expect(await getTold()).toEqual(['https://news.example/1'])
 
-    expect(await sendDuePaper(ORIGIN, MORNING)).toMatchObject({ skipped: 'already sent' })
+    expect(await sendDuePaper(ORIGIN, { now: MORNING })).toMatchObject({ skipped: 'already sent' })
     expect(sendPaper).toHaveBeenCalledTimes(1)
   })
 
   it('does nothing while it is off, without readers, or on a day without a paper', async () => {
-    expect(await sendDuePaper(ORIGIN, new Date('2027-01-02T05:20:00Z'))).toMatchObject({ skipped: 'not today' })
+    expect(await sendDuePaper(ORIGIN, { now: new Date('2027-01-02T05:20:00Z') })).toMatchObject({ skipped: 'not today' })
     await saveOptions({ ...options, readers: [] })
-    expect(await sendDuePaper(ORIGIN, MORNING)).toMatchObject({ skipped: 'off' })
+    expect(await sendDuePaper(ORIGIN, { now: MORNING })).toMatchObject({ skipped: 'off' })
     await saveOptions({ ...options, on: false })
-    expect(await sendDuePaper(ORIGIN, MORNING)).toMatchObject({ skipped: 'off' })
+    expect(await sendDuePaper(ORIGIN, { now: MORNING })).toMatchObject({ skipped: 'off' })
     store.set('daily_paper', '{"on": true, "readers": ["not an address"]}')
-    expect(await sendDuePaper(ORIGIN, MORNING)).toMatchObject({ skipped: 'off' })
+    expect(await sendDuePaper(ORIGIN, { now: MORNING })).toMatchObject({ skipped: 'off' })
     expect(writeNews).not.toHaveBeenCalled()
   })
 
-  it('tells the readers when nobody got it, and can then try again', async () => {
-    sendPaper.mockResolvedValueOnce({ sent: false, recipients: [], error: 'Resend is down' })
-    expect(await sendDuePaper(ORIGIN, MORNING)).toMatchObject({ sent: false, error: 'Resend is down' })
-    expect(sendNotice).toHaveBeenCalledWith(options.readers, expect.objectContaining({ subject: 'No paper today' }))
-    expect(await getTold()).toEqual([])
-    expect(await sendDuePaper(ORIGIN, MORNING)).toMatchObject({ sent: true })
+  const AGAIN = new Date('2026-12-31T05:50:00Z')
+
+  it('sends the next day too', async () => {
+    await sendDuePaper(ORIGIN, { now: MORNING })
+    expect(await sendDuePaper(ORIGIN, { now: new Date('2027-01-01T05:20:00Z') })).toMatchObject({ sent: true })
   })
 
-  it('does not send twice when only one reader failed', async () => {
-    sendPaper.mockResolvedValueOnce({ sent: true, recipients: ['ana@acme.example'], error: 'ben@acme.example: bounced' })
-    await sendDuePaper(ORIGIN, MORNING)
+  it('puts right in the second run what the first could not, without a word', async () => {
+    sendPaper.mockResolvedValueOnce({ sent: false, recipients: [], error: 'Resend is down' })
+    expect(await sendDuePaper(ORIGIN, { now: MORNING })).toMatchObject({ sent: false, error: 'Resend is down' })
+    expect(await getTold()).toEqual([])
+    expect(await sendDuePaper(ORIGIN, { now: AGAIN, last: true })).toMatchObject({ sent: true })
     expect(sendNotice).not.toHaveBeenCalled()
-    expect(await sendDuePaper(ORIGIN, MORNING)).toMatchObject({ skipped: 'already sent' })
+  })
+
+  it('says so when the second run fails too, and covers that day in the next paper', async () => {
+    await sendDuePaper(ORIGIN, { now: new Date('2026-12-30T05:20:00Z') })
+    sendPaper.mockResolvedValue({ sent: false, recipients: [], error: 'Resend is down' })
+    await sendDuePaper(ORIGIN, { now: MORNING })
+    await sendDuePaper(ORIGIN, { now: AGAIN, last: true })
+    expect(sendNotice.mock.calls).toEqual([[options.readers, expect.objectContaining({ subject: 'No paper today' })]])
+    sendPaper.mockResolvedValue({ sent: true, recipients: options.readers })
+    await sendDuePaper(ORIGIN, { now: new Date('2027-01-01T05:20:00Z') })
+    expect(readWork.mock.lastCall![0]).toMatchObject({ from: new Date('2026-12-30T04:00:00Z'), to: new Date('2027-01-01T04:00:00Z'), span: 2 })
+  })
+
+  it('tries again for one reader who was refused, and then says who has none', async () => {
+    const partly = { sent: true, recipients: ['ana@acme.example'], error: 'ben@acme.example: refused' }
+    sendPaper.mockResolvedValue(partly)
+    await sendDuePaper(ORIGIN, { now: MORNING })
+    expect(sendNotice).not.toHaveBeenCalled()
+    await sendDuePaper(ORIGIN, { now: AGAIN, last: true })
+    expect(sendPaper.mock.calls.map((c) => c[3].once)).toEqual(['2026-12-31', '2026-12-31'])
+    expect(sendNotice).toHaveBeenCalledWith(options.readers, expect.objectContaining({ lines: expect.arrayContaining(['ben@acme.example: refused']) }))
+    expect(await sendDuePaper(ORIGIN, { now: AGAIN })).toMatchObject({ skipped: 'already sent' })
+  })
+
+  it('gives up in time to say so when the AI never answers', async () => {
+    vi.useFakeTimers({ now: MORNING })
+    writeNews.mockReturnValue(new Promise(() => {}))
+    const run = sendDuePaper(ORIGIN, { now: MORNING, last: true })
+    await vi.advanceTimersByTimeAsync(230_000)
+    expect(await run).toMatchObject({ sent: false, error: 'Making it took too long.' })
+    expect(sendNotice).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  it('takes over from a run that was cut off, but not from one that is still going', async () => {
+    store.set('daily_paper_sent', `2026-12-31 ${MORNING.toISOString()}`)
+    expect(await sendDuePaper(ORIGIN, { now: new Date('2026-12-31T05:25:00Z') })).toMatchObject({ skipped: 'already sent' })
+    expect(await sendDuePaper(ORIGIN, { now: AGAIN, last: true })).toMatchObject({ sent: true })
   })
 })
 

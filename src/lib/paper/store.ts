@@ -1,4 +1,4 @@
-import { eq, inArray, ne } from 'drizzle-orm'
+import { eq, inArray, lt, notLike, or } from 'drizzle-orm'
 import { db } from '../db'
 import { settings } from '../schema'
 import { deleteSecretSetting, getSecretSetting, setSecretSetting } from '../secrets'
@@ -12,6 +12,7 @@ const SOURCE = 'daily_paper_figures_url'
 const LAST = 'daily_paper_last'
 const SENT = 'daily_paper_sent'
 const TOLD = 'daily_paper_told'
+const COVERED = 'daily_paper_covered'
 const KEY = 'api_key_paper_figures'
 
 /** Enough that a story which stays in the feeds isn't told twice */
@@ -85,14 +86,30 @@ export async function getTold(): Promise<string[]> {
 
 export const addTold = async (urls: string[]) => put(TOLD, JSON.stringify([...new Set([...urls, ...(await getTold())])].slice(0, MAX_TOLD)))
 
-/** True for one caller a day, however many ask at once: Vercel can call a job twice */
-export async function claimDay(day: string): Promise<boolean> {
+/** Longer than a run can last, so a claim this old is from one that was cut off */
+const CLAIM_LASTS = 10 * 60 * 1000
+
+/** True for one caller at a time, and for none once the day is done: Vercel can call a job twice */
+export async function claimDay(day: string, now: Date): Promise<boolean> {
+  const value = `${day} ${now.toISOString()}`
+  const cutOff = `${day} ${new Date(now.getTime() - CLAIM_LASTS).toISOString()}`
   const claimed = await db
     .insert(settings)
-    .values({ key: SENT, value: day })
-    .onConflictDoUpdate({ target: settings.key, set: { value: day, updatedAt: new Date() }, setWhere: ne(settings.value, day) })
+    .values({ key: SENT, value })
+    // "done" sorts after every time
+    .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() }, setWhere: or(notLike(settings.value, `${day} %`), lt(settings.value, cutOff)) })
     .returning({ key: settings.key })
   return claimed.length > 0
 }
 
 export const releaseDay = async (): Promise<void> => void (await db.delete(settings).where(eq(settings.key, SENT)))
+
+/** Everyone has it. The next paper starts where this one ended. */
+export async function finishDay(day: string, to: Date): Promise<void> {
+  await Promise.all([put(SENT, `${day} done`), put(COVERED, to.toISOString())])
+}
+
+export async function getCovered(): Promise<Date | null> {
+  const at = new Date((await get(COVERED)) ?? '')
+  return Number.isNaN(at.getTime()) ? null : at
+}

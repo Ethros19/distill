@@ -6,8 +6,12 @@ import type { PaperOptions } from './options'
 export const DAY_STARTS = 4
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
-/** The job runs once a day, so each send time falls in the reach of exactly one run */
+/** When the daily run starts, in UTC */
+const RUN = 5 * HOUR
+/** A send time up to this long before a run is still that run's, and goes out at once */
 const LATE = 3 * HOUR
+/** After a longer break, a paper starts afresh */
+const LONGEST = 7 * DAY
 
 type Schedule = Pick<PaperOptions, 'days' | 'hour' | 'timeZone'>
 
@@ -22,8 +26,12 @@ export interface Edition {
   span: number
 }
 
+const clocks = new Map<string, Intl.DateTimeFormat>()
+
 function local(at: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(at)
+  const shown = clocks.get(timeZone) ?? new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' })
+  clocks.set(timeZone, shown)
+  const parts = shown.formatToParts(at)
   const get = (type: string) => Number(parts.find((p) => p.type === type)?.value)
   return { year: get('year'), month: get('month'), day: get('day'), hour: get('hour'), minute: get('minute') }
 }
@@ -63,15 +71,19 @@ export function editionFor(day: string, now: Date, { days, timeZone }: Schedule)
 /** One made by hand is today's */
 export const editionNow = (now: Date, schedule: Schedule): Edition => editionFor(dayFrom(now, schedule.timeZone, 0), now, schedule)
 
-/** The paper that today's run is for, and when to send it. Null when there is none. */
-export function dueEdition(now: Date, schedule: Schedule): (Edition & { sendAt: Date }) | null {
-  for (const ahead of [-1, 0, 1]) {
-    const day = dayFrom(now, schedule.timeZone, ahead)
-    const sendAt = clock(day, schedule.timeZone, schedule.hour)
-    const wait = sendAt.getTime() - now.getTime()
-    if (isPaperDay(day, schedule.days) && wait >= -LATE && wait < DAY - LATE) return { ...editionFor(day, now, schedule), sendAt }
-  }
-  return null
+/** Any day in winter. How far a paper is from its run must not change with the clocks, or a day is skipped. */
+const SOME_DAY = '2027-01-15'
+
+/** The paper that today's run is for, and when to send it. Null when there is none. since: where the last one that was sent ended. */
+export function dueEdition(now: Date, schedule: Schedule, since?: Date | null): (Edition & { sendAt: Date }) | null {
+  const runDay = (at: number) => new Date(at - RUN).toISOString().slice(0, 10)
+  const ahead = (Date.parse(SOME_DAY) - Date.parse(runDay(clock(SOME_DAY, schedule.timeZone, schedule.hour).getTime() + LATE))) / DAY
+  const day = move(runDay(now.getTime()), ahead)
+  if (!isPaperDay(day, schedule.days)) return null
+  const edition = editionFor(day, now, schedule)
+  // A day that failed is made up for in the next paper
+  const from = since && since < edition.from && edition.to.getTime() - since.getTime() <= LONGEST ? since : edition.from
+  return { ...edition, from, span: Math.max(1, Math.round((edition.to.getTime() - from.getTime()) / DAY)), sendAt: clock(day, schedule.timeZone, schedule.hour) }
 }
 
 const weekday = (day: string) => new Date(day).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' })

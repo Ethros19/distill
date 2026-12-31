@@ -25,7 +25,7 @@ What counts as sensitive in Distill, and what must stay true. `/security-gate` r
 - **Where:** `src/lib/email*.ts`, `src/lib/digest.ts`, `src/lib/weekly-email.ts`, `src/lib/send-signals.ts`, `src/lib/newsletter*.ts`, `src/lib/subscribers.ts`, `src/lib/paper/`, `src/app/api/unsubscribe/`
 - **Must hold:**
   - Signals is internal: customer names, calls and evidence never reach the newsletter, the public page or LinkedIn posts
-  - The daily paper is internal too. It goes only to the addresses entered on its page, and security work that isn't finished is counted, never described or sent to the AI
+  - The daily paper is internal too. It goes only to the addresses entered on its page, and security work that isn't finished is counted, never described or sent to the AI. It is known by its label or by words in its title
   - Each person gets their own copy, so addresses stay private
   - It can't send twice or to people who opted out. Tests go only to the addresses given
   - Text from inputs or the AI is escaped before it goes into HTML
@@ -46,7 +46,7 @@ What counts as sensitive in Distill, and what must stay true. `/security-gate` r
 - **Must hold:**
   - Webhooks check the signature over the raw body before using anything in it
   - Input is validated and has a size limit. Uploads are checked by content, not name
-  - An address supplied by a user or a feed can't make the server fetch private or internal addresses
+  - An address supplied by a user or a feed can't make the server fetch private or internal addresses. Check it with `isOutside` right before the fetch, and again at each redirect
   - Database access goes through Drizzle, with no SQL built from strings
   - Anything shown with `dangerouslySetInnerHTML` is sanitised first
 

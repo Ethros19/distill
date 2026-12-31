@@ -120,8 +120,26 @@ function projects(dated: ProjectDate[], undated: ProjectDate[], today: string): 
   )
 }
 
-/** Every word in it from an article, the AI or Linear is escaped here */
+/** Gmail cuts an email off at 102 KB, and hides the rest behind a link */
+const MAX_HTML = 96_000
+
+/** One story less, the least important first. Null when there is nothing left to take out. */
+function shorter({ news, ...paper }: Paper): Paper | null {
+  const { stories, also } = news
+  if (stories.length > 0) return { ...paper, news: { ...news, stories: stories.slice(0, -1) } }
+  if (also.length > 0) return { ...paper, news: { ...news, also: [] } }
+  return news.second ? { ...paper, news: { ...news, second: null } } : null
+}
+
+/** The paper, with as many of its stories as an email can hold */
 export function renderPaper(paper: Paper): Printed {
+  let printed = print(paper)
+  for (let less = shorter(paper); less && Buffer.byteLength(printed.html) > MAX_HTML; less = shorter(less)) printed = print(less)
+  return printed
+}
+
+/** Every word in it from an article, the AI or Linear is escaped here */
+function print(paper: Paper): Printed {
   const { name, edition, company, news, subjectOf, ticker, work, missing } = paper
   const pictures: Attached[] = []
   const picture = (pic: Picture | null) => {

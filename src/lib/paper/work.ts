@@ -93,7 +93,9 @@ async function all<T>(apiKey: string, query: string, filter: object): Promise<T[
 /** Linear's address has the title in it, which would give away what is hidden */
 const plainUrl = (url: string, id: string) => url.replace(new RegExp(`(/issue/${id})/.*$`), '$1')
 
-const isSecurity = ({ labels }: IssueNode) => labels.nodes.some((l) => /security|vulnerab/i.test(l.name))
+/** By its label, or by its title when nobody labelled it. Hiding one too many does no harm. */
+const SECURITY = /security|vulnerab|exploit|\bCVE-|\b(XSS|CSRF|SSRF|RLS|IDOR|RCE)\b|injection|bypass|privilege|penetration|\bpen ?test|(data|credential|token|key|password)s? (leak|expos)|(leak|expos)\w* (\w+ )?(data|credential|token|key|password)/i
+const isSecurity = ({ title, labels }: IssueNode) => [title, ...labels.nodes.map((l) => l.name)].some((words) => SECURITY.test(words))
 const isOut = (state: State) => state.type === 'completed'
 
 function group(issues: { issue: IssueNode; state: State }[]): WorkGroup[] {
@@ -119,7 +121,7 @@ export function movedIn(issues: IssueNode[], { from, to }: Pick<Edition, 'from' 
 }
 
 export function projectDates(projects: ProjectNode[]): Pick<Work, 'dated' | 'undated'> {
-  const open = projects.filter((p) => !['completed', 'canceled'].includes(p.status.type)).map((p) => ({ name: p.name, url: p.url, due: p.targetDate, done: Math.round(p.progress * 100) }))
+  const open = projects.filter((p) => !['completed', 'canceled'].includes(p.status.type)).map((p) => ({ ...(SECURITY.test(p.name) ? { name: 'Security work', url: 'https://linear.app' } : { name: p.name, url: p.url }), due: p.targetDate, done: Math.round(p.progress * 100) }))
   return {
     dated: open.filter((p) => p.due).sort((a, b) => a.due!.localeCompare(b.due!)),
     undated: open.filter((p) => !p.due && p.done >= NEARLY * 100).sort((a, b) => b.done - a.done),

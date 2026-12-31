@@ -1,5 +1,6 @@
 import { FEED_HEADERS } from './feed-fetch'
 import { htmlToText } from './forwarded-email'
+import { isOutside } from './public-url'
 import { parseWebsite } from './website-scan'
 
 const MAX_HOPS = 3
@@ -25,6 +26,7 @@ async function readPublic(address: string, accept: string, type: RegExp, max: nu
     let url = parseWebsite(address)
     const signal = AbortSignal.timeout(6_000)
     for (let hop = 0; hop <= MAX_HOPS; hop++) {
+      if (!(await isOutside(url.toString()))) return null
       const res = await fetch(url, { headers: { ...FEED_HEADERS, Accept: accept }, redirect: 'manual', signal })
       const next = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null
       if (next) {
