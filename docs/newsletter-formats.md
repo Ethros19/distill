@@ -66,7 +66,7 @@ When the web page is on, each LinkedIn post says in one sentence that the whole 
 
 One is in the draft. The others wait under it on the Newsletter page, where you can read each as an email. **Use this one** swaps it with the one in the draft, as often as you like until it goes out. Each keeps its own words, pictures and take. After that, or between issues, it becomes the next issue instead. An issue that is already on the web page has to come off it before it can be swapped.
 
-The ones you don't pick stay for later, up to ten, and count towards the number the next time, as does an issue that moved into the new draft because nobody sent it. When the draft is empty, at least one new issue is written for it. **Write another** adds one at any time, on a theme you type or one that Distill finds.
+Every round brings that many new issues. The ones you don't pick stay for later under **From earlier rounds**, and never count towards the next round. Nor does an issue you prepared ahead, or one that moved into the new draft because nobody sent it: it keeps the draft, and the new ones wait beside it. **Write another** adds one at any time, on a theme you type or one that Distill finds, up to ten in a round.
 
 A LinkedIn post stays with the point it was written about, so write the posts after you have picked the issue.
 

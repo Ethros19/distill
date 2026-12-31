@@ -433,6 +433,9 @@ describe('whole issues to choose from', () => {
       expect(await order(false)).toEqual(['news', 'tech', 'money'])
       await addKept({ issue: written({ series: 'news' }) })
       expect(await order(true)).toEqual(['tech', 'money', 'news'])
+      // One from an earlier round doesn't take its turn away
+      await addKept({ issue: written({ series: 'tech', writtenAt: '2026-12-14T07:20:00.000Z' }) })
+      expect(await order(true)).toEqual(['tech', 'money', 'news'])
       expect(await order(false)).toEqual(['news', 'tech', 'money'])
       state.set = {}
       expect(await order(true)).toEqual([])
@@ -632,11 +635,32 @@ describe('whole issues to choose from', () => {
       expect(issueOf('r1')!.topic).toBe('New')
     })
 
-    it('always writes a new one, however many are left from before', async () => {
+    const before = { writtenAt: '2026-12-14T07:20:00.000Z' }
+
+    it('writes as many new ones, however many are left from before', async () => {
       week('r1', { format: 'topic', topics: ideas })
-      for (const headline of ['A', 'B', 'C']) await addKept({ issue: written({ headline }) })
-      expect(await fillChoices(SITE, now, false)).toEqual({ status: 'wrote', ready: 4 })
+      for (const [i, headline] of ['A', 'B', 'C'].entries()) await addKept({ issue: written({ headline, writtenAt: `2026-12-14T07:2${i}:00.000Z` }) })
+      for (const ready of [1, 2, 3]) expect(await fillChoices(SITE, now, false)).toEqual({ status: 'wrote', ready })
+      expect(await fillChoices(SITE, now, false)).toEqual({ status: 'enough', ready: 3 })
       expect(issueOf('r1')!.topic).toBe('One')
+      expect((await listKept()).map((k) => [k.headline, k.earlier])).toEqual([['A', true], ['B', true], ['C', true], ['Two', false], ['Three', false]])
+      expect(mails()).toEqual(['3 newsletters to choose from'])
+      expect(resend.state.emails[0].html).toContain('3 from earlier rounds are still there too')
+    })
+
+    it('writes as many new ones beside an issue that was prepared ahead', async () => {
+      week('r1', { format: 'topic', topics: ideas, issue: written({ headline: 'Prepared', ...before }) })
+      for (const ready of [1, 2, 3]) expect(await fillChoices(SITE, now, false)).toEqual({ status: 'wrote', ready })
+      expect(await fillChoices(SITE, now, false)).toEqual({ status: 'enough', ready: 3 })
+      expect([issueOf('r1')!.headline, await headlines()]).toEqual(['Prepared', ['One', 'Two', 'Three']])
+      expect(mails()).toEqual(['4 newsletters to choose from'])
+    })
+
+    it('still has room for new ones when many are left', async () => {
+      week('r1', { format: 'topic', topics: ideas })
+      await writeTopic('One', [], SITE)
+      for (let i = 0; i < 10; i++) await addKept({ issue: written({ headline: `${i}`, ...before }) })
+      expect(await fillChoices(SITE, now, false)).toEqual({ status: 'wrote', ready: 2 })
     })
 
     it('tries again after a failure, and says how far it got at the end', async () => {

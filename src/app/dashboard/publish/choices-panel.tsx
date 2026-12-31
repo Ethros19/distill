@@ -43,6 +43,8 @@ export function ChoicesPanel({ picked, kept, series, another, held, act }: { pic
   /** The one it is asking about */
   const [asking, setAsking] = useState<string | null>(null)
   const writing = busy && doing === 'choice'
+  const fresh = kept.filter((k) => !k.earlier)
+  const earlier = kept.filter((k) => k.earlier)
 
   async function write() {
     const typed = topic.trim()
@@ -58,6 +60,41 @@ export function ChoicesPanel({ picked, kept, series, another, held, act }: { pic
     }
   }
 
+  const row = (k: KeptRow) => (
+    <li key={k.id} className="px-4 py-3 sm:px-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+        <span className="min-w-0 max-w-2xl">
+          {tag(k.series)}
+          <span className="block font-medium text-ink">{k.headline}</span>
+          <About {...k} more={`written ${new Date(k.writtenAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`} />
+        </span>
+        <span className="flex shrink-0 flex-wrap gap-2">
+          <Link href={`/dashboard/publish/kept/${k.id}`} aria-label={`Read ${k.headline}`} className={SECONDARY}>Read</Link>
+          <button type="button" disabled={busy || held !== null} onClick={() => act.run(k.id, { action: 'use-choice', id: k.id }, 'Swapped.', 'choices')} aria-label={`Use ${k.headline}`} className={SECONDARY}>{busy && doing === k.id ? 'Swapping\u2026' : 'Use this one'}</button>
+          <button type="button" disabled={busy} aria-expanded={asking === k.id} aria-label={`Delete ${k.headline}`} onClick={() => setAsking(asking === k.id ? null : k.id)} className={`${DELETE} px-4 py-2`}>Delete</button>
+        </span>
+      </div>
+      {asking === k.id && (
+        <div className="mt-3 max-w-2xl">
+          <Ask question="Delete this issue, with its words and any take? You can't undo it.">
+            <button
+              type="button"
+              disabled={busy}
+              className={DANGER}
+              onClick={async () => {
+                if (await act.run('choices', { action: 'delete-choice', id: k.id }, 'Deleted.')) setAsking(null)
+              }}
+            >
+              Delete it
+            </button>
+            <button type="button" onClick={() => setAsking(null)} disabled={busy} className={SECONDARY}>Cancel</button>
+          </Ask>
+        </div>
+      )}
+      <div className="empty:hidden [&>*]:mt-2"><Note note={act.note} at={k.id} /></div>
+    </li>
+  )
+
   return (
     <section aria-labelledby="choices-title" className="rounded-xl border border-edge bg-panel text-sm">
       <div className="max-w-3xl space-y-1 px-4 pt-4 sm:px-5">
@@ -65,7 +102,7 @@ export function ChoicesPanel({ picked, kept, series, another, held, act }: { pic
         <p className="text-dim">Each is a whole issue on its own theme. Swap one in and the other waits here, with its words, pictures and take.</p>
       </div>
 
-      {(picked || kept.length > 0) && (
+      {(picked || fresh.length > 0) && (
         <ul className="mt-3 divide-y divide-edge-dim border-t border-edge-dim">
           {picked && (
             <li className="flex flex-col gap-2 bg-accent-wash px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5">
@@ -77,41 +114,15 @@ export function ChoicesPanel({ picked, kept, series, another, held, act }: { pic
               <span className="shrink-0 font-medium text-accent">{picked.place}</span>
             </li>
           )}
-          {kept.map((k) => (
-            <li key={k.id} className="px-4 py-3 sm:px-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-                <span className="min-w-0 max-w-2xl">
-                  {tag(k.series)}
-                  <span className="block font-medium text-ink">{k.headline}</span>
-                  <About {...k} more={`written ${new Date(k.writtenAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`} />
-                </span>
-                <span className="flex shrink-0 flex-wrap gap-2">
-                  <Link href={`/dashboard/publish/kept/${k.id}`} aria-label={`Read ${k.headline}`} className={SECONDARY}>Read</Link>
-                  <button type="button" disabled={busy || held !== null} onClick={() => act.run(k.id, { action: 'use-choice', id: k.id }, 'Swapped.', 'choices')} aria-label={`Use ${k.headline}`} className={SECONDARY}>{busy && doing === k.id ? 'Swapping\u2026' : 'Use this one'}</button>
-                  <button type="button" disabled={busy} aria-expanded={asking === k.id} aria-label={`Delete ${k.headline}`} onClick={() => setAsking(asking === k.id ? null : k.id)} className={`${DELETE} px-4 py-2`}>Delete</button>
-                </span>
-              </div>
-              {asking === k.id && (
-                <div className="mt-3 max-w-2xl">
-                  <Ask question="Delete this issue, with its words and any take? You can't undo it.">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className={DANGER}
-                      onClick={async () => {
-                        if (await act.run('choices', { action: 'delete-choice', id: k.id }, 'Deleted.')) setAsking(null)
-                      }}
-                    >
-                      Delete it
-                    </button>
-                    <button type="button" onClick={() => setAsking(null)} disabled={busy} className={SECONDARY}>Cancel</button>
-                  </Ask>
-                </div>
-              )}
-              <div className="empty:hidden [&>*]:mt-2"><Note note={act.note} at={k.id} /></div>
-            </li>
-          ))}
+          {fresh.map(row)}
         </ul>
+      )}
+
+      {earlier.length > 0 && (
+        <details className="mt-3 border-t border-edge-dim [ul+&]:mt-0">
+          <summary className="cursor-pointer px-4 py-3 font-medium text-ink sm:px-5">From earlier rounds ({earlier.length})</summary>
+          <ul className="divide-y divide-edge-dim border-t border-edge-dim">{earlier.map(row)}</ul>
+        </details>
       )}
 
       <div className="space-y-3 border-t border-edge-dim px-4 py-4 sm:px-5 [&:first-of-type]:mt-3">

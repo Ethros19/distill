@@ -279,7 +279,7 @@ export function EmailSettings({
                 </select>
               </Field>
               {newsletter.format === 'topic' && (
-                <Field label="Issues to choose from" hint={newsletter.choices > 1 ? `Written on the Monday of an issue, each on its own theme${newsletter.series.length > 1 ? ' and from a different series' : ''}. You pick the one to send and the others stay for later.` : 'You choose a topic, and Distill writes that one.'}>
+                <Field label="Issues to choose from" hint={newsletter.choices > 1 ? `Written on the Monday of an issue, each on its own theme${newsletter.series.length > 1 ? ' and from a different series' : ''}. You pick the one to send. The others stay for later, and the next round brings new ones all the same.` : 'You choose a topic, and Distill writes that one.'}>
                   <select value={newsletter.choices} onChange={(e) => setNewsletter({ choices: Number(e.target.value) as 1 | 2 | 3 })} className={FIELD}>
                     <option value={1}>One, on a topic you choose</option>
                     <option value={2}>2 whole issues</option>
