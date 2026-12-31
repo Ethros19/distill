@@ -226,7 +226,12 @@ export async function broadcastOf(letter: Letter, { resend, from }: Awaited<Retu
   }
 }
 
-export const broadcastName = (letter: Letter) => `Newsletter: ${letter.subject}`.slice(0, NAME_MAX)
+/** How Distill's own broadcasts can be told from others in the same Resend account */
+export const NAME_START = 'Newsletter: '
+export const broadcastName = (letter: Letter) => `${NAME_START}${letter.subject}`.slice(0, NAME_MAX)
+
+/** The list the newsletter goes to now. Null before there is one. */
+export const currentList = async (): Promise<string | null> => (await read(SEGMENT))[SEGMENT] ?? null
 
 /** Make this week's draft, or bring the one that is waiting up to date. Sends nothing. */
 async function saveDraft(run: Synthesis, letter: Letter): Promise<{ readers: number }> {
@@ -877,16 +882,15 @@ export async function matchPage(): Promise<void> {
 }
 
 /** An email that is waiting or went out, as the review page shows it */
+/** As someone without a name would see it */
+export const asRead = (html: string) => html.replace(UNSUBSCRIBE_TAG, '#').replace(FIRST_NAME_TAG, (_, fallback) => fallback ?? '')
+
 export function draftView(broadcast: Broadcast, listId: string | null, { take = '', takeHeading = '', by }: SavedIssue): NonNullable<Review['draft']> {
   return {
     id: broadcast.id,
     subject: broadcast.subject ?? '',
     from: broadcast.from ?? '',
-    // As someone without a name would see it
-    html:
-      broadcast.html
-        ?.replace(UNSUBSCRIBE_TAG, '#')
-        .replace(FIRST_NAME_TAG, (_, fallback) => fallback ?? '') ?? null,
+    html: broadcast.html ? asRead(broadcast.html) : null,
     status: broadcast.status,
     scheduledAt: broadcast.scheduled_at,
     sentAt: broadcast.sent_at,

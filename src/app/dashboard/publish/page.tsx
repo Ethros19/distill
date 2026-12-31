@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
-import { currentExtras, listExtras } from '@/lib/extra-issues'
+import { listExtras, unsentExtras } from '@/lib/extra-issues'
 import { GONE, getStoryPictures, getWeek, isSettled, nextHeadline } from '@/lib/newsletter'
 import { pageBehind } from '@/lib/issues'
 import { getPage } from '@/lib/page-store'
@@ -36,7 +36,7 @@ export default async function NewsletterPage() {
 
   return (
     <div className="space-y-6 sm:space-y-8">
-    <IssueNav extras={currentExtras(extras)} current="weekly" />
+    <IssueNav extras={unsentExtras(extras)} current="weekly" />
     <PageBehindNotice behind={behind} isPublic={page.on} />
     <NewsletterReview
       review={result.review}

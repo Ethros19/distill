@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 import { getCurrentAccess } from '@/lib/current-access'
-import { currentExtras, listExtras, viewExtra } from '@/lib/extra-issues'
+import { listExtras, unsentExtras, viewExtra } from '@/lib/extra-issues'
 import { getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
@@ -32,7 +32,7 @@ export default async function ExtraIssuePage({ params }: { params: Promise<{ id:
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      <IssueNav extras={currentExtras(rows)} current="extra" />
+      <IssueNav extras={unsentExtras(rows)} current={rows.find((r) => r.id === id)?.state === 'sent' ? 'sent' : 'extra'} />
       <ExtraReview
         extra={extra}
         choices={choices}

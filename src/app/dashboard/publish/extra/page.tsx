@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
-import { currentExtras, listExtras } from '@/lib/extra-issues'
+import { listExtras, unsentExtras } from '@/lib/extra-issues'
 import { hasRole } from '@/lib/permissions'
 import { startChoices } from '@/lib/signal-topics'
 import { IssueNav } from '../issue-nav'
@@ -12,14 +12,12 @@ import { StartPanel } from './start-panel'
 
 export const metadata: Metadata = { title: 'Special issues | Distill' }
 
-const STATE = { draft: 'Draft', scheduled: 'Scheduled', sent: 'Sent' }
-
 export default async function SpecialIssuesPage() {
   const access = await getCurrentAccess()
   if (!access) redirect('/login')
   if (!hasRole(access.role, 'contentAdmin')) redirect('/dashboard/publish/linkedin')
   const [rows, choices] = await Promise.all([listExtras(), startChoices()])
-  const extras = currentExtras(rows)
+  const extras = unsentExtras(rows)
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -30,7 +28,7 @@ export default async function SpecialIssuesPage() {
       </div>
       {extras.length > 0 && (
         <section aria-labelledby="yours-title" className="max-w-3xl space-y-3">
-          <h4 id="yours-title" className="text-sm font-medium text-ink">Your special issues</h4>
+          <h4 id="yours-title" className="text-sm font-medium text-ink">{extras.some((e) => e.state === 'scheduled') ? 'Drafts and scheduled' : 'Drafts'}</h4>
           <ul className="divide-y divide-edge rounded-xl border border-edge bg-panel">
             {extras.map((e) => (
               <li key={e.id}>
@@ -39,7 +37,7 @@ export default async function SpecialIssuesPage() {
                     <span className="block truncate font-medium text-ink group-hover:text-accent">{e.label}</span>
                     {e.headline && <span className="block truncate text-dim">{e.headline}</span>}
                   </span>
-                  <span className="shrink-0 text-dim">{STATE[e.state]}</span>
+                  {e.state === 'scheduled' && <span className="shrink-0 text-dim">Scheduled</span>}
                 </Link>
               </li>
             ))}

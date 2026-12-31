@@ -1,8 +1,8 @@
 import Link from 'next/link'
 import type { ExtraRow } from '@/lib/extra-issues'
 
-/** The weekly issue, and the special ones beside it */
-export function IssueNav({ extras, current }: { extras: ExtraRow[]; current: 'weekly' | 'extra' }) {
+/** The weekly issue, the special ones beside it, and everything that went out. extras: the special ones still to go out. */
+export function IssueNav({ extras, current }: { extras: ExtraRow[]; current: 'weekly' | 'extra' | 'sent' }) {
   const count = (state: ExtraRow['state'], one: string, more: string) => {
     const n = extras.filter((e) => e.state === state).length
     return n > 0 ? [`${n} ${n === 1 ? one : more}`] : []
@@ -20,6 +20,7 @@ export function IssueNav({ extras, current }: { extras: ExtraRow[]; current: 'we
       <ul className="flex flex-wrap gap-2">
         {item('weekly', '/dashboard/publish', 'Weekly issue')}
         {item('extra', '/dashboard/publish/extra', 'Special issues', [...count('draft', 'draft', 'drafts'), ...count('scheduled', 'scheduled', 'scheduled')].join(', '))}
+        {item('sent', '/dashboard/publish/sent', 'Sent')}
       </ul>
     </nav>
   )

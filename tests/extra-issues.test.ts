@@ -47,7 +47,7 @@ vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => '' }))
 vi.mock('@/lib/topic-writer', () => ({ TopicError: class TopicError extends Error {}, writeTopicIssue, draw: vi.fn(), loadArticles: async () => [], suggestTopics: vi.fn() }))
 vi.mock('@/lib/trend-issue', () => ({ writeTrendsIssue }))
 
-import { approveExtra, currentExtras, deleteExtra, draftExtra, listExtras, loadExtra, moveExtras, nameExtra, saveExtraTake, saveExtraWords, startBlank, startExtra, testExtra, viewExtra, writeExtra, writeExtraTrends } from '@/lib/extra-issues'
+import { approveExtra, deleteExtra, draftExtra, listExtras, loadExtra, moveExtras, nameExtra, saveExtraTake, saveExtraWords, startBlank, startExtra, testExtra, unsentExtras, viewExtra, writeExtra, writeExtraTrends } from '@/lib/extra-issues'
 import { getExtra } from '@/lib/extra-store'
 import { listIssues, publicIssues } from '@/lib/issues'
 import { chooseList } from '@/lib/newsletter'
@@ -260,9 +260,8 @@ describe('an extra issue', () => {
     expect(resend.state.broadcasts.map((b) => b.id)).toEqual(['weekly'])
   })
 
-  it('leaves the row of issues two weeks after it was sent', () => {
-    const now = Date.parse('2027-02-01T00:00:00Z')
-    const row = (id: string, state: 'draft' | 'sent', at: string | null) => ({ id, label: '', headline: '', state, at })
-    expect(currentExtras([row('old', 'sent', '2027-01-01T00:00:00Z'), row('new', 'sent', '2027-01-30T00:00:00Z'), row('draft', 'draft', null)], now).map((r) => r.id)).toEqual(['new', 'draft'])
+  it('leaves the special issues once it went out, and stays there while it is scheduled', () => {
+    const row = (state: 'draft' | 'scheduled' | 'sent') => ({ id: state, label: '', headline: '', state, at: null })
+    expect(unsentExtras([row('sent'), row('scheduled'), row('draft')]).map((r) => r.id)).toEqual(['scheduled', 'draft'])
   })
 })

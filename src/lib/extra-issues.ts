@@ -33,7 +33,7 @@ const versionFor = ({ label, issue }: ExtraIssue, { take, takeHeading, by }: Sav
 const isWritten = (issue: TopicIssue | null): issue is TopicIssue => Boolean(issue?.headline && issue.story)
 
 /** Resend no longer has one that was approved here. It may have been sent, and nobody should get it twice, unless its time hasn't come yet. */
-const mayBeSent = ({ approvedAt, goesAt }: ExtraIssue) => Boolean(approvedAt) && !(goesAt && Date.parse(goesAt) > Date.now())
+export const mayBeSent = ({ approvedAt, goesAt }: ExtraIssue) => Boolean(approvedAt) && !(goesAt && Date.parse(goesAt) > Date.now())
 
 const isOut = (extra: ExtraIssue, broadcast: Broadcast | null) => Boolean(extra.sentAt) || (broadcast ? isSettled(broadcast.status) : mayBeSent(extra))
 
@@ -307,7 +307,5 @@ export async function viewExtra(id: string, listId: string | null): Promise<Extr
   }
 }
 
-const RECENT_MS = 14 * 24 * 60 * 60 * 1000
-
-/** The ones to show beside the weekly issue. Older ones that were sent are on the Web page tab. */
-export const currentExtras = (rows: ExtraRow[], now = Date.now()): ExtraRow[] => rows.filter((r) => r.state !== 'sent' || !r.at || now - Date.parse(r.at) < RECENT_MS)
+/** The ones still to go out. Those that went out are under Sent. */
+export const unsentExtras = (rows: ExtraRow[]): ExtraRow[] => rows.filter((r) => r.state !== 'sent')

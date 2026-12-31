@@ -80,6 +80,7 @@ The file is JSON. Only `distill`, `headline` and `story` are required.
 - It goes to the same readers, with the same steps: edit, take, test, then send or schedule. Someone who unsubscribes from one leaves both.
 - It waits until a person sends it. Monday's run doesn't replace it, move it or count it as the week's issue.
 - Distill warns when two issues would go out less than a day apart. It doesn't stop you.
+- Under **Special issues** are the drafts and scheduled ones. Once one goes out it moves to **Sent**, with every weekly issue, newest first. That list comes from Resend.
 - LinkedIn posts still come from the weekly issue.
 
 ## For developers
@@ -91,4 +92,5 @@ Nothing here needs a database change. The week's issue is kept in `syntheses.ove
 - `src/lib/issue-file.ts`: the file
 - `src/lib/extra-store.ts` and `src/lib/extra-issues.ts`: issues beside the weekly one
 - `src/lib/signal-topics.ts` and `src/lib/trend-issue.ts`: starting from a signal or a trend report
+- `src/lib/sent-issues.ts`: what went out
 - `src/lib/newsletter.ts`: choosing, saving, carrying over and drafting
