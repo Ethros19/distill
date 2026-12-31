@@ -24,6 +24,7 @@ export const SECRET_SETTING_KEYS = [
   'api_key_resend',
   'webhook_secret_resend',
   'webhook_secret_linear',
+  'api_key_paper_figures',
 ] as const
 export type SecretSettingKey = (typeof SECRET_SETTING_KEYS)[number]
 

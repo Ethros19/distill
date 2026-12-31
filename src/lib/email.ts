@@ -3,6 +3,7 @@ import { appUrl } from './app-url'
 import { FIRST_NAME, NO_NAME, UNSUBSCRIBE, esc } from './digest'
 import { getEmailConfig } from './integration-config'
 import { listSubscribers } from './subscribers'
+import type { Printed } from './paper/render'
 import type { Letter } from './weekly-email'
 
 export interface SendDigestOptions {
@@ -36,17 +37,20 @@ export function named(from: string, name?: string): string {
   return clean ? `"${clean}" <${from.match(/<([^>]+)>/)?.[1] ?? from}>` : from
 }
 
+async function mailer() {
+  const { apiKey, from } = await getEmailConfig()
+  if (!apiKey) throw new Error('No Resend API key is set')
+  if (!from) throw new Error('No sender address is set. Add one on the Integrations page')
+  return { resend: new Resend(apiKey), from }
+}
+
 /** Each email goes out as its own copy, so addresses stay private. Never throws: a failure is in the result. */
 async function deliver(emails: Outgoing[], base: string): Promise<SendResult> {
   const recipients: string[] = []
   const errors: string[] = []
   if (emails.length === 0) return { sent: false, recipients }
   try {
-    const { apiKey, from } = await getEmailConfig()
-    if (!apiKey) throw new Error('No Resend API key is set')
-    if (!from) throw new Error('No sender address is set. Add one on the Integrations page')
-    const resend = new Resend(apiKey)
-
+    const { resend, from } = await mailer()
     for (let i = 0; i < emails.length; i += BATCH) {
       const group = emails.slice(i, i + BATCH)
       // Permissive: one bad address doesn't stop the others
@@ -114,4 +118,45 @@ export async function sendTestEmail(letters: Letter[], to: string[], base: strin
 export async function sendNotice(to: string[], notice: { subject: string; lines: string[]; link: string; label: string; fromName?: string; replyTo?: string }): Promise<SendResult> {
   const html = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#222222;">${notice.lines.map((line) => `<p>${esc(line)}</p>`).join('')}<p><a href="${esc(notice.link)}">${esc(notice.label)}</a></p></div>`
   return deliver(to.map((address) => ({ to: address, letter: { subject: notice.subject, html, fromName: notice.fromName, replyTo: notice.replyTo } })), notice.link)
+}
+
+/** Resend takes a couple of requests a second */
+const PAUSE = 600
+
+/**
+ * The daily paper, one copy each. Its pictures travel inside it, which Resend's
+ * batches can't do. at: when Resend delivers it, for one that is made earlier.
+ * once: the day it is for, so asking twice can't send it twice. Without it, it
+ * is a test. Never throws.
+ */
+export async function sendPaper({ subject, html, pictures }: Printed, name: string, to: string[], { at, once }: { at?: Date; once?: string } = {}): Promise<SendResult> {
+  const recipients: string[] = []
+  const errors: string[] = []
+  try {
+    const { resend, from } = await mailer()
+    const later = at && at.getTime() > Date.now() + 60_000 ? at.toISOString() : undefined
+    for (const [i, address] of to.entries()) {
+      if (i > 0) await new Promise((done) => setTimeout(done, PAUSE))
+      const { error } = await resend.emails.send(
+        {
+          from: named(from, name),
+          to: address,
+          subject: once ? subject : `[Test] ${subject}`,
+          html,
+          attachments: pictures.map(({ id, png }) => ({ filename: `${id}.png`, content: png, contentType: 'image/png', contentId: id })),
+          ...(later ? { scheduledAt: later } : {}),
+        },
+        once ? { idempotencyKey: `daily-paper/${once}/${address}` } : undefined,
+      )
+      // It has this day's paper already, from a run that stopped halfway
+      if (error && error.name !== 'invalid_idempotent_request') errors.push(`${address}: ${error.message}`)
+      else recipients.push(address)
+    }
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : 'Unknown error')
+  }
+  if (errors.length === 0) return { sent: recipients.length > 0, recipients }
+  const error = errors.join('; ')
+  console.error('Paper not fully sent:', error)
+  return { sent: recipients.length > 0, recipients, error }
 }

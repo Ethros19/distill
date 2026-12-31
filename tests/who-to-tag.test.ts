@@ -28,8 +28,8 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('who to tag', () => {
   it("finds the publication's page and its writer's profile", async () => {
-    article('https://news.bakers.example/a')
-    pages.set('https://news.bakers.example/a', html('Bakers &amp; Co', link('company/bread-facts') + link('company/bakers-official/posts/?x=1') + link('in/someone-else') + link('in/ren%C3%A9e-flour-12b') + byline([{ '@type': 'Person', name: 'Renée Flour' }])))
+    article('https://news.bakers.example.com/a')
+    pages.set('https://news.bakers.example.com/a', html('Bakers &amp; Co', link('company/bread-facts') + link('company/bakers-official/posts/?x=1') + link('in/someone-else') + link('in/ren%C3%A9e-flour-12b') + byline([{ '@type': 'Person', name: 'Renée Flour' }])))
     expect(await tags()).toEqual([
       { name: 'Bakers & Co', kind: 'page', found: true, url: 'https://www.linkedin.com/company/bakers-official/' },
       { name: 'Renée Flour', kind: 'person', at: 'Bakers & Co', found: true, url: 'https://www.linkedin.com/in/ren%C3%A9e-flour-12b/' },
@@ -44,23 +44,23 @@ describe('who to tag', () => {
   })
 
   it('accepts a page under another name when the whole site shows that one', async () => {
-    article('https://bakers.example/a')
-    pages.set('https://bakers.example/a', html('Bakers', link('company/1723899') + link('company/acme')))
-    pages.set('https://bakers.example/', html('Bakers', link('company/1723899')))
+    article('https://bakers.example.com/a')
+    pages.set('https://bakers.example.com/a', html('Bakers', link('company/1723899') + link('company/acme')))
+    pages.set('https://bakers.example.com/', html('Bakers', link('company/1723899')))
     expect((await tags())[0]).toMatchObject({ found: true, url: 'https://www.linkedin.com/company/1723899/' })
   })
 
   it('follows a pointer to the writer, and leaves out anything that is not a person', async () => {
-    article('https://bakers.example/a')
-    pages.set('https://bakers.example/a', html('Bakers', link('company/bakers') + '<meta name="author" content="Editorial Team"><meta property="article:author" content="https://bakers.example/jo">' + byline({ '@id': '#jo' }, [{ '@type': 'Person', '@id': '#jo', name: 'Jo Crumb', sameAs: ['https://linkedin.com/in/crumbly'] }])))
+    article('https://bakers.example.com/a')
+    pages.set('https://bakers.example.com/a', html('Bakers', link('company/bakers') + '<meta name="author" content="Editorial Team"><meta property="article:author" content="https://bakers.example.com/jo">' + byline({ '@id': '#jo' }, [{ '@type': 'Person', '@id': '#jo', name: 'Jo Crumb', sameAs: ['https://linkedin.com/in/crumbly'] }])))
     expect((await tags()).slice(1)).toEqual([{ name: 'Jo Crumb', kind: 'person', at: 'Bakers', found: true, url: 'https://www.linkedin.com/in/crumbly/' }])
   })
 
   it('uses the feed name when the article cannot be opened, and never follows it to a private address', async () => {
-    article('https://bakers.example/a', 'Bakers Weekly')
-    pages.set('https://bakers.example/a', new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/latest' } }))
+    article('https://bakers.example.com/a', 'Bakers Weekly')
+    pages.set('https://bakers.example.com/a', new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/latest' } }))
     expect(await tags()).toEqual([expect.objectContaining({ name: 'Bakers Weekly', found: false })])
-    expect(fetched).toEqual(['https://bakers.example/a'])
+    expect(fetched).toEqual(['https://bakers.example.com/a'])
   })
 
   it('names the writer of a LinkedIn article without opening LinkedIn, and nobody from anything private', async () => {

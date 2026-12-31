@@ -113,6 +113,26 @@ export function publishHelp(role: Role): HelpSection[] {
         </>
       ),
     },
+    admin && {
+      id: 'paper',
+      title: 'Daily paper',
+      body: (
+        <>
+          <p>A morning email for your own team, laid out like a newspaper. Open <To href="/dashboard/publish/paper">Daily paper</To>, choose <strong>Make one now</strong> to see it and <strong>Send test</strong> to get it in your inbox. When you like it, add the readers, turn on <strong>Send it every paper day</strong> and save.</p>
+          <Terms
+            rows={[
+              ['What is in it', 'The news from your feeds, what your team moved forward in Linear, what waits for you, and your project dates. A paper covers everything since the one before, so Monday’s has the weekend in it when you leave Saturday and Sunday out.'],
+              ['Who can read it', 'Only the addresses you enter. It names your team’s own work, so keep it to people inside your company. Security work that isn’t finished is counted, never described. Distill knows it by a label such as Security, or by words in the title, so label anything sensitive.'],
+              ['Checking', 'It goes out without anyone approving it. Distill compares the figures and quotes in each story with its article, but that is a help, not a guarantee. Every story links to its source.'],
+              ['Pictures', 'The picture that came with the article, printed in black dots, or a drawing when there is none.'],
+              ['Waiting for you', 'Choose which states in Linear mean that something waits for a person, such as a review.'],
+              ['Figures from your product', <>The black strip at the top, with totals such as sign-ups or what your AI costs. It needs an address in your own product that your developer adds. {accountAdmin ? 'The README says what it should answer.' : 'An Account Admin connects it.'}</>],
+              ['If something is missing', 'The rest is still sent, and the last line says what is missing. If no paper could be made after two tries, its readers get a short note instead, and the next paper covers that day too.'],
+            ]}
+          />
+        </>
+      ),
+    },
     {
       id: 'questions',
       title: 'Common questions',
@@ -120,6 +140,7 @@ export function publishHelp(role: Role): HelpSection[] {
         <Terms
           rows={[
             ['Can private details get out?', 'The writer is only given market news and public facts about your product. It never sees your calls, customers or signals. Anything you type yourself is up to you, so read it once more before you share it.'],
+            admin ? ['Does the daily paper go to my newsletter’s readers?', 'No. It is for your team only, and is never on your web page.'] : null,
             ['Are photos public?', 'Yes. Headshots and pictures in the newsletter can be seen by anyone who has the link, because mail apps need to load them. Old ones stay up so that sent emails still show them.'],
             ['Is there always a story?', 'Almost. If a week has no market news worth sharing, Distill doesn’t write an issue.'],
             admin ? ['Why can’t I send?', 'Save your personal take first, and check that there is at least one reader. If the draft is set to a different list in Resend, choose the list again.'] : null,

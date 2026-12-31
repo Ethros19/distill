@@ -149,7 +149,7 @@ export async function pollFeed(feedSource: FeedSource): Promise<number> {
 }
 
 /**
- * Poll all enabled feed sources. Called by the daily 5am cron.
+ * Poll all enabled feed sources. Called by the daily cron, before the paper is made.
  * Returns a summary of feeds polled and new items inserted.
  */
 export async function pollAllDueFeeds(): Promise<{

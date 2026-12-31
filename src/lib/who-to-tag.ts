@@ -32,7 +32,7 @@ const HOSTS = new Set(['substack', 'beehiiv', 'medium', 'wordpress', 'ghost', 'b
 const NOT_A_PERSON = /\b(admin|author|staff|team|editor|editorial|editors|desk|guest|contributor|news|press|newsroom|sponsored|partner)\b/i
 
 const key = (text: string) => text.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()
-const tidy = (text: string) => decodeEntities(text).replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
+const tidy = (text: string, max = MAX_NAME) => decodeEntities(text).replace(/\s+/g, ' ').trim().slice(0, max)
 const search = (kind: 'companies' | 'people' | 'all', words: string) => `https://www.linkedin.com/search/results/${kind}/?keywords=${encodeURIComponent(words)}`
 
 /** Every LinkedIn page or profile the HTML links to, in order */
@@ -50,11 +50,11 @@ function linkedInSlugs(html: string, kinds: string): { path: string; slug: strin
   return [...found.values()]
 }
 
-function metaContent(html: string, name: string): string[] {
+export function metaContent(html: string, name: string, max?: number): string[] {
   return [...html.matchAll(/<meta\b[^>]*>/gi)].flatMap(([tag]) => {
     const named = tag.match(/\b(?:name|property)\s*=\s*["']([^"']+)["']/i)?.[1].toLowerCase() === name
     const content = named ? (tag.match(/\bcontent\s*=\s*"([^"]*)"/i) ?? tag.match(/\bcontent\s*=\s*'([^']*)'/i))?.[1] : undefined
-    return content ? [tidy(content)] : []
+    return content ? [tidy(content, max)] : []
   })
 }
 

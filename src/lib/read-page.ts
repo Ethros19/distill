@@ -1,49 +1,63 @@
 import { FEED_HEADERS } from './feed-fetch'
 import { htmlToText } from './forwarded-email'
+import { isOutside } from './public-url'
 import { parseWebsite } from './website-scan'
 
 const MAX_HOPS = 3
 /** Far more than an article needs. The rest of a page is left unread. */
 const MAX_BYTES = 2_000_000
 
-async function firstPart(res: Response): Promise<string> {
+async function firstPart(res: Response, max: number): Promise<{ bytes: Buffer; whole: boolean }> {
   const reader = res.body?.getReader()
-  if (!reader) return ''
-  const decoder = new TextDecoder()
-  let html = ''
-  for (let size = 0; size < MAX_BYTES; ) {
+  const parts: Uint8Array[] = []
+  for (let size = 0; reader && size < max; ) {
     const { done, value } = await reader.read()
-    if (done) return html + decoder.decode()
+    if (done) return { bytes: Buffer.concat(parts), whole: true }
     size += value.length
-    html += decoder.decode(value, { stream: true })
+    parts.push(value)
   }
-  await reader.cancel()
-  return html
+  await reader?.cancel()
+  return { bytes: Buffer.concat(parts), whole: !reader }
 }
 
-/** Reads one public page. Each redirect is checked, so an article can't lead to a private address. */
-export async function readPage(address: string): Promise<{ url: URL; html: string } | null> {
+/** Reads one public address. Each redirect is checked, so an article can't lead to a private one. */
+async function readPublic(address: string, accept: string, type: RegExp, max: number): Promise<{ url: URL; bytes: Buffer; whole: boolean } | null> {
   try {
     let url = parseWebsite(address)
     const signal = AbortSignal.timeout(6_000)
     for (let hop = 0; hop <= MAX_HOPS; hop++) {
-      const res = await fetch(url, { headers: { ...FEED_HEADERS, Accept: 'text/html' }, redirect: 'manual', signal })
+      if (!(await isOutside(url.toString()))) return null
+      const res = await fetch(url, { headers: { ...FEED_HEADERS, Accept: accept }, redirect: 'manual', signal })
       const next = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null
       if (next) {
         await res.body?.cancel()
         url = parseWebsite(new URL(next, url).toString())
         continue
       }
-      if (!res.ok || !(res.headers.get('content-type') ?? '').includes('html')) {
+      if (!res.ok || !type.test(res.headers.get('content-type') ?? '')) {
         await res.body?.cancel()
         return null
       }
-      return { url, html: await firstPart(res) }
+      return { url, ...(await firstPart(res, max)) }
     }
   } catch {
     // Down, slow or private: whoever asked goes without it
   }
   return null
+}
+
+/** Reads one public page */
+export async function readPage(address: string): Promise<{ url: URL; html: string } | null> {
+  const page = await readPublic(address, 'text/html', /html/, MAX_BYTES)
+  return page && { url: page.url, html: new TextDecoder().decode(page.bytes) }
+}
+
+const MAX_PICTURE_BYTES = 12_000_000
+
+/** Reads one public picture, as it was sent. Drawings in SVG are left out, because they can hold more than a picture. */
+export async function readPicture(address: string): Promise<Buffer | null> {
+  const picture = await readPublic(address, 'image/jpeg,image/png,image/webp,image/gif', /^image\/(jpe?g|png|webp|gif|avif)/i, MAX_PICTURE_BYTES)
+  return picture?.whole ? picture.bytes : null
 }
 
 /** Keeps every character in its place, which toLowerCase doesn't for some letters */
