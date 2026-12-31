@@ -2,15 +2,19 @@ import { createHash } from 'node:crypto'
 import { allExtras, addExtra, changeExtra, dropExtra, getExtra, type ExtraIssue } from './extra-store'
 import type { LoadedIssue } from './issue-file'
 import { followBroadcast } from './issues'
+import type { LLMProvider } from './llm/provider'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import {
   NewsletterError, REPLACED_ISSUE, allWords, broadcastName, broadcastOf, call, connect, draftView, ensureSegment, find, fromFile, isSettled, lastSignoff, publishSent, sendApproved, sendTest, signer, updatePage, voice, withPicture,
   type Broadcast, type PictureChange, type Review,
 } from './newsletter'
 import { dropIssue, getSavedIssue, saveIssue, type SavedIssue } from './page-store'
+import { quarterLabel, type Quarter } from './quarter'
 import { topicPicture, type StoryPicture } from './story-pictures'
 import type { TopicIssue, TopicWords } from './topic-issue'
-import { TopicError, writeTopicIssue } from './topic-writer'
+import { TopicError, writeTopicIssue, type Voice } from './topic-writer'
+import { writeTrendsIssue } from './trend-issue'
+import { getReport } from './trends'
 import { buildExtraLetter, getEmailDesign } from './weekly-email'
 
 /**
@@ -120,12 +124,22 @@ export async function startBlank(id: string): Promise<void> {
   })
 }
 
-/** Distill writes it from published articles. What a person wrote about something else still stands. */
-export async function writeExtra(id: string, topic: string, origin: string): Promise<void> {
+/** Distill writes it from published articles, about a topic */
+export const writeExtra = (id: string, topic: string, origin: string): Promise<void> => writeInto(id, origin, (known, provider) => writeTopicIssue(topic, known, provider, []))
+
+/** The same, about what the quarter's report on the Trends page found */
+export async function writeExtraTrends(id: string, quarter: Quarter, origin: string): Promise<void> {
+  const report = await getReport(quarter)
+  if (!report) throw new NewsletterError(`The Macro Trend Report for ${quarterLabel(quarter)} hasn't been written yet.`)
+  await writeInto(id, origin, (known, provider) => writeTrendsIssue(report, known, provider))
+}
+
+/** What a person wrote about something else still stands */
+async function writeInto(id: string, origin: string, write: (known: Voice, provider: LLMProvider) => Promise<Omit<TopicIssue, 'signoff'>>): Promise<void> {
   const { issue: before } = await open(id)
   const [known, provider, signoff] = await Promise.all([voice(), getLLMProviderAsync(), before?.signoff || lastSignoff()])
   try {
-    const issue = await writeTopicIssue(topic, known, provider, [])
+    const issue = await write(known, provider)
     // Writing takes a few minutes, and it may have gone out meanwhile
     await open(id)
     await saveContent(id, before?.savedAt ?? null, { ...issue, moment: before?.moment ?? '', signoff })

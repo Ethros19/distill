@@ -2,7 +2,7 @@ import type { SQL } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeResend } from './helpers/fake-resend'
 
-const { store, writeTopicIssue, hooks } = vi.hoisted(() => ({ store: new Map<string, string>(), writeTopicIssue: vi.fn(), hooks: { beforeUpdate: null as null | (() => void) } }))
+const { store, writeTopicIssue, writeTrendsIssue, hooks } = vi.hoisted(() => ({ store: new Map<string, string>(), writeTopicIssue: vi.fn(), writeTrendsIssue: vi.fn(), hooks: { beforeUpdate: null as null | (() => void) } }))
 
 /** The settings table, in memory. There are no weekly runs. */
 vi.mock('@/lib/db', async () => {
@@ -45,8 +45,9 @@ vi.mock('@/lib/stream-config', () => ({ getStreams: async () => [] }))
 vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => '' }))
 vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => '' }))
 vi.mock('@/lib/topic-writer', () => ({ TopicError: class TopicError extends Error {}, writeTopicIssue, draw: vi.fn(), loadArticles: async () => [], suggestTopics: vi.fn() }))
+vi.mock('@/lib/trend-issue', () => ({ writeTrendsIssue }))
 
-import { approveExtra, currentExtras, deleteExtra, draftExtra, listExtras, loadExtra, moveExtras, nameExtra, saveExtraTake, saveExtraWords, startBlank, startExtra, testExtra, viewExtra, writeExtra } from '@/lib/extra-issues'
+import { approveExtra, currentExtras, deleteExtra, draftExtra, listExtras, loadExtra, moveExtras, nameExtra, saveExtraTake, saveExtraWords, startBlank, startExtra, testExtra, viewExtra, writeExtra, writeExtraTrends } from '@/lib/extra-issues'
 import { getExtra } from '@/lib/extra-store'
 import { listIssues, publicIssues } from '@/lib/issues'
 import { chooseList } from '@/lib/newsletter'
@@ -116,6 +117,17 @@ describe('an extra issue', () => {
     await expect(draftExtra(id, SITE)).rejects.toThrow('Write a subject line')
     await saveExtraWords(id, words, (await getExtra(id))!.issue!.savedAt, SITE)
     expect((await view(id)).draft!.html).toContain('Mine')
+  })
+
+  it("starts from the quarter's trend report, once there is one", async () => {
+    const id = await startExtra('Q4 2026 trends')
+    await expect(writeExtraTrends(id, '2026-Q4', SITE)).rejects.toThrow("Q4 2026 hasn't been written yet")
+    store.set('trend_report_2026-Q4', JSON.stringify({ quarter: '2026-Q4', trends: [] }))
+    writeTrendsIssue.mockResolvedValue({ ...words, headline: 'Prices moved', topic: 'Q4 2026 trends', questions: [], market: [], sources: [], check: [], by: 'distill', writtenAt: 'w', savedAt: 's' })
+    await writeExtraTrends(id, '2026-Q4', SITE)
+    expect(writeTrendsIssue.mock.calls[0][0]).toMatchObject({ quarter: '2026-Q4' })
+    expect((await view(id)).draft).toMatchObject({ subject: 'Q4 2026 trends: Prices moved', status: 'draft' })
+    expect(resend.state.sent).toEqual([])
   })
 
   it('can wait beside another', async () => {

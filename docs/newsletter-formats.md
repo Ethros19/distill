@@ -69,11 +69,13 @@ The file is JSON. Only `distill`, `headline` and `story` are required.
 - Pictures are PNG or JPEG, and the whole file 12 MB at most.
 - The take is signed by the person who loads the file, or by the author named on the web page when Distill has no name for them.
 
-## Extra issues
+## Special issues
 
-**New issue** starts one beside the weekly issue, on any day, such as a special on the quarter. There can be several at once.
+**Special issues** starts one beside the weekly issue, on any day, such as a special on the quarter. There can be several at once.
 
-- It starts from a topic, a file or a blank page, and always tells one story. There is no survey.
+- It starts from a topic, a trend report, a file or a blank page. There is no survey.
+- **From a topic:** type one, or pick one of your strongest signals from the last three weeks. A signal can name customers and deals, so Distill first words the question behind it for outside readers, and you can change that. Only the question is used to find articles and write.
+- **From the trend report:** it uses the Macro Trend Report on the Trends page. What changed comes from the report, and every fact from the published articles behind it. Why it matters to the company, what the report calls for, its early signs and the signals behind it are never passed on. A trend needs articles from two different weeks, or it is left out.
 - It has a title of its own, such as "Q4 trends in event finance", in place of the newsletter's name. The subject line is that title, then the headline. It also stands at the top of the email and on the web page.
 - It goes to the same readers, with the same steps: edit, take, test, then send or schedule. Someone who unsubscribes from one leaves both.
 - It waits until a person sends it. Monday's run doesn't replace it, move it or count it as the week's issue.
@@ -82,10 +84,11 @@ The file is JSON. Only `distill`, `headline` and `story` are required.
 
 ## For developers
 
-Nothing here needs a database change. The week's issue is kept in `syntheses.overview.newsletter` (`format`, `topics`, `issue`), and one that waits for its week in the `newsletter_next` setting. An extra issue has a setting of its own, `extra_issue_<id>`. The take and the web page of either are in `issue_<id>`.
+Nothing here needs a database change. The week's issue is kept in `syntheses.overview.newsletter` (`format`, `topics`, `issue`), and one that waits for its week in the `newsletter_next` setting. A special issue has a setting of its own, `extra_issue_<id>`. The take and the web page of either are in `issue_<id>`.
 
 - `src/lib/topic-issue.ts`: the shape of an issue
 - `src/lib/topic-writer.ts` and `src/lib/llm/topic-prompt.ts`: suggesting, finding and writing
 - `src/lib/issue-file.ts`: the file
 - `src/lib/extra-store.ts` and `src/lib/extra-issues.ts`: issues beside the weekly one
+- `src/lib/signal-topics.ts` and `src/lib/trend-issue.ts`: starting from a signal or a trend report
 - `src/lib/newsletter.ts`: choosing, saving, carrying over and drafting

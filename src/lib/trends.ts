@@ -173,12 +173,17 @@ export async function loadSignals(weeks: Date[]): Promise<{ id: string; statemen
     .from(signals)
     .innerJoin(syntheses, eq(signals.synthesisId, syntheses.id))
     .where(and(gte(syntheses.periodEnd, readBy(weeks[0])), lt(syntheses.periodEnd, new Date(readBy(weeks[weeks.length - 1]).getTime() + WEEK))))
-  const lastRun = new Map<string, { synthesisId: string; periodEnd: Date }>()
+  return lastRuns(rows).map(({ id, statement, week }) => ({ id, statement, week }))
+}
+
+/** Only what each week's last run found, with that week */
+export function lastRuns<T extends { synthesisId: string; periodEnd: Date }>(rows: T[]): (T & { week: string })[] {
+  const lastRun = new Map<string, T>()
   const dated = rows.map((row) => ({ ...row, week: weekId(mondayOf(new Date(row.periodEnd.getTime() - WEEK / 7))) }))
   for (const row of dated) {
     if (row.periodEnd > (lastRun.get(row.week)?.periodEnd ?? new Date(0))) lastRun.set(row.week, row)
   }
-  return dated.filter((row) => lastRun.get(row.week)?.synthesisId === row.synthesisId).map(({ id, statement, week }) => ({ id, statement, week }))
+  return dated.filter((row) => lastRun.get(row.week)?.synthesisId === row.synthesisId)
 }
 
 const withNews = (notes: WeekNotes[]) => notes.filter((n) => n.read > 0).length

@@ -8,11 +8,12 @@ import { currentExtras, listExtras, viewExtra } from '@/lib/extra-issues'
 import { getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
+import { startChoices } from '@/lib/signal-topics'
 import { IssueNav } from '../../issue-nav'
 import { Problem, loadReview } from '../../review'
 import { ExtraReview } from '../extra-review'
 
-export const metadata: Metadata = { title: 'Extra issue | Distill' }
+export const metadata: Metadata = { title: 'Special issue | Distill' }
 
 export default async function ExtraIssuePage({ params }: { params: Promise<{ id: string }> }) {
   const access = await getCurrentAccess()
@@ -25,14 +26,16 @@ export default async function ExtraIssuePage({ params }: { params: Promise<{ id:
   const { review } = result
   const [extra, rows, page, people] = await Promise.all([viewExtra(id, review.listId), listExtras(), getPage(), listPeople()])
   if (!extra) notFound()
+  const choices = extra.out ? { signals: [], reports: [] } : await startChoices()
   const weekly = review.draft?.scheduledAt ?? review.draft?.sentAt ?? null
   const others = rows.flatMap((r) => (r.id !== id && r.at ? [{ name: r.label, at: r.at }] : []))
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      <IssueNav extras={currentExtras(rows)} current={id} />
+      <IssueNav extras={currentExtras(rows)} current="extra" />
       <ExtraReview
         extra={extra}
+        choices={choices}
         readers={review.readers.filter((r) => !r.unsubscribed).length}
         sends={[...others, ...(weekly ? [{ name: 'Your weekly issue', at: weekly }] : [])]}
         weekly={weekly}

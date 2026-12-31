@@ -8,6 +8,7 @@ import { LABEL_MAX } from '@/lib/extra-label'
 import { showsAuthor } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
 import { closeSend, closeUsual, sendLabel, type Send } from '@/lib/send-time'
+import type { StartChoices } from '@/lib/signal-topics'
 import type { TopicWords } from '@/lib/topic-issue'
 import { FIELD, PRIMARY, SECONDARY, people } from '../act'
 import { Ask } from '../ask'
@@ -24,7 +25,7 @@ import { EXTRA_API, StartPanel } from './start-panel'
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 
 /** An issue beside the weekly one, from its first words to sending it. weekly: when the current weekly issue goes or went out, if it has a time. */
-export function ExtraReview({ extra, readers, sends, weekly, people: team, you, yourEmail, pageAuthor }: { extra: ExtraView; readers: number; sends: Send[]; weekly: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string }) {
+export function ExtraReview({ extra, choices, readers, sends, weekly, people: team, you, yourEmail, pageAuthor }: { extra: ExtraView; choices: StartChoices; readers: number; sends: Send[]; weekly: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string }) {
   const { id, issue, draft, behind, out } = extra
   const { take: savedTake, takeHeading: savedHeading, takeBy: savedBy } = extra.take
   const [{ take, by, heading }, setForm] = useKept(`take:${id}:${JSON.stringify([savedTake, savedHeading, savedBy?.id])}`, { take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you), heading: savedHeading })
@@ -102,10 +103,10 @@ export function ExtraReview({ extra, readers, sends, weekly, people: team, you, 
         </div>
       </header>
 
-      {!issue && !out && <StartPanel extra={extra} />}
+      {!issue && !out && <StartPanel choices={choices} extra={extra} />}
 
       {issue && !out && (again ? (
-        <StartPanel extra={extra} again onDone={() => setAgain(false)} />
+        <StartPanel choices={choices} extra={extra} again onDone={() => setAgain(false)} />
       ) : (
         <div className="max-w-3xl space-y-3 rounded-xl border border-edge bg-panel p-5 text-sm">
           <label className="block text-ink">
@@ -115,7 +116,7 @@ export function ExtraReview({ extra, readers, sends, weekly, people: team, you, 
           </label>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             {nameUnsaved && <button type="button" onClick={() => act.run('label', { action: 'label', label }, 'Title saved.')} disabled={busy || !label.trim()} className={SECONDARY}>{busy && doing === 'label' ? 'Saving\u2026' : 'Save the title'}</button>}
-            <button type="button" onClick={() => setAgain(true)} disabled={busy || unsaved} className={LINK}>Start again from a topic or a file</button>
+            <button type="button" onClick={() => setAgain(true)} disabled={busy || unsaved} className={LINK}>Start again from a topic, the trend report or a file</button>
           </div>
           <Note note={note} at="label" />
         </div>
@@ -162,7 +163,7 @@ export function ExtraReview({ extra, readers, sends, weekly, people: team, you, 
             <Ask question="Delete this issue, with its words and your take? You can't undo it.">
               <button
                 onClick={async () => {
-                  if (await act.run('delete', { action: 'delete' }, 'Deleted.')) router.push('/dashboard/publish')
+                  if (await act.run('delete', { action: 'delete' }, 'Deleted.')) router.push('/dashboard/publish/extra')
                 }}
                 disabled={busy}
                 className={PRIMARY}
