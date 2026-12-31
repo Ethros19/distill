@@ -281,9 +281,9 @@ ${others.length > 0 ? `<nav class="more" aria-label="More issues"><h2>More issue
   )
 }
 
-/** A short answer to something the reader did */
+/** A short answer to something the reader did. The comments tell Cloudflare, which a company's own site may use, not to swap the reader's address for "[email protected]". */
 export function renderMessage(view: NewsView, title: string, text: string, form = ''): string {
-  return shell(view, { title: `${title} | ${view.name}`, description: text, path: '/join', index: false }, `<div class="message"><h1>${esc(title)}</h1><p class="lead">${esc(text)}</p>${form}</div>`)
+  return shell(view, { title: `${title} | ${view.name}`, description: text, path: '/join', index: false }, `<div class="message"><h1>${esc(title)}</h1><p class="lead"><!--email_off-->${esc(text)}<!--/email_off--></p>${form}</div>`)
 }
 
 /** The longest first name the form takes */

@@ -66,6 +66,13 @@ describe('signing up', () => {
     expect(await given('x'.repeat(500))).toHaveLength(60)
   })
 
+  it('marks their address, so Cloudflare shows it to them', async () => {
+    const t = await makeToken('ana@x.example')
+    for (const answer of [await join(form('join', { email: 'ana@x.example' })), await openLink(new Request(`https://distill.example/news/confirm?t=${t}`)), await confirm(form('confirm', { t }))]) {
+      expect(await answer.text()).toMatch(/<!--email_off-->[^<]*ana@x\.example[^<]*<!--\/email_off-->/)
+    }
+  })
+
   it('refuses a link that was changed, made up or is too old', async () => {
     const good = await makeToken('ana@x.example')
     const other = Buffer.from(JSON.stringify(['boss@x.example', Date.now() + 1e9])).toString('base64url')
