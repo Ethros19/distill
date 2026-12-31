@@ -1,5 +1,6 @@
 import { esc } from '../digest'
 import type { News, Picture, Story as Told } from './news'
+import type { TeamNote } from './notes'
 import { INK, PAPER } from './pictures'
 import { amount, trendOf, type Ticker } from './ticker'
 import { coverLine, dateLine, type Edition } from './when'
@@ -17,6 +18,8 @@ export interface Paper {
   /** The company's short name, when it is known */
   company?: string
   news: News
+  /** What people told the team */
+  notes?: (TeamNote & { id?: string })[]
   /** A stream's name, for the sections */
   subjectOf: (stream: string | null) => string
   ticker: Ticker | null
@@ -176,7 +179,7 @@ export function renderPaper(paper: Paper, { marks = false } = {}): Printed {
 
 /** Every word in it from an article, the AI or Linear is escaped here */
 function print(paper: Paper, marks: boolean): Printed {
-  const { name, edition, company, news, subjectOf, ticker, line, work, missing } = paper
+  const { name, edition, company, news, notes = [], subjectOf, ticker, line, work, missing } = paper
   const pictures: Attached[] = line && ticker?.chart ? [{ id: 'graph', png: line }] : []
   const mark = ({ id }: { id?: string }, tag: string, html: string) => (marks && id ? html.replace(`<${tag}`, `<${tag} data-article="${esc(id)}"`) : html)
   /** about: says what it shows when nobody else does */
@@ -219,9 +222,17 @@ function print(paper: Paper, marks: boolean): Printed {
     const real = blocks.filter(Boolean)
     if (real.length > 0) sections.push({ title, html: columns(real) })
   }
+  if (notes.length > 0) {
+    const told = notes.map((n) => mark(n, 'div', `<div style="margin-bottom:20px">${h(n.headline, 19)}${p(esc(n.text), 'margin-bottom:6px')}${small(n.url ? link(n.url, n.from) : esc(n.from))}</div>`))
+    // About as long on the left as on the right, and in order down each
+    const long = (some: typeof notes) => some.reduce((sum, n) => sum + n.text.length + 2 * n.headline.length, 0)
+    const uneven = (at: number) => Math.abs(long(notes.slice(0, at)) - long(notes.slice(at)))
+    const half = told.map((_, i) => i).slice(1).reduce((best, at) => (uneven(at) < uneven(best) ? at : best), 1)
+    add(company ? `Inside ${company}` : 'From your calls and emails', told.length > 1 ? [told.slice(0, half).join(''), told.slice(half).join('')] : [`<div style="max-width:480px;margin:0 auto">${told[0]}</div>`])
+  }
   if (ticker) add('The numbers', [`${ticker.table && ticker.table.rows.length > 0 ? figureTable(ticker.table) : ''}${ticker.lines.map((l) => p(esc(l))).join('')}`])
   if (work) {
-    add(company ? `At ${company}` : 'The work', work.moved.map((s) => h(s.finished ? 'Finished' : s.state) + workLines(s.lines, s.hidden)))
+    add('The work', work.moved.map((s) => h(s.finished ? 'Finished' : s.state) + workLines(s.lines, s.hidden)))
     add('Waiting for you', work.waiting.map((s) => h(s.state) + workLines(s.lines, s.hidden, MAX_LINES + 2)))
   }
   // The second story is already on the front
@@ -238,13 +249,13 @@ function print(paper: Paper, marks: boolean): Printed {
   if (work && work.dated.length + work.undated.length > 0) sections.push({ title: 'Project dates', html: projects(work.dated, work.undated, edition.day) })
 
   const banner = (title: string, i: number) => `<tr><td class="pad" style="padding:10px 28px 0"><div id="part-${i}" style="background:${INK};color:${PAPER};text-align:center;font:bold 21px/1 ${SERIF};padding:11px 8px">${esc(title)}</div></td></tr>`
-  const inside = sections.length > 1 ? row(`<div style="text-align:center;font:15px/1.7 ${SERIF};color:${INK}"><i>Inside:</i> ${sections.map(({ title }, i) => `&nbsp; <a href="#part-${i}" style="color:${INK};white-space:nowrap">${esc(title)}</a>`).join(' ')}</div>`, '10px 28px') + rule() : ''
+  const inside = sections.length > 1 ? row(`<div style="text-align:center;font:15px/1.7 ${SERIF};color:${INK}"><i>In this paper:</i> ${sections.map(({ title }, i) => `&nbsp; <a href="#part-${i}" style="color:${INK};white-space:nowrap">${esc(title)}</a>`).join(' ')}</div>`, '10px 28px') + rule() : ''
   const date = dateLine(edition.day)
   // A long name still has to fit on one line
   const big = Math.min(73, Math.floor(1190 / name.length))
   const phone = Math.min(41, Math.floor(620 / name.length))
   const headline = lead?.headline ?? date
-  const sources = ['your feeds', ...(work ? ['Linear'] : []), ...(ticker ? [ticker.source] : [])]
+  const sources = ['your feeds', ...(notes.length > 0 ? ['your calls and emails'] : []), ...(work ? ['Linear'] : []), ...(ticker ? [ticker.source] : [])]
   const made = `Made by Distill from ${sources.length > 1 ? `${sources.slice(0, -1).join(', ')} and ${sources.at(-1)}` : sources[0]}. An AI wrote it, so check a story at its source before you act on it.`
 
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light only"><title>${esc(`${name}, ${date}`)}</title>
@@ -264,5 +275,5 @@ ${sections.map(({ title, html: body }, i) => banner(title, i) + body).join('\n')
 ${rule(3)}
 ${row(small([made, ...missing].map(esc).join('<br>'), 'text-align:center'), '14px 28px 26px')}
 </table></td></tr></table></body></html>`
-  return { subject: `${name}: ${headline}`, html, pictures, articles: [lead, second, ...stories, ...also].flatMap((a) => a?.id ?? []) }
+  return { subject: `${name}: ${headline}`, html, pictures, articles: [lead, second, ...stories, ...also, ...notes].flatMap((a) => a?.id ?? []) }
 }

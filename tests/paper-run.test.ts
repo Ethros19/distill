@@ -1,7 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getStreams, printPicture, store, access, sendPaper, sendNotice, writeNews, readWork, readTicker } = vi.hoisted(() => ({
+const { getStreams, printPicture, store, access, sendPaper, sendNotice, writeNews, readWork, readTicker, writeNotes, loadNotes } = vi.hoisted(() => ({
   getStreams: vi.fn(),
   printPicture: vi.fn(),
   store: new Map<string, string>(),
@@ -11,6 +11,8 @@ const { getStreams, printPicture, store, access, sendPaper, sendNotice, writeNew
   writeNews: vi.fn(),
   readWork: vi.fn(),
   readTicker: vi.fn(),
+  writeNotes: vi.fn(),
+  loadNotes: vi.fn(),
 }))
 
 /** The settings table, in memory */
@@ -67,6 +69,7 @@ vi.mock('@/lib/stream-config', () => ({ getStreams }))
 vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => '' }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({}) }))
 vi.mock('@/lib/paper/news', () => ({ loadNews: async () => [], writeNews, printPicture }))
+vi.mock('@/lib/paper/notes', async (real) => ({ ...(await real<object>()), loadNotes, writeNotes }))
 vi.mock('@/lib/paper/work', () => ({ readWork }))
 vi.mock('@/lib/paper/ticker', async (real) => ({ ...(await real<object>()), readTicker }))
 
@@ -98,6 +101,8 @@ beforeEach(async () => {
   sendNotice.mockImplementation(async (to: string[]) => ({ sent: true, recipients: to }))
   printPicture.mockImplementation(async (from: object, size: string) => ({ png: Buffer.from(size), alt: 'A', credit: 'B', size, from }))
   readWork.mockResolvedValue(null)
+  loadNotes.mockResolvedValue([])
+  writeNotes.mockResolvedValue([])
   getStreams.mockResolvedValue([])
   sendPaper.mockImplementation(async (_paper, _name, to: string[]) => ({ sent: true, recipients: to }))
   access.mockResolvedValue({ email: 'ana@acme.example', role: 'accountAdmin' })
@@ -241,6 +246,44 @@ describe('making a paper', () => {
   it('refuses to print an empty one', async () => {
     writeNews.mockResolvedValue({ ...news, lead: null })
     await expect(makePaper(edition)).rejects.toThrow('nothing to print')
+  })
+})
+
+const notes = [1, 2].map((n) => ({ input: `in-${n}`, headline: `Rae asks ${n}`, text: 'For more.', from: 'Email from Rae, Dec 30', url: '' }))
+
+describe('what people told the team', () => {
+  it('is changed or left out like an article, goes out that way, and is not told again', async () => {
+    writeNotes.mockResolvedValue(notes)
+    const made = await makePaper({ day: '2026-12-31', from: new Date('2026-12-30T04:00:00Z'), to: new Date('2026-12-31T04:00:00Z'), span: 1 }, MORNING)
+    expect((await post({ action: 'note', version: versionOf(made), id: 'note-1', headline: ' Rae  wants more ', text: 'By May.' })).status).toBe(200)
+    expect((await post({ action: 'note', version: versionOf((await getIssue())!), id: 'note-9', headline: 'X', text: '' })).status).toBe(409)
+    expect((await post({ action: 'out', version: versionOf((await getIssue())!), id: 'note-2', out: true })).status).toBe(200)
+    expect(toPaper((await getIssue())!).notes).toEqual([{ ...notes[0], id: 'note-1', headline: 'Rae wants more', text: 'By May.' }])
+    await post({ action: 'send', version: versionOf((await getIssue())!), to: options.readers })
+    expect(sendPaper.mock.calls[0][0].html).toContain('Rae wants more')
+    expect(sendPaper.mock.calls[0][0].html).not.toContain('Rae asks 2')
+    expect(await getTold()).toEqual(expect.arrayContaining(['note:in-1', 'note:in-2', 'https://news.example/1']))
+    await makePaper({ day: '2027-01-01', from: new Date('2026-12-31T04:00:00Z'), to: new Date('2027-01-01T04:00:00Z'), span: 1 }, new Date('2027-01-01T05:00:00Z'))
+    expect(loadNotes.mock.calls.at(-1)).toEqual([new Date('2026-12-31T03:00:00Z'), expect.arrayContaining(['note:in-1', 'note:in-2']), 'Europe/London'])
+  })
+
+  it('makes a paper of its own, and says so when it could not be written', async () => {
+    const edition = { day: '2026-12-31', from: new Date('2026-12-30T04:00:00Z'), to: new Date('2026-12-31T04:00:00Z'), span: 1 }
+    writeNews.mockResolvedValue({ lead: null, second: null, stories: [], also: [] })
+    writeNotes.mockResolvedValue(notes)
+    expect(renderPaper(toPaper(await makePaper(edition, MORNING))).html).toContain('Inside Acme')
+    writeNews.mockResolvedValue(news)
+    writeNotes.mockRejectedValue(new Error('down'))
+    expect((await makePaper(edition, MORNING)).missing).toEqual([expect.stringContaining('calls and emails is missing')])
+  })
+
+  it('still opens a paper from before there were any', async () => {
+    const made = await makePaper({ day: '2026-12-31', from: new Date('2026-12-30T04:00:00Z'), to: new Date('2026-12-31T04:00:00Z'), span: 1 }, MORNING)
+    const { notes: none, ...old } = made
+    expect(none).toEqual([])
+    await saveIssue(old)
+    expect(renderPaper(toPaper((await getIssue())!)).html).not.toContain('Inside Acme')
+    expect((await post({ action: 'note', version: versionOf(old), id: 'note-1', headline: 'X', text: '' })).status).toBe(409)
   })
 })
 

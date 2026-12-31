@@ -11,7 +11,7 @@
     },
     {
       "path": "/api/cron/granola",
-      "schedule": "0 6 * * *"
+      "schedule": "15 4 * * *"
     },
     {
       "path": "/api/cron/feeds",

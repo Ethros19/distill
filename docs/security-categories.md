@@ -25,7 +25,7 @@ What counts as sensitive in Distill, and what must stay true. `/security-gate` r
 - **Where:** `src/lib/email*.ts`, `src/lib/digest.ts`, `src/lib/weekly-email.ts`, `src/lib/send-signals.ts`, `src/lib/newsletter*.ts`, `src/lib/subscribers.ts`, `src/lib/paper/`, `src/app/api/unsubscribe/`
 - **Must hold:**
   - Signals is internal: customer names, calls and evidence never reach the newsletter, the public page or LinkedIn posts
-  - The daily paper is internal too. It goes only to the addresses entered on its page, and security work that isn't finished is counted, never described or sent to the AI. It is known by its label or by words in its title
+  - The daily paper is internal too. It goes only to the addresses entered on its page, and security work in Linear that isn't finished is counted, never described or sent to the AI. It is known by its label or by words in its title. Its items from calls and emails go to the same addresses only, are written by the AI that already reads those inputs, told to leave out what is private to a person and how a weakness works, and link nowhere but to Granola
   - With a reviewer set, a made paper reaches nobody but the reviewer until a Content Admin sends it. Only the version on the sender's screen can be sent, and a sent paper can't be changed. An article or picture a person adds is escaped and reprinted like any other
   - Each person gets their own copy, so addresses stay private
   - It can't send twice or to people who opted out. Tests go only to the addresses given
