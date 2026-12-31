@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { IssueRow } from '@/lib/issues'
 import { NEXT_ID } from '@/lib/next-id'
-import { FIELD, PRIMARY, SECONDARY } from '../act'
+import { DANGER, DELETE, FIELD, PRIMARY, SECONDARY } from '../act'
 import { Ask } from '../ask'
 import { LastEdited } from '../last-edited'
 import { Note } from '../note'
@@ -20,7 +20,7 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
   const [id, setId] = useState(first)
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState<'publish' | 'delete' | null>(null)
   const [copied, setCopied] = useState(false)
   /** The preview, and the issue it is of */
   const [shown, setShown] = useState<{ id: string; html: string; problem?: string } | null>(null)
@@ -28,7 +28,7 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
     // Copying has done its own asking by now
     async (body) => ('action' in body ? post(API, body) : undefined),
     () => {
-      setAsking(false)
+      setAsking(null)
       startRefresh(() => router.refresh())
     },
     refreshing,
@@ -53,7 +53,7 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
 
   function choose(next: string) {
     setId(next)
-    setAsking(false)
+    setAsking(null)
     setCopied(false)
     window.history.replaceState(null, '', `?issue=${next}`)
   }
@@ -91,6 +91,14 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
     : waiting ? 'Not published. It publishes by itself when you send the email, or you can publish it now.'
     : 'Not published.'
   const publish = () => act.run('page', { action: 'publish', id: issue.id }, address ? 'Published. That can take a minute to show.' : "Published, but your web page isn't public yet.")
+  // One whose email is still to go out is deleted where it is written
+  const canDelete = issue.state === 'off' && !waiting && !forMonday
+  async function remove() {
+    const next = issues.find((i) => i.id !== issue!.id)?.id
+    if (!(await act.run('page', { action: 'delete', id: issue!.id }, 'The web page is deleted.'))) return
+    if (next) choose(next)
+    else setId(null)
+  }
 
   return (
     <div className="space-y-4">
@@ -109,20 +117,27 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
               </select>
             </label>
             <div className="flex flex-wrap gap-2">
-              {issue.state === 'off' && !forMonday && <button type="button" onClick={() => (waiting ? setAsking(true) : publish())} disabled={busy} className={PRIMARY}>Publish</button>}
+              {issue.state === 'off' && !forMonday && <button type="button" onClick={() => (waiting ? setAsking('publish') : publish())} disabled={busy} className={PRIMARY}>Publish</button>}
               {issue.state === 'live' ? <Link href={`/dashboard/publish/web-page/${issue.id}`} className={SECONDARY}>Edit</Link> : waiting && <Link href={waiting} className={SECONDARY}>Edit</Link>}
               <button type="button" onClick={async () => { setCopied(false); setCopied(await copy()) }} disabled={busy} title="Copies the whole issue, ready to paste into a blog on another site" className={SECONDARY}>{copied ? 'Copied' : 'Copy article'}</button>
               {issue.state !== 'off' && <button type="button" onClick={() => act.run('page', { action: 'remove', id: issue.id }, issue.state === 'scheduled' ? "It won't be published when it is sent." : 'Unpublished. That can take a minute or two to show.')} disabled={busy} className={SECONDARY}>{issue.state === 'scheduled' ? "Don't publish" : 'Unpublish'}</button>}
+              {canDelete && <button type="button" aria-expanded={asking === 'delete'} onClick={() => setAsking(asking === 'delete' ? null : 'delete')} disabled={busy} className={`${DELETE} px-4 py-2`}>Delete</button>}
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <p className="text-sm text-dim">{status}</p>
             <LastEdited last={issue.last} />
           </div>
-          {asking && (
+          {asking === 'publish' && (
             <Ask question={address ? 'Publish it now? Anyone can read it before the email goes out.' : 'Publish it now, before the email goes out? Nobody sees it until your web page is public.'}>
               <button type="button" onClick={publish} disabled={busy} className={PRIMARY}>Publish now</button>
-              <button type="button" onClick={() => setAsking(false)} disabled={busy} className={SECONDARY}>Cancel</button>
+              <button type="button" onClick={() => setAsking(null)} disabled={busy} className={SECONDARY}>Cancel</button>
+            </Ask>
+          )}
+          {asking === 'delete' && (
+            <Ask question="Delete this web page, with any corrections you made to it? You can't undo it, or publish this issue again. If its email went out, that stays under Sent.">
+              <button type="button" onClick={remove} disabled={busy} className={DANGER}>{busy ? 'Deleting\u2026' : 'Delete it'}</button>
+              <button type="button" onClick={() => setAsking(null)} disabled={busy} className={SECONDARY}>Cancel</button>
             </Ask>
           )}
           <Note note={note} at="page" />

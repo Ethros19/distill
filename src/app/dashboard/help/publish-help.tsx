@@ -71,7 +71,7 @@ export function publishHelp(role: Role): HelpSection[] {
           <Terms
             rows={[
               ['What it’s about', 'Your subject, in a few words. It also decides which stories come first.'],
-              ['Publishing an issue', <>An issue publishes by itself when its email goes out. To do it sooner, choose it under Web page, then <strong>Publish</strong>. <strong>Unpublish</strong> takes it off again.</>],
+              ['Publishing an issue', <>An issue publishes by itself when its email goes out. To do it sooner, choose it under Web page, then <strong>Publish</strong>. <strong>Unpublish</strong> takes it off again. An unpublished one can then be deleted for good, once its email has gone out. The email stays under Sent.</>],
               ['Correcting an issue', <>Choose it under Web page, then <strong>Edit</strong>. You can change the words and links, remove a story or picture, and add a note that tells readers what you put right. Its address stays the same. Emails already sent don’t change.</>],
               ['Past issues', 'The page lists the last six under the newest one. Once there are more, it also links to a page with every issue by month.'],
               ['Rebuild the page', 'When the page no longer matches your newsletter or a special issue, a notice says so there and on Web page. Rebuild the page brings it up to date. It takes off any issue that was never your newsletter, and leaves an issue you corrected by hand as it is.'],

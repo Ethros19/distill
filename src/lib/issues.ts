@@ -236,6 +236,7 @@ export async function publishIssue(id: string, at = new Date().toISOString(), sc
 /** Puts an issue on the page by hand, under the day it was written, so older ones added later stay in order */
 export async function publishByHand(id: string): Promise<boolean> {
   const [run, saved] = await Promise.all([getRun(id), getSavedIssue(id)])
+  if (saved.deleted) return false
   if (saved.edited) {
     await saveIssue(id, { ...written(saved), page: saved.edited })
     return true
@@ -301,6 +302,8 @@ export interface IssueRow {
   state: 'live' | 'scheduled' | 'off'
   /** Someone took it off, so sending it doesn't put it back */
   removed?: boolean
+  /** Its page was deleted, so the Web page tab leaves it out */
+  deleted?: boolean
   slug?: string
   /** Missing when that isn't known */
   last?: LastEdit
@@ -313,11 +316,12 @@ export async function listIssues(now = Date.now()): Promise<IssueRow[]> {
   const rows = new Map<string, IssueRow>(runs.filter((r) => !r.unwritten).map((r) => [r.id, { id: r.id, headline: r.headline, date: r.createdAt.toISOString(), state: 'off' }]))
   if (next) rows.set(NEXT_ID, { id: NEXT_ID, headline: next.issue.headline, date: next.issue.savedAt, state: 'off' })
   for (const { id, issue, createdAt } of extras) if (issue?.headline) rows.set(id, { id, headline: issue.headline, date: createdAt, state: 'off' })
-  for (const [id, { page, edited, off }] of saved) {
+  for (const [id, { page, edited, off, deleted }] of saved) {
     if (edited) rows.set(id, { id, headline: edited.headline, date: edited.at, state: 'off' })
     if (page) rows.set(id, { id, headline: page.headline, date: page.at, slug: page.slug, state: Date.parse(page.at) <= now ? 'live' : 'scheduled' })
     const row = rows.get(id)
     if (row && off && !page) row.removed = true
+    if (row && deleted && !page) row.deleted = true
   }
   const known = new Map<string, Known>([
     ...runs.map((r) => [r.id, { issue: r.issue, writtenAt: r.rewrittenAt ?? r.createdAt.toISOString() }] as const),
