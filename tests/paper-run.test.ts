@@ -1,7 +1,9 @@
 import type { SQL } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { store, access, sendPaper, sendNotice, writeNews, readWork, readTicker } = vi.hoisted(() => ({
+const { getStreams, printPicture, store, access, sendPaper, sendNotice, writeNews, readWork, readTicker } = vi.hoisted(() => ({
+  getStreams: vi.fn(),
+  printPicture: vi.fn(),
   store: new Map<string, string>(),
   access: vi.fn(),
   sendPaper: vi.fn(),
@@ -16,9 +18,10 @@ vi.mock('@/lib/db', async () => {
   const { PgDialect } = await vi.importActual<typeof import('drizzle-orm/pg-core')>('drizzle-orm/pg-core')
   /** Follows the condition as written, so a wrong one fails here too */
   const mayChange = (where: SQL, value: string) => {
-    const { sql, params: [day, cutOff] } = new PgDialect().sqlToQuery(where)
-    if (sql !== '("settings"."value" not like $1 or "settings"."value" < $2)') throw new Error(`Not understood: ${sql}`)
-    return !value.startsWith(String(day).slice(0, -1)) || value < String(cutOff)
+    const { sql, params: [cutOff, held] } = new PgDialect().sqlToQuery(where)
+    const older = '"settings"."value" < $1'
+    if (sql !== older && sql !== `(${older} or "settings"."value" = $2)`) throw new Error(`Not understood: ${sql}`)
+    return value < String(cutOff) || value === held
   }
   const params = (where: SQL) => new PgDialect().sqlToQuery(where).params.map(String)
   return {
@@ -33,6 +36,19 @@ vi.mock('@/lib/db', async () => {
           },
         }),
       }),
+      update: () => ({
+        set: ({ value }: { value: string }) => ({
+          where: (where: SQL) => ({
+            returning: async () => {
+              const { sql, params: [key, start] } = new PgDialect().sqlToQuery(where)
+              if (sql !== '("settings"."key" = $1 and "settings"."value" like $2)') throw new Error(`Not understood: ${sql}`)
+              if (!store.get(String(key))?.startsWith(String(start).slice(0, -1))) return []
+              store.set(String(key), value)
+              return [{ key }]
+            },
+          }),
+        }),
+      }),
       delete: () => ({ where: async (where: SQL) => params(where).forEach((k) => store.delete(k)) }),
     },
   }
@@ -44,28 +60,34 @@ vi.mock('@/lib/secrets', () => ({
   deleteSecretSetting: async (key: string) => void store.delete(key),
 }))
 vi.mock('@/lib/auth', () => ({ getAccess: access }))
+vi.mock('@/lib/admins', () => ({ contentAdmins: async () => ['Rae@acme.example', 'ana@acme.example'] }))
 vi.mock('@/lib/email', () => ({ sendPaper, sendNotice }))
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }) }))
-vi.mock('@/lib/stream-config', () => ({ getStreams: async () => [] }))
+vi.mock('@/lib/stream-config', () => ({ getStreams }))
 vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => '' }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({}) }))
-vi.mock('@/lib/paper/news', () => ({ loadNews: async () => [], writeNews }))
+vi.mock('@/lib/paper/news', () => ({ loadNews: async () => [], writeNews, printPicture }))
 vi.mock('@/lib/paper/work', () => ({ readWork }))
 vi.mock('@/lib/paper/ticker', async (real) => ({ ...(await real<object>()), readTicker }))
 
 import { NextRequest } from 'next/server'
 import { GET } from '@/app/api/cron/paper/route'
 import { POST } from '@/app/api/settings/paper/route'
+import { toPaper, versionOf } from '@/lib/paper/issue'
 import { makePaper, sendDuePaper } from '@/lib/paper/make'
 import { PaperOptionsSchema } from '@/lib/paper/options'
-import { getLast, getSource, getTold, saveOptions, saveSource } from '@/lib/paper/store'
+import { renderPaper } from '@/lib/paper/render'
+import { dayState, getIssue, getSource, getTold, saveIssue, saveOptions, saveSource } from '@/lib/paper/store'
 import { TickerError } from '@/lib/paper/ticker'
 
 const ORIGIN = 'https://distill.example'
 const MORNING = new Date('2026-12-31T05:20:00Z')
 const options = PaperOptionsSchema.parse({ on: true, name: 'The Daily', readers: ['ana@acme.example', 'ben@acme.example'], timeZone: 'Europe/London' })
-const lead = { headline: 'Rates rose', standfirst: '', paragraphs: ['They did.'], forUs: '', url: 'https://news.example/1', publication: 'News', stream: null, picture: { png: Buffer.from('dots'), alt: 'A', credit: 'B' } }
+const lead = { headline: 'Rates rose', standfirst: '', paragraphs: ['They did.'], forUs: '', url: 'https://news.example/1', publication: 'News', stream: null, picture: { png: Buffer.from('dots'), alt: 'A', credit: 'B', size: 'lead', from: { photo: 'https://img.example/1.jpg' } } }
 const news = { lead, second: null, stories: [], also: [] }
+
+const story = (n: number) => ({ ...lead, headline: `Story ${n}`, url: `https://news.example/${n}`, stream: 'tech', picture: { ...lead.picture, size: 'story', png: Buffer.from('story') } })
+const full = { lead, second: story(2), stories: [story(3), story(4)], also: [{ text: 'A short one.', url: 'https://news.example/5', publication: 'News', stream: null }] }
 
 beforeEach(async () => {
   vi.clearAllMocks()
@@ -73,7 +95,10 @@ beforeEach(async () => {
   store.clear()
   await saveOptions(options)
   writeNews.mockResolvedValue(news)
+  sendNotice.mockImplementation(async (to: string[]) => ({ sent: true, recipients: to }))
+  printPicture.mockImplementation(async (from: object, size: string) => ({ png: Buffer.from(size), alt: 'A', credit: 'B', size, from }))
   readWork.mockResolvedValue(null)
+  getStreams.mockResolvedValue([])
   sendPaper.mockImplementation(async (_paper, _name, to: string[]) => ({ sent: true, recipients: to }))
   access.mockResolvedValue({ email: 'ana@acme.example', role: 'accountAdmin' })
 })
@@ -85,6 +110,8 @@ describe('the daily run', () => {
     expect([paper.subject, name, to]).toEqual(['The Daily: Rates rose', 'The Daily', options.readers])
     expect(when).toEqual({ at: new Date('2026-12-31T07:00:00Z'), once: '2026-12-31' })
     expect(await getTold()).toEqual(['https://news.example/1'])
+    // Nobody can change what they have
+    expect((await post({ action: 'out', id: 'story-1', out: true, version: versionOf((await getIssue())!) })).status).toBe(409)
 
     expect(await sendDuePaper(ORIGIN, { now: MORNING })).toMatchObject({ skipped: 'already sent' })
     expect(sendPaper).toHaveBeenCalledTimes(1)
@@ -161,7 +188,7 @@ describe('making a paper', () => {
     await saveSource('https://app.example.com/totals', 'key')
     readTicker.mockRejectedValue(new Error('secret detail'))
     readWork.mockRejectedValue(new Error('Linear answered 500'))
-    const { html } = await makePaper(edition)
+    const { html } = renderPaper(toPaper(await makePaper(edition)))
     expect(html).toContain('Rates rose')
     expect(html).toContain('The figures are missing today')
     expect(html).toContain('The work is missing today')
@@ -169,7 +196,26 @@ describe('making a paper', () => {
   })
   it('keeps the last one, with its pictures', async () => {
     await makePaper(edition, MORNING)
-    expect(await getLast()).toMatchObject({ day: '2026-12-31', madeAt: MORNING.toISOString(), pictures: [{ id: 'picture-1', png: Buffer.from('dots') }] })
+    expect(await getIssue()).toMatchObject({ edition: { day: '2026-12-31' }, madeAt: MORNING.toISOString(), reports: [{ id: 'story-1', picture: { png: Buffer.from('dots') } }] })
+  })
+  it('has none to show from before papers were kept in parts', async () => {
+    store.set('daily_paper_last', '{"subject":"x","html":"<p>","pictures":[],"day":"2026-12-31","madeAt":"x","urls":[]}')
+    expect(await getIssue()).toBeNull()
+  })
+  it('draws the line of the graph, names the sections, and keeps both', async () => {
+    getStreams.mockResolvedValueOnce([{ id: 'tech', label: 'Technology' }])
+    await saveSource('https://app.example.com/totals', 'key')
+    readTicker.mockResolvedValue({ source: 'app', figures: [{ label: 'A', value: 1 }], chart: { title: 'Spend', days: [{ day: '2026-12-29', value: 1 }, { day: '2026-12-30', value: 2 }] }, lines: [] })
+    await makePaper(edition)
+    const paper = toPaper((await getIssue())!)
+    expect([paper.subjectOf('tech'), paper.subjectOf('gone'), paper.subjectOf(null)]).toEqual(['Technology', 'Other news', 'Other news'])
+    expect(renderPaper(paper).pictures[0]).toMatchObject({ id: 'graph', png: paper.line })
+    expect(paper.line!.subarray(1, 4).toString()).toBe('PNG')
+  })
+  it('prints the first picture wide, also when the AI chose no lead', async () => {
+    writeNews.mockResolvedValue({ ...full, lead: null })
+    await makePaper(edition)
+    expect((await getIssue())!.reports.map((r) => r.picture?.size)).toEqual(['lead', 'story', 'story'])
   })
   it('refuses to print an empty one', async () => {
     writeNews.mockResolvedValue({ ...news, lead: null })
@@ -198,7 +244,7 @@ const post = (body: object) => POST(new NextRequest(`${ORIGIN}/api/settings/pape
 describe('the settings address', () => {
   it.each([[null], [{ email: 'x@acme.example', role: 'viewer' }], [{ email: 'x@acme.example', role: 'member' }]])('is for Content Admins', async (who) => {
     access.mockResolvedValue(who)
-    for (const body of [{ action: 'make' }, { action: 'save', options }, { action: 'test', to: ['a@acme.example'] }]) expect((await post(body)).status).toBe(403)
+    for (const body of [{ action: 'make', version: null }, { action: 'save', options }, { action: 'test', to: ['a@acme.example'] }]) expect((await post(body)).status).toBe(403)
   })
   it('lets only an Account Admin change where the figures come from', async () => {
     access.mockResolvedValue({ email: 'c@acme.example', role: 'contentAdmin' })
@@ -219,10 +265,264 @@ describe('the settings address', () => {
   })
   it('sends a test of the last one only to who was named', async () => {
     expect((await post({ action: 'test', to: ['me@acme.example'] })).status).toBe(409)
-    await post({ action: 'make' })
+    await post({ action: 'make', version: null })
     expect(sendPaper).not.toHaveBeenCalled()
     expect((await post({ action: 'test', to: ['me@acme.example'] })).status).toBe(200)
     expect(sendPaper.mock.calls[0].slice(1)).toEqual(['The Daily', ['me@acme.example']])
+  })
+})
+
+const edit = { headline: 'New words', standfirst: 'Under it', text: 'One.\n\nTwo\nlines.', forUs: 'Check it.', plain: false }
+
+describe('changing a paper before it goes out', () => {
+  let version = ''
+  const now = async () => (version = versionOf((await getIssue())!))
+  const act = async (body: object) => {
+    const res = await post({ version, to: options.readers, ...body })
+    await now()
+    return res
+  }
+  const order = async () => {
+    const { news: n } = toPaper((await getIssue())!)
+    return [n.lead, n.second, ...n.stories].map((r) => (r ? r.headline : null))
+  }
+  const html = async () => renderPaper(toPaper((await getIssue())!)).html
+
+  beforeEach(async () => {
+    writeNews.mockResolvedValue(full)
+    await post({ action: 'make', version: null })
+    await now()
+  })
+
+  it('takes new words, as text only', async () => {
+    expect((await act({ action: 'report', id: 'story-1', ...edit, headline: ' <b>New</b>\n words ', place: 'lead' })).status).toBe(200)
+    const { reports, edits, by } = (await getIssue())!
+    expect(reports[0]).toMatchObject({ headline: '<b>New</b> words', paragraphs: ['One.', 'Two lines.'], forUs: 'Check it.' })
+    expect([edits, by]).toEqual([1, 'ana@acme.example'])
+    expect(await html()).toContain('&lt;b&gt;New&lt;/b&gt; words')
+    expect((await act({ action: 'brief', id: 'brief-1', text: 'Shorter.' })).status).toBe(200)
+    expect(await html()).toContain('Shorter.')
+  })
+
+  it('lays the page out again when one is left out, and puts it back where it was', async () => {
+    await act({ action: 'out', id: 'story-1', out: true })
+    expect(await order()).toEqual(['Story 2', 'Story 3', 'Story 4'])
+    expect(await html()).not.toContain('Rates rose')
+    // It leads now, so its picture is printed wide
+    expect(printPicture.mock.calls).toEqual([[{ photo: 'https://img.example/1.jpg' }, 'lead', 'News']])
+    await act({ action: 'out', id: 'brief-1', out: true })
+    expect(await html()).not.toContain('A short one.')
+    await act({ action: 'out', id: 'story-1', out: false })
+    expect(await order()).toEqual(['Rates rose', 'Story 2', 'Story 3', 'Story 4'])
+  })
+
+  it('moves one to the front, and the others down', async () => {
+    await act({ action: 'report', id: 'story-4', ...edit, headline: 'Story 4', place: 'lead' })
+    expect(await order()).toEqual(['Story 4', 'Rates rose', 'Story 2', 'Story 3'])
+    expect((await getIssue())!.reports.map((r) => r.picture?.size)).toEqual(['lead', 'story', 'story', 'story'])
+    // Already inside, so it stays where it is
+    await act({ action: 'report', id: 'story-3', ...edit, headline: 'Story 3', place: 'inside' })
+    expect(await order()).toEqual(['Story 4', 'Rates rose', 'Story 2', 'Story 3'])
+    await act({ action: 'report', id: 'story-4', ...edit, headline: 'Story 4', place: 'inside' })
+    expect(await order()).toEqual(['Rates rose', 'Story 2', 'Story 4', 'Story 3'])
+  })
+
+  it('keeps the picture it has when the photo is gone, and prints none when asked', async () => {
+    printPicture.mockResolvedValue(null)
+    await act({ action: 'out', id: 'story-1', out: true })
+    expect(toPaper((await getIssue())!).news.lead?.picture?.png).toEqual(Buffer.from('story'))
+    await act({ action: 'report', id: 'story-2', ...edit, plain: true, place: 'lead' })
+    expect(toPaper((await getIssue())!).news.lead?.picture).toBeNull()
+  })
+
+  it('refuses a change to a paper that is not the one on the screen, and to an article that is not in it', async () => {
+    const old = version
+    await act({ action: 'out', id: 'story-1', out: true })
+    for (const body of [{ action: 'out', id: 'story-2', out: true }, { action: 'send', to: options.readers }, { action: 'make' }]) expect((await post({ ...body, version: old })).status).toBe(409)
+    expect((await act({ action: 'out', id: 'story-9', out: true })).status).toBe(409)
+    expect(sendPaper).not.toHaveBeenCalled()
+  })
+
+  it('does not write over what someone else did while a picture was printed', async () => {
+    printPicture.mockImplementationOnce(async (from: object, size: string) => {
+      const other = (await getIssue())!
+      await saveIssue({ ...other, edits: 7 })
+      return { png: Buffer.from(size), alt: 'A', credit: 'B', size, from }
+    })
+    expect((await act({ action: 'out', id: 'story-1', out: true })).status).toBe(409)
+    expect(await getIssue()).toMatchObject({ edits: 7, out: [] })
+  })
+
+  it.each([{ headline: ' ' }, { headline: 'x'.repeat(201) }, { text: 'x'.repeat(8001) }, { place: 'back' }])('refuses %o', async (bad) => {
+    expect((await act({ action: 'report', id: 'story-1', ...edit, place: 'lead', ...bad })).status).toBe(422)
+  })
+
+  it('is for Content Admins', async () => {
+    access.mockResolvedValue({ email: 'x@acme.example', role: 'user' })
+    for (const body of [{ action: 'send' }, { action: 'out', id: 'story-1', out: true }, { action: 'report', id: 'story-1', ...edit, place: 'lead' }]) expect((await act(body)).status).toBe(403)
+  })
+
+  it('sends the changed paper to every reader, once, and offers none of its news again', async () => {
+    await act({ action: 'out', id: 'story-1', out: true })
+    expect((await act({ action: 'send' })).status).toBe(200)
+    const [paper, , to, { once }] = sendPaper.mock.calls[0]
+    expect([paper.subject, to, once]).toEqual(['The Daily: Story 2', options.readers, (await getIssue())!.edition.day])
+    expect(await getTold()).toContain('https://news.example/1')
+    expect((await act({ action: 'send' })).status).toBe(409)
+    expect((await act({ action: 'out', id: 'story-2', out: true })).status).toBe(409)
+    expect((await act({ action: 'make' })).status).toBe(200)
+    // Another one can be made to try things, but the day has had its paper
+    expect((await act({ action: 'send' })).status).toBe(409)
+    expect(sendPaper).toHaveBeenCalledTimes(1)
+  })
+
+  it('can be sent again when it did not reach everyone', async () => {
+    sendPaper.mockResolvedValueOnce({ sent: true, recipients: ['ana@acme.example'], error: 'ben@acme.example: refused' })
+    const res = await act({ action: 'send' })
+    expect([res.status, (await res.json()).error]).toEqual([409, expect.stringContaining('ben@acme.example: refused')])
+    // Those who have it can't get another version of it
+    expect((await act({ action: 'out', id: 'story-2', out: true })).status).toBe(409)
+    expect((await act({ action: 'send' })).status).toBe(409)
+    expect((await act({ action: 'send', to: ['ben@acme.example'] })).status).toBe(200)
+    expect(sendPaper.mock.calls.map((c) => [c[0].subject, c[2]])).toEqual([['The Daily: Rates rose', options.readers], ['The Daily: Rates rose', ['ben@acme.example']]])
+    expect((await act({ action: 'send', to: [] })).status).toBe(409)
+  })
+
+  it('is open again when nobody got it', async () => {
+    sendPaper.mockResolvedValueOnce({ sent: false, recipients: [], error: 'Resend is down' })
+    expect((await act({ action: 'send' })).status).toBe(409)
+    expect(await getTold()).toEqual([])
+    expect((await act({ action: 'out', id: 'story-2', out: true })).status).toBe(200)
+    expect((await act({ action: 'send' })).status).toBe(200)
+  })
+
+  it('takes no change while it is being sent', async () => {
+    let during: Response | undefined
+    sendPaper.mockImplementationOnce(async (_paper, _name, to: string[]) => {
+      during = await post({ action: 'out', id: 'story-2', out: true, version: versionOf((await getIssue())!) })
+      return { sent: true, recipients: to }
+    })
+    expect((await act({ action: 'send' })).status).toBe(200)
+    expect(during!.status).toBe(409)
+    expect(await getIssue()).toMatchObject({ out: [], got: options.readers, partly: false })
+  })
+
+  it('lets one of two changes at the same moment through, and says so to the other', async () => {
+    const both = await Promise.all([post({ action: 'brief', id: 'brief-1', text: 'One.', version }), post({ action: 'brief', id: 'brief-1', text: 'Two.', version })])
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+  })
+
+  it('does not take the place of what someone changed while it was made', async () => {
+    writeNews.mockImplementationOnce(async () => {
+      await post({ action: 'brief', id: 'brief-1', text: 'Kept.', version })
+      return full
+    })
+    expect((await post({ action: 'make', version })).status).toBe(409)
+    expect((await getIssue())!.briefs[0].text).toBe('Kept.')
+  })
+
+  it('goes only to the readers the sender was asked about', async () => {
+    await saveOptions({ ...options, readers: [...options.readers, 'new@acme.example'] })
+    expect((await act({ action: 'send' })).status).toBe(409)
+    expect(sendPaper).not.toHaveBeenCalled()
+  })
+
+  it('does not send a paper with nothing in it', async () => {
+    for (const id of ['story-1', 'story-2', 'story-3', 'story-4', 'brief-1']) await act({ action: 'out', id, out: true })
+    expect((await act({ action: 'send' })).status).toBe(409)
+    expect(sendPaper).not.toHaveBeenCalled()
+  })
+
+  it('puts one back where it was, also when others moved', async () => {
+    await act({ action: 'out', id: 'story-1', out: true })
+    await act({ action: 'report', id: 'story-4', ...edit, headline: 'Story 4', place: 'lead' })
+    await act({ action: 'out', id: 'story-1', out: false })
+    expect(await order()).toEqual(['Rates rose', 'Story 4', 'Story 2', 'Story 3'])
+  })
+})
+
+describe('a paper that waits for its reviewer', () => {
+  const AGAIN = new Date('2026-12-31T05:30:00Z')
+  beforeEach(() => saveOptions({ ...options, reviewer: 'rae@acme.example' }))
+  const at = async (now: Date, body: object) => {
+    vi.useFakeTimers({ now, toFake: ['Date'] })
+    const res = await post({ version: versionOf((await getIssue())!), ...body })
+    vi.useRealTimers()
+    return res
+  }
+  const send = (now: Date) => at(now, { action: 'send', to: options.readers })
+
+  it('is made again for its own day, also in the evening before', async () => {
+    await saveOptions({ ...options, reviewer: 'rae@acme.example', timeZone: 'America/Los_Angeles' })
+    await sendDuePaper(ORIGIN, { now: MORNING })
+    const { edition } = (await getIssue())!
+    expect(edition.day).toBe('2026-12-31')
+    // Ten in the evening of the 30th there
+    expect((await at(new Date('2026-12-31T06:00:00Z'), { action: 'make' })).status).toBe(200)
+    expect((await getIssue())!.edition).toEqual(edition)
+    expect((await send(new Date('2026-12-31T06:10:00Z'))).status).toBe(200)
+    expect(await dayState('2026-12-31')).toBe('done')
+  })
+
+  it('never sends an older day than the last', async () => {
+    await makePaper({ day: '2026-12-30', from: new Date('2026-12-29T04:00:00Z'), to: new Date('2026-12-30T04:00:00Z'), span: 1 }, MORNING)
+    store.set('daily_paper_sent', '2026-12-31 held')
+    expect(await dayState('2026-12-30')).toBe('done')
+    expect((await send(MORNING)).status).toBe(409)
+    expect(store.get('daily_paper_sent')).toBe('2026-12-31 held')
+  })
+
+  it('waits too when the reviewer could not be told the second time', async () => {
+    sendNotice.mockResolvedValue({ sent: false, recipients: [], error: 'Resend is down' })
+    expect(await sendDuePaper(ORIGIN, { now: MORNING, last: true })).toMatchObject({ held: true, error: 'Resend is down' })
+    expect(await dayState('2026-12-31')).toBe('held')
+  })
+
+  it('takes only a reviewer who can open it', async () => {
+    const save = async (reviewer: string) => (await post({ action: 'save', options: { ...options, reviewer } })).status
+    expect([await save('rae@acme.example'), await save('ben@acme.example'), await save('')]).toEqual([200, 422, 200])
+  })
+
+  it('tells the reviewer and nobody else, and is not made twice', async () => {
+    expect(await sendDuePaper(ORIGIN, { now: MORNING })).toMatchObject({ sent: false, held: true })
+    expect(sendNotice.mock.calls).toEqual([[['rae@acme.example'], expect.objectContaining({ subject: 'Ready to review: The Daily: Rates rose', link: `${ORIGIN}/dashboard/publish/paper` })]])
+    expect(await sendDuePaper(ORIGIN, { now: AGAIN, last: true })).toMatchObject({ skipped: 'already sent' })
+    // Not even once a claim of that age has run out
+    expect(await sendDuePaper(ORIGIN, { now: new Date('2026-12-31T09:00:00Z'), last: true })).toMatchObject({ skipped: 'already sent' })
+    expect(sendPaper).not.toHaveBeenCalled()
+    expect(writeNews).toHaveBeenCalledTimes(1)
+  })
+
+  it('arrives at its hour when it is sent before, and at once when it is sent after', async () => {
+    await sendDuePaper(ORIGIN, { now: MORNING })
+    expect(await (await send(new Date('2026-12-31T06:10:00Z'))).json()).toMatchObject({ sent: options.readers, at: '2026-12-31T07:00:00.000Z' })
+    expect(await dayState('2026-12-31')).toBe('done')
+    await sendDuePaper(ORIGIN, { now: new Date('2027-01-01T05:20:00Z') })
+    expect(await (await send(new Date('2027-01-01T09:00:00Z'))).json()).toMatchObject({ at: null })
+  })
+
+  it('keeps waiting when sending fails, so the second run does not write over the changes', async () => {
+    await sendDuePaper(ORIGIN, { now: MORNING })
+    sendPaper.mockResolvedValueOnce({ sent: false, recipients: [], error: 'Resend is down' })
+    expect((await send(new Date('2026-12-31T05:25:00Z'))).status).toBe(409)
+    expect(await sendDuePaper(ORIGIN, { now: AGAIN, last: true })).toMatchObject({ skipped: 'already sent' })
+    expect((await send(AGAIN)).status).toBe(200)
+  })
+
+  it('covers a day that nobody sent in the next paper', async () => {
+    await sendDuePaper(ORIGIN, { now: new Date('2026-12-29T05:20:00Z') })
+    await send(new Date('2026-12-29T06:00:00Z'))
+    await sendDuePaper(ORIGIN, { now: new Date('2026-12-30T05:20:00Z') })
+    await sendDuePaper(ORIGIN, { now: MORNING })
+    expect(readWork.mock.lastCall![0]).toMatchObject({ from: new Date('2026-12-29T04:00:00Z'), span: 2 })
+  })
+
+  it('tries again when the reviewer could not be told, and tells only them of a problem', async () => {
+    sendNotice.mockResolvedValueOnce({ sent: false, recipients: [], error: 'Resend is down' })
+    expect(await sendDuePaper(ORIGIN, { now: MORNING })).toMatchObject({ error: 'Resend is down' })
+    writeNews.mockRejectedValue(new Error('down'))
+    await sendDuePaper(ORIGIN, { now: AGAIN, last: true })
+    expect(sendNotice.mock.lastCall).toEqual([['rae@acme.example'], expect.objectContaining({ subject: 'No paper today' })])
   })
 })
 

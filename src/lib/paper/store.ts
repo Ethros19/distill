@@ -1,7 +1,8 @@
-import { eq, inArray, lt, notLike, or } from 'drizzle-orm'
+import { and, eq, inArray, like, lt, or } from 'drizzle-orm'
 import { db } from '../db'
 import { settings } from '../schema'
 import { deleteSecretSetting, getSecretSetting, setSecretSetting } from '../secrets'
+import { versionOf, type Issue } from './issue'
 import { PaperOptionsSchema, type PaperOptions } from './options'
 import type { Printed } from './render'
 
@@ -53,21 +54,29 @@ export async function saveSource(address: string, key?: string): Promise<void> {
   else await db.delete(settings).where(inArray(settings.key, [SOURCE]))
 }
 
-export interface Saved extends Printed {
-  day: string
-  madeAt: string
-  /** The articles in it */
-  urls: string[]
+/** Its version comes first, on a line of its own, so that the database can compare it */
+const written = (issue: Issue) =>
+  `${versionOf(issue)}\n${JSON.stringify({ ...issue, line: issue.line?.toString('base64'), reports: issue.reports.map((r) => ({ ...r, picture: r.picture && { ...r.picture, png: r.picture.png.toString('base64') } })) })}`
+
+export const saveIssue = (issue: Issue) => put(LAST, written(issue))
+
+/** Saves it over this version only. False when someone else was first. */
+export async function replaceIssue(version: string, issue: Issue): Promise<boolean> {
+  const saved = await db
+    .update(settings)
+    .set({ value: written(issue), updatedAt: new Date() })
+    .where(and(eq(settings.key, LAST), like(settings.value, `${version}\n%`)))
+    .returning({ key: settings.key })
+  return saved.length > 0
 }
 
-export const saveLast = ({ pictures, ...paper }: Saved) => put(LAST, JSON.stringify({ ...paper, pictures: pictures.map(({ id, png }) => ({ id, png: png.toString('base64') })) }))
-
-export async function getLast(): Promise<Saved | null> {
-  const saved = await get(LAST)
-  if (!saved) return null
+/** The last paper that was made. Null too for one from before papers were kept in parts. */
+export async function getIssue(): Promise<Issue | null> {
   try {
-    const { pictures, ...paper } = JSON.parse(saved)
-    return { ...paper, pictures: pictures.map(({ id, png }: { id: string; png: string }) => ({ id, png: Buffer.from(png, 'base64') })) }
+    const saved = (await get(LAST)) ?? 'null'
+    const issue = JSON.parse(saved.slice(saved.indexOf('\n') + 1))
+    if (!Array.isArray(issue?.reports)) return null
+    return { ...issue, line: issue.line ? Buffer.from(issue.line, 'base64') : null, reports: issue.reports.map((r: { picture: { png: string } | null }) => ({ ...r, picture: r.picture && { ...r.picture, png: Buffer.from(r.picture.png, 'base64') } })) }
   } catch {
     return null
   }
@@ -89,20 +98,33 @@ export const addTold = async (urls: string[]) => put(TOLD, JSON.stringify([...ne
 /** Longer than a run can last, so a claim this old is from one that was cut off */
 const CLAIM_LASTS = 10 * 60 * 1000
 
-/** True for one caller at a time, and for none once the day is done: Vercel can call a job twice */
-export async function claimDay(day: string, now: Date): Promise<boolean> {
+/** Such a day waits for a person */
+const HELD = 'held'
+
+/** True for one caller at a time, and for none once the day or a later one is done: Vercel can call a job twice. held: also takes a day that waits for a person. */
+export async function claimDay(day: string, now: Date, held = false): Promise<boolean> {
   const value = `${day} ${now.toISOString()}`
   const cutOff = `${day} ${new Date(now.getTime() - CLAIM_LASTS).toISOString()}`
   const claimed = await db
     .insert(settings)
     .values({ key: SENT, value })
-    // "done" sorts after every time
-    .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() }, setWhere: or(notLike(settings.value, `${day} %`), lt(settings.value, cutOff)) })
+    // Every earlier day sorts before it. "done" and "held" sort after every time.
+    .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() }, setWhere: or(lt(settings.value, cutOff), ...(held ? [eq(settings.value, `${day} ${HELD}`)] : [])) })
     .returning({ key: settings.key })
   return claimed.length > 0
 }
 
 export const releaseDay = async (): Promise<void> => void (await db.delete(settings).where(eq(settings.key, SENT)))
+
+/** Made, but nobody gets it until a person sends it */
+export const holdDay = (day: string): Promise<void> => put(SENT, `${day} ${HELD}`)
+
+export type DayState = 'done' | 'held' | 'open'
+/** done: also when a later day is under way, because papers don't go back in time */
+export async function dayState(day: string): Promise<DayState> {
+  const value = (await get(SENT)) ?? ''
+  return value === `${day} done` || value.slice(0, day.length) > day ? 'done' : value === `${day} ${HELD}` ? 'held' : 'open'
+}
 
 /** Everyone has it. The next paper starts where this one ended. */
 export async function finishDay(day: string, to: Date): Promise<void> {

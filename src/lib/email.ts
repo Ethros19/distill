@@ -129,7 +129,7 @@ const PAUSE = 600
  * once: the day it is for, so asking twice can't send it twice. Without it, it
  * is a test. Never throws.
  */
-export async function sendPaper({ subject, html, pictures }: Printed, name: string, to: string[], { at, once }: { at?: Date; once?: string } = {}): Promise<SendResult> {
+export async function sendPaper({ subject, html, pictures }: Omit<Printed, 'articles'>, name: string, to: string[], { at, once }: { at?: Date; once?: string } = {}): Promise<SendResult> {
   const recipients: string[] = []
   const errors: string[] = []
   try {

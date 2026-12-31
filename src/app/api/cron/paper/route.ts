@@ -13,6 +13,6 @@ export async function GET(request: NextRequest) {
   if (!hasBearer(request, process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
-  const { sent, recipients, skipped, error } = await sendDuePaper(appUrl() ?? request.nextUrl.origin, { last: request.headers.get('x-vercel-cron-schedule') !== FIRST })
-  return NextResponse.json({ sent, recipients: recipients.length, skipped, error }, { status: error && !sent ? 500 : 200 })
+  const { sent, recipients, skipped, held, error } = await sendDuePaper(appUrl() ?? request.nextUrl.origin, { last: request.headers.get('x-vercel-cron-schedule') !== FIRST })
+  return NextResponse.json({ sent, recipients: recipients.length, skipped, held, error }, { status: error && !sent ? 500 : 200 })
 }

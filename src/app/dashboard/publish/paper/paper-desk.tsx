@@ -3,10 +3,15 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { DAYS, daysLabel, hourLabel, type PaperOptions } from '@/lib/paper/options'
-import { DELETE, FIELD, PRIMARY, SECONDARY, type Act } from '../act'
+import { DELETE, FIELD, PRIMARY, SECONDARY, people, type Act } from '../act'
+import { Ask } from '../ask'
 import { Note } from '../note'
 import { Section } from '../section'
+import { SentAt } from '../sent/sent-at'
 import { post, useAct } from '../use-act'
+import { useKept } from '../use-kept'
+import { EditArticle, isChanged, type Edit } from './edit-article'
+import { ProofPage, type Proof } from './proof'
 
 const LABEL = 'block text-xs font-medium text-dim'
 const PANEL = 'space-y-4 rounded-xl border border-edge bg-panel p-5'
@@ -19,10 +24,14 @@ const emails = (text: string) => text.split(/[\s,;]+/).filter(Boolean)
 interface Props {
   options: PaperOptions
   figures: { address: string; hasKey: boolean }
-  last: { html: string; madeAt: string; subject: string } | null
+  proof: Proof | null
+  /** The company's short name */
+  company: string
   /** The states that can be shown as waiting */
   states: string[]
   zones: string[]
+  /** Who can review it */
+  admins: string[]
   yourEmail: string
   canConnect: boolean
 }
@@ -36,12 +45,17 @@ function Choice({ on, onChange, disabled, children }: { on: boolean; onChange: (
   )
 }
 
-function Options({ saved, states, zones, act }: { saved: PaperOptions; states: string[]; zones: string[]; act: Act }) {
+/** When the paper is made, on a clock there */
+const madeAround = (timeZone: string) => new Date(`${new Date().toISOString().slice(0, 10)}T05:00:00Z`).toLocaleTimeString('en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).replace(':00', '')
+
+/** waits: a paper is waiting to be sent by hand */
+function Options({ saved, waits, states, zones, admins, yourEmail, act }: { saved: PaperOptions; waits: boolean; states: string[]; zones: string[]; admins: string[]; yourEmail: string; act: Act }) {
   const [options, setOptions] = useState(saved)
   const [readers, setReaders] = useState(saved.readers.join('\n'))
   const set = (part: Partial<PaperOptions>) => setOptions({ ...options, ...part })
   const flip = <T,>(all: T[], one: T) => (all.includes(one) ? all.filter((x) => x !== one) : [...all, one])
-  const next = { ...options, readers: emails(readers) }
+  const [reviewed, setReviewed] = useState(Boolean(saved.reviewer))
+  const next = { ...options, readers: emails(readers), reviewer: reviewed ? options.reviewer : '' }
   const changed = JSON.stringify({ ...next, days: [...next.days].sort() }) !== JSON.stringify(saved)
   const { busy } = act
 
@@ -49,17 +63,44 @@ function Options({ saved, states, zones, act }: { saved: PaperOptions; states: s
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        void act.run('options', { action: 'save', options: next }, next.on ? `Saved. The next one goes out at ${hourLabel(next.hour)}.` : 'Saved.')
+        void act.run('options', { action: 'save', options: next }, !next.on ? 'Saved.' : next.reviewer ? `Saved. Each paper now waits until someone sends it.` : `Saved. The next one goes out at ${hourLabel(next.hour)}.${waits ? ' The one that waits is still yours to send.' : ''}`)
       }}
       className={PANEL}
     >
       <label className="flex items-start gap-3">
-        <input type="checkbox" checked={options.on} onChange={(e) => set({ on: e.target.checked })} disabled={busy} className="mt-0.5 h-4 w-4 accent-accent" />
+        <input type="checkbox" checked={options.on} onChange={(e) => set({ on: e.target.checked })} disabled={busy} className="mt-0.5 h-4 w-4 shrink-0 accent-accent" />
         <span>
           <span className={TITLE}>Send it every paper day</span>
-          <span className="block text-xs text-dim">{saved.on ? `On: ${daysLabel(saved.days)} at ${hourLabel(saved.hour)}.` : 'Off. Nobody gets it until you turn this on and save.'}</span>
+          <span className="block text-xs text-dim">{saved.on ? `On: ${daysLabel(saved.days)} at ${hourLabel(saved.hour)}${saved.reviewer ? ', once someone has sent it' : ''}.` : 'Off. Nobody gets it until you turn this on and save.'}</span>
         </span>
       </label>
+      <div>
+        <label className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            checked={reviewed}
+            onChange={(e) => {
+              setReviewed(e.target.checked)
+              if (e.target.checked && !options.reviewer) set({ reviewer: yourEmail })
+            }}
+            disabled={busy}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
+          />
+          <span>
+            <span className={TITLE}>Review it before it goes out</span>
+            <span className="block text-xs text-dim">It is made at about {madeAround(options.timeZone)}. Its reviewer gets an email then, and nobody else gets the paper until an admin sends it from this page.</span>
+          </span>
+        </label>
+        {reviewed && (
+          <label className={`${LABEL} mt-3 pl-7`}>
+            Reviewer
+            <select value={options.reviewer} onChange={(e) => set({ reviewer: e.target.value })} className={`${FIELD} mt-1 block w-full font-normal`}>
+              {[...new Set([options.reviewer, ...admins])].map((a) => <option key={a} value={a}>{a}</option>)}
+            </select>
+            <span className="mt-1 block font-normal">If nobody sends it, the next paper covers that day too.</span>
+          </label>
+        )}
+      </div>
       <label className={LABEL}>
         Name
         <input value={options.name} onChange={(e) => set({ name: e.target.value })} maxLength={40} required className={`${FIELD} mt-1 block w-full font-normal`} />
@@ -152,54 +193,169 @@ function Figures({ saved, act }: { saved: Props['figures']; act: Act }) {
   )
 }
 
-function SendTest({ yourEmail, act }: { yourEmail: string; act: Act }) {
+type Step = 'send' | 'test' | 'make'
+
+/** What can be done with the paper on the right, each with its own last question */
+function Steps({ proof, unsaved, options, yourEmail, act }: { proof: Proof | null; unsaved: string[]; options: PaperOptions; yourEmail: string; act: Act }) {
+  const [step, setStep] = useState<Step | null>(null)
   const [to, setTo] = useState(yourEmail)
+  /** Looked at when the question is asked */
+  const [early, setEarly] = useState(false)
+  const { busy, doing } = act
+  const making = busy && doing === 'make'
+  const readers = proof?.to.length ?? 0
+  const canSend = proof !== null && (Boolean(proof.sentAt) || !proof.gone) && readers > 0
+  const notIn = unsaved.length > 0 && <strong className="mb-2 block font-medium">What you changed in {unsaved.map((u) => `“${u}”`).join(' and ')} isn&apos;t saved, so it is not in the paper.</strong>
+  const cancel = <button type="button" onClick={() => setStep(null)} disabled={busy} className={SECONDARY}>Cancel</button>
+  const run = async (at: Step, body: object, done: string) => {
+    if (await act.run(at, body, done)) setStep(null)
+  }
+  const make = () => run('make', { action: 'make', version: proof?.version ?? null }, 'Here is the new paper. Nobody has been sent it.')
+
+  if (making) return <p role="status" className="text-sm text-dim">Reading the articles and writing. This takes a minute or two.</p>
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        void act.run('test', { action: 'test', to: emails(to) }, `Sent to ${emails(to).join(', ')}.`)
-      }}
-      className="flex min-w-0 flex-1 flex-wrap items-end gap-2"
-    >
-      <label className={`${LABEL} min-w-48 flex-1`}>
-        Send this one as a test to
-        <input value={to} onChange={(e) => setTo(e.target.value)} className={`${FIELD} mt-1 block w-full font-normal`} />
-      </label>
-      <button type="submit" disabled={act.busy || !to.trim()} className={SECONDARY}>{act.busy && act.doing === 'test' ? 'Sending\u2026' : 'Send test'}</button>
-    </form>
+    <>
+      {step === null && (
+        <div className="flex flex-wrap gap-2">
+          {canSend && (
+            <button
+              type="button"
+              onClick={() => {
+                setEarly(new Date(proof.arrives) > new Date())
+                setStep('send')
+              }}
+              disabled={busy}
+              className={PRIMARY}
+            >
+              Send to {people(readers)}
+            </button>
+          )}
+          {proof && <button type="button" onClick={() => setStep('test')} disabled={busy} className={SECONDARY}>Send a test</button>}
+          {/* Only asks when there is work to lose */}
+          <button type="button" onClick={() => ((proof?.by && !proof.sentAt) || unsaved.length > 0 ? setStep('make') : make())} disabled={busy} className={proof ? SECONDARY : PRIMARY}>{proof ? 'Make a new one' : 'Make one now'}</button>
+        </div>
+      )}
+      {step === 'send' && proof && (
+        <Ask question={<>{notIn}Send this paper to {proof.to.join(', ')}? It arrives {early ? `at ${hourLabel(options.hour)}` : 'right away'}. You can&apos;t undo it.</>}>
+          <button type="button" onClick={() => run('send', { action: 'send', version: proof.version, to: proof.to }, early ? `Sent. It arrives at ${hourLabel(options.hour)}.` : 'Sent.')} disabled={busy} className={PRIMARY}>{busy && doing === 'send' ? 'Sending\u2026' : `Send to ${people(readers)}`}</button>
+          {cancel}
+        </Ask>
+      )}
+      {step === 'make' && (
+        <Ask question="Make a new paper? The changes to this one are lost.">
+          <button type="button" onClick={make} disabled={busy} className={PRIMARY}>Make a new one</button>
+          {cancel}
+        </Ask>
+      )}
+      {step === 'test' && (
+        <Ask
+          question={
+            <label className="block">
+              {notIn}
+              Send a test to
+              <input value={to} onChange={(e) => setTo(e.target.value)} className={`${FIELD} mt-1 block w-full`} />
+              <span className="mt-1 block text-xs text-dim">Only these addresses get it. Separate them with commas.</span>
+            </label>
+          }
+        >
+          <button type="button" onClick={() => run('test', { action: 'test', to: emails(to) }, `Test sent to ${emails(to).join(', ')}.`)} disabled={busy || !to.trim()} className={PRIMARY}>{busy && doing === 'test' ? 'Sending\u2026' : 'Send test'}</button>
+          {cancel}
+        </Ask>
+      )}
+    </>
   )
 }
 
-/** The daily paper: what it is, who gets it, and the last one that was made */
-export function PaperDesk({ options, figures, last, states, zones, yourEmail, canConnect }: Props) {
+function stateOf({ sentAt, arrives, to, gone, waits }: Proof): string {
+  if (sentAt) return to.length > 0 ? `Not everyone has it: ${to.join(', ')} ${to.length === 1 ? 'is' : 'are'} missing. Sent` : arrives > sentAt ? 'Sent, to arrive' : 'Sent'
+  if (gone) return 'Not sent. Another paper for this day has already gone out'
+  return waits ? 'Waiting for your review' : 'Not sent'
+}
+
+/** The daily paper: what it is, who gets it, and the last one that was made, to change and send */
+export function PaperDesk({ options, figures, proof, company, states, zones, yourEmail, admins, canConnect }: Props) {
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
-  const act = useAct((body) => post('/api/settings/paper', body), () => startRefresh(() => router.refresh()), refreshing)
-  const making = act.busy && act.doing === 'make'
+  const refresh = () => startRefresh(() => router.refresh())
+  const send = (body: object) =>
+    post('/api/settings/paper', body).catch((e) => {
+      // Someone else may have changed it: show what is there now
+      refresh()
+      throw e
+    })
+  const act = useAct(send, refresh, refreshing)
+  const [picked, setPicked] = useState<string | null>(null)
+  const open = proof && !proof.sentAt ? proof : null
+  const inPaper = open?.articles.filter((a) => !a.out) ?? []
+  const article = inPaper.find((a) => a.id === picked)
+  const out = open?.articles.filter((a) => a.out) ?? []
+  /** By article. They stay until they are saved, whatever else changes in the paper. */
+  const [edits, setEdits] = useKept<Record<string, Edit>>(`paper/${open?.madeAt}`, {})
+  const forget = (id: string) => setEdits(Object.fromEntries(Object.entries(edits).filter(([other]) => other !== id)))
+  const unsaved = inPaper.filter((a) => isChanged(a, edits[a.id])).map((a) => a.headline)
+  /** The one that was saved, until the page has caught up with it */
+  const [saved, setSaved] = useState<{ id: string; version: string } | null>(null)
+  if (saved && saved.version !== open?.version) {
+    setSaved(null)
+    forget(saved.id)
+  }
 
   return (
     <Section titleId="paper-title" title="Daily paper" help="A morning email for your own team, laid out like a newspaper: the news from your feeds, what your team finished, and what waits for you. It never goes to your readers or on your web page.">
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <div className="space-y-6">
-          <Options key={JSON.stringify(options)} saved={options} states={states} zones={zones} act={act} />
-          {canConnect && <Figures key={figures.address} saved={figures} act={act} />}
+          {article && open && (
+            <EditArticle
+              key={`${open.madeAt}/${article.id}`}
+              article={article}
+              edit={edits[article.id]}
+              set={(part) => setEdits({ ...edits, [article.id]: { ...edits[article.id], ...part } })}
+              undo={() => forget(article.id)}
+              saved={() => setSaved({ id: article.id, version: open.version })}
+              places={Math.min(3, inPaper.filter((a) => a.kind === 'report').length)}
+              version={open.version}
+              company={company}
+              act={act}
+              close={() => setPicked(null)}
+            />
+          )}
+          {/* Kept, so that what was typed is still there afterwards */}
+          <div className={article ? 'hidden' : 'space-y-6'}>
+            <Options key={JSON.stringify(options)} saved={options} waits={Boolean(proof?.waits)} states={states} zones={zones} admins={admins} yourEmail={yourEmail} act={act} />
+            {canConnect && <Figures key={figures.address} saved={figures} act={act} />}
+          </div>
         </div>
         <section aria-label="The last paper" className="overflow-hidden rounded-xl border border-edge bg-panel lg:sticky lg:top-28">
           <div className="space-y-3 border-b border-edge px-4 py-3">
-            <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-              <div className="space-y-1.5">
-                <p className="text-xs text-dim">{last ? <>Made <time dateTime={last.madeAt} suppressHydrationWarning>{new Date(last.madeAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</time></> : 'No paper yet'}</p>
-                <button onClick={() => act.run('make', { action: 'make' }, 'Here is today\u2019s paper. Nobody has been sent it.')} disabled={act.busy} className={last ? SECONDARY : PRIMARY}>{making ? 'Making it\u2026' : last ? 'Make a new one' : 'Make one now'}</button>
+            {proof && (
+              <div>
+                <p className="text-sm font-medium text-ink">{proof.date}</p>
+                <p className="text-xs text-dim">
+                  {stateOf(proof)}{proof.sentAt && <> <SentAt at={proof.arrives > proof.sentAt ? proof.arrives : proof.sentAt} time /></>}. Made <SentAt at={proof.madeAt} time />{proof.by && <>, changed by {proof.by}</>}.
+                </p>
               </div>
-              {last && <SendTest yourEmail={yourEmail} act={act} />}
-            </div>
-            {making && <p role="status" className="text-sm text-dim">Reading the articles and writing. This takes a minute or two.</p>}
-            <Note note={act.note} at="make" />
-            <Note note={act.note} at="test" />
+            )}
+            <Steps proof={proof} unsaved={unsaved} options={options} yourEmail={yourEmail} act={act} />
+            {(['send', 'test', 'make'] as const).map((at) => <Note key={at} note={act.note} at={at} />)}
+            {!act.note?.bad && <Note note={act.note} at="out" />}
+            {open && open.articles.length > 0 && <p className="text-sm text-dim">Click an article to change it, move it or leave it out.</p>}
+            {open && open.noRoom.length > 0 && <p role="status" className="rounded-lg bg-sig-high/10 px-3 py-2 text-sm text-ink">Too long for one email, so this is not in it: {open.noRoom.join('; ')}. Shorten or leave out another article to make room.</p>}
+            {open && out.length > 0 && (
+              <div>
+                <h4 className="text-xs font-medium text-ink">Left out</h4>
+                <ul className="mt-1 max-h-32 space-y-1 overflow-y-auto">
+                  {out.map((a) => (
+                    <li key={a.id} className="flex items-center justify-between gap-4">
+                      <span className="min-w-0 truncate text-sm text-dim">{a.headline}</span>
+                      <button type="button" disabled={act.busy} onClick={() => act.run('out', { action: 'out', version: open.version, id: a.id, out: false }, 'Back in the paper.')} aria-label={`Put back “${a.headline}”`} className={`${SECONDARY} shrink-0 px-3 py-1`}>Put back</button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
-          {last ? (
-            <iframe title={last.subject} sandbox="" srcDoc={last.html} className="block h-[75vh] w-full bg-[#e9e4d6] lg:h-[calc(100vh-16rem)] lg:min-h-96" />
+          {proof ? (
+            <ProofPage key={proof.madeAt} proof={proof} picked={article?.id ?? null} pick={open && !act.busy ? setPicked : null} />
           ) : (
             <p className="p-8 text-center text-sm text-dim">Make one to see how it looks. It is only sent when you say so.</p>
           )}

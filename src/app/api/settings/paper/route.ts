@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
+import { contentAdmins } from '@/lib/admins'
 import { getAccess } from '@/lib/auth'
 import { sendPaper } from '@/lib/email'
 import { LLMError } from '@/lib/llm/errors'
 import { TestAction } from '@/lib/newsletter-actions'
-import { PaperError, makeNow } from '@/lib/paper/make'
-import { PaperOptionsSchema } from '@/lib/paper/options'
-import { getLast, getOptions, getSource, saveOptions, saveSource } from '@/lib/paper/store'
+import { PLACES, place, takeOut, toPaper, toParagraphs, type Issue } from '@/lib/paper/issue'
+import { PaperError, changeIssue, makeNow, sendByHand } from '@/lib/paper/make'
+import { MAX_READERS, PaperOptionsSchema } from '@/lib/paper/options'
+import { renderPaper } from '@/lib/paper/render'
+import { getIssue, getOptions, getSource, saveOptions, saveSource } from '@/lib/paper/store'
 import { TickerError, readTicker } from '@/lib/paper/ticker'
 import { editionNow } from '@/lib/paper/when'
 import { hasRole } from '@/lib/permissions'
@@ -16,6 +19,10 @@ import { SecretsNotConfiguredError } from '@/lib/secrets'
 /** Reading the articles and writing takes a minute or two */
 export const maxDuration = 300
 
+/** The paper the person saw, and the article in it */
+const Article = { version: z.string().max(80), id: z.string().max(40) }
+const line = (max: number, tooLong: string) => z.string().transform((t) => t.replace(/\s+/g, ' ').trim()).pipe(z.string().max(max, tooLong))
+
 const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('save'), options: PaperOptionsSchema }),
   z.object({
@@ -24,7 +31,20 @@ const Schema = z.discriminatedUnion('action', [
     /** Left out to keep the saved one */
     key: z.string().trim().min(1).max(500).regex(/^[\x21-\x7e]+$/, 'The key has a space or a character that can’t be sent.').optional(),
   }),
-  z.object({ action: z.literal('make') }),
+  z.object({ action: z.literal('make'), version: Article.version.nullable() }),
+  z.object({
+    action: z.literal('report'),
+    ...Article,
+    headline: line(200, 'Keep the headline under 200 characters.').refine(Boolean, 'Give it a headline.'),
+    standfirst: line(400, 'Keep the line under the headline under 400 characters.'),
+    text: z.string().max(8000, 'Keep the story under 8,000 characters.').transform(toParagraphs),
+    forUs: line(1000, 'Keep what it means for you under 1,000 characters.'),
+    plain: z.boolean(),
+    place: z.enum(PLACES),
+  }),
+  z.object({ action: z.literal('brief'), ...Article, text: line(500, 'Keep it under 500 characters.').refine(Boolean, 'Write something, or leave it out.') }),
+  z.object({ action: z.literal('out'), ...Article, out: z.boolean() }),
+  z.object({ action: z.literal('send'), version: Article.version, to: z.array(z.string().max(254)).max(MAX_READERS) }),
   TestAction,
 ])
 
@@ -35,10 +55,20 @@ export async function POST(request: NextRequest) {
   const parsed = Schema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 422 })
   const body = parsed.data
+  /** One article in the paper, changed */
+  const change = async (version: string, id: string, how: (issue: Issue) => Issue) => {
+    await changeIssue(version, access.name || access.email, (issue) => {
+      if (![...issue.reports, ...issue.briefs].some((a) => a.id === id)) throw new PaperError('That article isn’t in this paper.')
+      return how(issue)
+    })
+    return NextResponse.json({ ok: true })
+  }
   try {
     switch (body.action) {
       case 'save':
         if (body.options.on && body.options.readers.length === 0) return NextResponse.json({ error: 'Add at least one reader first.' }, { status: 422 })
+        // Anyone else can't open the page it is sent from
+        if (body.options.reviewer && !(await contentAdmins()).some((a) => a.toLowerCase() === body.options.reviewer)) return NextResponse.json({ error: 'The reviewer has to be a Content Admin in Distill, to be able to open the paper.' }, { status: 422 })
         await saveOptions(body.options)
         return NextResponse.json({ ok: true })
       case 'figures': {
@@ -52,12 +82,24 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ figures: ticker.figures.length })
       }
       case 'make':
-        await makeNow()
+        await makeNow(body.version)
         return NextResponse.json({ ok: true })
+      case 'report': {
+        const { version, id, headline, standfirst, text: paragraphs, forUs, plain, place: to } = body
+        return await change(version, id, (issue) => place({ ...issue, reports: issue.reports.map((r) => (r.id === id ? { ...r, headline, standfirst, paragraphs, forUs, plain } : r)) }, id, to))
+      }
+      case 'brief':
+        return await change(body.version, body.id, (issue) => ({ ...issue, briefs: issue.briefs.map((b) => (b.id === body.id ? { ...b, text: body.text } : b)) }))
+      case 'out':
+        return await change(body.version, body.id, (issue) => takeOut(issue, body.id, body.out))
+      case 'send': {
+        const { recipients, at } = await sendByHand(body.version, body.to)
+        return NextResponse.json({ sent: recipients, at })
+      }
       case 'test': {
-        const [paper, options] = await Promise.all([getLast(), getOptions()])
-        if (!paper) return NextResponse.json({ error: 'Make a paper first.' }, { status: 409 })
-        const { recipients, error } = await sendPaper(paper, options.name, [...new Set(body.to)])
+        const [issue, options] = await Promise.all([getIssue(), getOptions()])
+        if (!issue) return NextResponse.json({ error: 'Make a paper first.' }, { status: 409 })
+        const { recipients, error } = await sendPaper(renderPaper(toPaper(issue)), options.name, [...new Set(body.to)])
         return error ? NextResponse.json({ error }, { status: 502 }) : NextResponse.json({ sent: recipients })
       }
     }

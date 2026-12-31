@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { Resend, type Contact, type ErrorResponse } from 'resend'
 import { appUrl } from './app-url'
-import { authUsers, members } from './auth-schema'
+import { contentAdmins } from './admins'
 import { getWorkspaceProfile, publicAbout } from './company-config'
 import { db } from './db'
 import { FIRST_NAME, NO_NAME, UNSUBSCRIBE, esc } from './digest'
@@ -721,7 +721,7 @@ export async function askForTopic(run: Synthesis, origin: string): Promise<{ sta
     if (!(await read(SEGMENT))[SEGMENT]) return { status: 'off' }
     await beginWeek(run)
     const topics = run.overview?.newsletter?.topics ?? []
-    const notice = await sendNotice(await reviewers(), {
+    const notice = await sendNotice(await contentAdmins(), {
       subject: "Choose this week's newsletter topic",
       lines: [
         topics.length > 0 ? "Distill read this week's news and has some ideas. Pick one, or type your own, and Distill writes the issue for you to review." : "Pick what this week's issue is about, and Distill writes it for you to review.",
@@ -772,15 +772,6 @@ export async function getWeek(): Promise<Week | null> {
   }
 }
 
-async function reviewers(): Promise<string[]> {
-  const rows = await db
-    .select({ email: authUsers.email })
-    .from(members)
-    .innerJoin(authUsers, eq(authUsers.id, members.userId))
-    .where(inArray(members.role, ['accountAdmin', 'contentAdmin']))
-  return rows.map((r) => r.email)
-}
-
 /** After the weekly run: make the draft and tell the people who can approve it. Never sends the newsletter, never throws. */
 export async function prepareNewsletter(run: Synthesis, letter: Letter, origin: string): Promise<{ status: 'off' | 'ready' | 'failed'; error?: string }> {
   const base = appUrl() ?? origin
@@ -791,7 +782,7 @@ export async function prepareNewsletter(run: Synthesis, letter: Letter, origin: 
     // First, so the page shows this week also when Resend can't take the draft now
     await beginWeek(run)
     const { readers } = await saveDraft(run, letter)
-    const notice = await sendNotice(await reviewers(), {
+    const notice = await sendNotice(await contentAdmins(), {
       subject: `Ready to review: ${letter.subject}`,
       lines: ["This week's newsletter is written. Nobody gets it until you or another admin sends it.", `It would go to ${readers} ${readers === 1 ? 'person' : 'people'}.`],
       link,
@@ -801,7 +792,7 @@ export async function prepareNewsletter(run: Synthesis, letter: Letter, origin: 
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'Unknown error'
     console.error('[newsletter] draft not made:', reason)
-    await sendNotice(await reviewers().catch(() => []), {
+    await sendNotice(await contentAdmins().catch(() => []), {
       subject: "This week's newsletter needs your help",
       lines: ["Distill couldn't prepare this week's newsletter for review, so nothing was sent.", reason],
       link,

@@ -26,6 +26,7 @@ What counts as sensitive in Distill, and what must stay true. `/security-gate` r
 - **Must hold:**
   - Signals is internal: customer names, calls and evidence never reach the newsletter, the public page or LinkedIn posts
   - The daily paper is internal too. It goes only to the addresses entered on its page, and security work that isn't finished is counted, never described or sent to the AI. It is known by its label or by words in its title
+  - With a reviewer set, a made paper reaches nobody but the reviewer until a Content Admin sends it. Only the version on the sender's screen can be sent, and a sent paper can't be changed
   - Each person gets their own copy, so addresses stay private
   - It can't send twice or to people who opted out. Tests go only to the addresses given
   - Text from inputs or the AI is escaped before it goes into HTML
@@ -49,6 +50,7 @@ What counts as sensitive in Distill, and what must stay true. `/security-gate` r
   - An address supplied by a user or a feed can't make the server fetch private or internal addresses. Check it with `isOutside` right before the fetch, and again at each redirect
   - Database access goes through Drizzle, with no SQL built from strings
   - Anything shown with `dangerouslySetInnerHTML` is sanitised first
+  - Emails are shown in a sandboxed frame that never allows scripts
 
 ## AI
 
@@ -56,7 +58,7 @@ What counts as sensitive in Distill, and what must stay true. `/security-gate` r
 - **Must hold:**
   - Inputs are data: text in a call, email or article can't give the AI instructions that change what the app does
   - AI output is validated before it is stored, and links in it are checked before they are shown
-  - AI output alone never sends, publishes or deletes anything. The daily paper goes out without a review because an admin turned it on, and never outside the company's own list
+  - AI output alone never sends, publishes or deletes anything. The daily paper goes out without a review only when an admin turned it on and set no reviewer, and never outside the company's own list
 
 ## Not applicable
 

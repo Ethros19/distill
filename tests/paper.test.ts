@@ -442,6 +442,15 @@ describe('the page', () => {
     values.forEach((v, i) => expect(Math.abs(dark(i) - (top ? 1 - v / top : 1))).toBeLessThan(0.1))
   })
 
+  it('marks the articles for the screen only, and says which are in it', () => {
+    const named = { ...paper, news: { lead: { ...paper.news.lead!, id: 'story-1' }, second: null, stories: [{ ...story, id: 'story-2' }], also: [{ ...paper.news.also[0], id: 'brief-1' }] } }
+    const marked = (html: string) => new Set([...html.matchAll(/data-article="([^"]+)"/g)].map((m) => m[1]))
+    expect([...marked(renderPaper(named, { marks: true }).html)].sort()).toEqual(['brief-1', 'story-1', 'story-2'])
+    expect(renderPaper(named)).toMatchObject({ html: expect.not.stringContaining('data-article'), articles: ['story-1', 'story-2', 'brief-1'] })
+    const long = { ...named.news.stories[0], paragraphs: ['word '.repeat(25_000)] }
+    expect(renderPaper({ ...named, news: { ...named.news, stories: [long] } }).articles).not.toContain('story-2')
+  })
+
   it('leaves out what there is none of, and says what is missing', () => {
     const { html, subject } = renderPaper({ ...paper, name: 'The Daily', news: { lead: null, second: null, stories: [], also: [] }, ticker: null, work: null, missing: ['The news is missing today.'] })
     expect(subject).toBe('The Daily: Thursday, December 31, 2026')

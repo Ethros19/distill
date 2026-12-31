@@ -1,10 +1,13 @@
 import { esc } from '../digest'
-import type { News, Picture, Story } from './news'
+import type { News, Picture, Story as Told } from './news'
 import { INK, PAPER } from './pictures'
 import { amount, trendOf, type Ticker } from './ticker'
 import { coverLine, dateLine, type Edition } from './when'
 import type { ProjectDate } from './work'
 import type { WorkLine, WorkSection } from './work-lines'
+
+/** An article from a paper that is kept has a name, which marks its place on the page */
+type Story = Told & { id?: string }
 
 /** The paper as an email: tables only, so that every mail app shows the columns */
 
@@ -33,6 +36,8 @@ export interface Printed {
   subject: string
   html: string
   pictures: Attached[]
+  /** The names of the articles that are in it. A paper that is too long for an email loses some. */
+  articles: string[]
 }
 
 const SOFT = '#55514a'
@@ -161,17 +166,19 @@ function shorter({ news, ...paper }: Paper): Paper | null {
   return news.second ? { ...paper, news: { ...news, second: null } } : null
 }
 
-/** The paper, with as many of its stories as an email can hold */
-export function renderPaper(paper: Paper): Printed {
-  let printed = print(paper)
-  for (let less = shorter(paper); less && Buffer.byteLength(printed.html) > MAX_HTML; less = shorter(less)) printed = print(less)
-  return printed
+/** The paper, with as many of its stories as an email can hold. marks: says in the page where each article is, for the screen it is changed on. */
+export function renderPaper(paper: Paper, { marks = false } = {}): Printed {
+  let shown = paper
+  // Measured as it is sent, without the marks
+  for (let less = shorter(shown); less && Buffer.byteLength(print(shown, false).html) > MAX_HTML; less = shorter(less)) shown = less
+  return print(shown, marks)
 }
 
 /** Every word in it from an article, the AI or Linear is escaped here */
-function print(paper: Paper): Printed {
+function print(paper: Paper, marks: boolean): Printed {
   const { name, edition, company, news, subjectOf, ticker, line, work, missing } = paper
   const pictures: Attached[] = line && ticker?.chart ? [{ id: 'graph', png: line }] : []
+  const mark = ({ id }: { id?: string }, tag: string, html: string) => (marks && id ? html.replace(`<${tag}`, `<${tag} data-article="${esc(id)}"`) : html)
   const picture = (pic: Picture | null) => {
     if (!pic) return ''
     const id = `picture-${pictures.length + 1}`
@@ -181,11 +188,11 @@ function print(paper: Paper): Printed {
   /** alone: across the page, with the picture beside the words instead of blown up above them */
   const report = (s: Story, alone: boolean) => {
     const words = `${h(s.headline)}${s.paragraphs.map((text) => p(esc(text))).join('')}${small(link(s.url, s.publication))}`
-    if (!alone || !s.picture) return picture(s.picture) + words
-    return table('', `<tr><td class="col" width="50%" valign="top" style="padding-right:18px">${picture(s.picture)}</td><td class="col" width="50%" valign="top" style="padding-left:18px">${words}</td></tr>`)
+    if (!alone || !s.picture) return mark(s, 'div', `<div>${picture(s.picture)}${words}</div>`)
+    return mark(s, 'table', table('', `<tr><td class="col" width="50%" valign="top" style="padding-right:18px">${picture(s.picture)}</td><td class="col" width="50%" valign="top" style="padding-left:18px">${words}</td></tr>`))
   }
 
-  const { lead, second, stories, also } = news
+  const { lead, second, stories, also }: { lead: (Story & NonNullable<News['lead']>) | null; second: Story | null; stories: Story[]; also: (News['also'][number] & { id?: string })[] } = news
   const front: string[] = []
   if (lead) {
     const [first = '', ...rest] = lead.paragraphs
@@ -197,11 +204,12 @@ function print(paper: Paper): Printed {
     const body = [opening, ...rest.map((text) => p(esc(text)))]
     const half = Math.ceil(body.length / 2)
     const source = small(link(lead.url, lead.publication))
-    front.push(
+    const rows = [
       row(`<h1 class="lead" style="margin:0 auto 12px;max-width:560px;text-align:center;font:bold 40px/1.1 ${SERIF};letter-spacing:-.5px;color:${INK}">${esc(lead.headline)}</h1>${lead.standfirst ? `<p style="margin:0 auto;max-width:520px;text-align:center;font:italic 18px/1.4 ${SERIF};color:${SOFT}">${esc(lead.standfirst)}</p>` : ''}`, '24px 28px 16px'),
       lead.picture ? row(picture(lead.picture), '0 28px 0') : '',
       columns(body.length > 1 || meaning ? [body.slice(0, half).join(''), body.slice(half).join('') + meaning + source] : [body[0] + source]),
-    )
+    ]
+    front.push(...rows.map((html) => mark(lead, 'tr', html)))
   }
 
   const sections: { title: string; html: string }[] = []
@@ -222,7 +230,7 @@ function print(paper: Paper): Printed {
     const odd = (reports.length + (short.length > 0 ? 1 : 0)) % 2 === 1
     add(subjectOf(stream), [
       ...reports.map((s, i) => report(s, odd && short.length === 0 && i === reports.length - 1)),
-      short.length > 0 ? `${h('In short', 19)}${short.map((a) => p(`${esc(a.text)} <i style="font-size:14px">${link(a.url, a.publication)}</i>`)).join('')}` : '',
+      short.length > 0 ? `${h('In short', 19)}${short.map((a) => mark(a, 'p', p(`${esc(a.text)} <i style="font-size:14px">${link(a.url, a.publication)}</i>`))).join('')}` : '',
     ])
   }
   if (work && work.dated.length + work.undated.length > 0) sections.push({ title: 'Project dates', html: projects(work.dated, work.undated, edition.day) })
@@ -254,5 +262,5 @@ ${sections.map(({ title, html: body }, i) => banner(title, i) + body).join('\n')
 ${rule(3)}
 ${row(small([made, ...missing].map(esc).join('<br>'), 'text-align:center'), '14px 28px 26px')}
 </table></td></tr></table></body></html>`
-  return { subject: `${name}: ${headline}`, html, pictures }
+  return { subject: `${name}: ${headline}`, html, pictures, articles: [lead, second, ...stories, ...also].flatMap((a) => a?.id ?? []) }
 }
