@@ -1,0 +1,325 @@
+import sharp from 'sharp'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { linear, rows } = vi.hoisted(() => ({ linear: vi.fn(), rows: [] as object[] }))
+vi.mock('@/lib/integration-config', () => ({ getLinearConfig: linear }))
+vi.mock('@/lib/db', () => ({ db: { select: () => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => rows }) }) }) }) } }))
+
+import type { LLMProvider } from '@/lib/llm/provider'
+import { checkWritten, loadNews, parsePick, pictureOf, writeNews, type Article } from '@/lib/paper/news'
+import { PaperOptionsSchema, daysLabel } from '@/lib/paper/options'
+import { SIZES, drawScene, printPhoto } from '@/lib/paper/pictures'
+import { renderPaper, type Paper } from '@/lib/paper/render'
+import { TickerSchema, amount, readTicker } from '@/lib/paper/ticker'
+import { clock, coverLine, dueEdition, editionNow } from '@/lib/paper/when'
+import { movedIn, projectDates, readWork, type IssueNode, type WorkGroup } from '@/lib/paper/work'
+import { parseLines, plainLines } from '@/lib/paper/work-lines'
+
+const WEEKDAYS = { days: [1, 2, 3, 4, 5], hour: 7, timeZone: 'Europe/London' }
+const at = (iso: string) => new Date(iso)
+const provider = (...answers: (string | Error)[]) => {
+  const generateText = vi.fn(async () => {
+    const next = answers.shift() ?? ''
+    if (next instanceof Error) throw next
+    return next
+  })
+  return { provider: { generateText } as unknown as LLMProvider, generateText }
+}
+
+beforeEach(() => {
+  rows.length = 0
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  linear.mockResolvedValue({ configured: true, apiKey: 'lin_test', teamId: 'team' })
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('which paper is due', () => {
+  it('covers the day before, from 4 AM to 4 AM there', () => {
+    expect(dueEdition(at('2026-12-31T05:20:00Z'), WEEKDAYS)).toEqual({ day: '2026-12-31', from: at('2026-12-30T04:00:00Z'), to: at('2026-12-31T04:00:00Z'), span: 1, sendAt: at('2026-12-31T07:00:00Z') })
+  })
+
+  it('covers the weekend on a Monday, and has none on a Saturday', () => {
+    expect(dueEdition(at('2027-01-04T05:20:00Z'), WEEKDAYS)).toMatchObject({ day: '2027-01-04', from: at('2027-01-01T04:00:00Z'), span: 3 })
+    expect(dueEdition(at('2027-01-02T05:20:00Z'), WEEKDAYS)).toBeNull()
+  })
+
+  it.each(['Pacific/Auckland', 'Asia/Tokyo', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'Pacific/Honolulu'])('gives each day exactly one paper in %s, at every hour', (timeZone) => {
+    for (let hour = 0; hour < 24; hour++) {
+      const days = Array.from({ length: 6 }, (_, i) => dueEdition(new Date(Date.UTC(2027, 5, 1 + i, 5, 30)), { days: [0, 1, 2, 3, 4, 5, 6], hour, timeZone })?.day)
+      expect(new Set(days).size).toBe(6)
+      expect(days).not.toContain(undefined)
+    }
+  })
+
+  it('keeps the hour when the clocks change', () => {
+    expect(clock('2027-03-28', 'Europe/London', 7)).toEqual(at('2027-03-28T06:00:00Z'))
+    expect(clock('2027-03-27', 'Europe/London', 7)).toEqual(at('2027-03-27T07:00:00Z'))
+  })
+
+  it('covers up to now when it is made before 4 AM', () => {
+    const now = at('2026-12-31T01:30:00Z')
+    expect(editionNow(now, WEEKDAYS)).toEqual({ day: '2026-12-31', from: at('2026-12-30T01:30:00Z'), to: now, span: 1 })
+  })
+
+  it('says what the figures are for', () => {
+    expect(coverLine({ day: '2026-12-31', span: 1 })).toBe('on Wednesday, against Tuesday')
+    expect(coverLine({ day: '2027-01-04', span: 3 })).toBe('from Friday to Sunday, against the 3 days before')
+  })
+})
+
+describe('the settings', () => {
+  it('is off and to nobody until someone decides', () => {
+    expect(PaperOptionsSchema.parse({})).toMatchObject({ on: false, readers: [], hour: 7 })
+  })
+  it('takes each reader once and refuses what is not an address, a day or a zone', () => {
+    expect(PaperOptionsSchema.parse({ readers: [' Ana@Acme.example', 'ana@acme.example'] }).readers).toEqual(['ana@acme.example'])
+    for (const bad of [{ readers: ['ana'] }, { days: [] }, { days: [7] }, { timeZone: 'Mars/Base' }, { hour: 24 }]) expect(PaperOptionsSchema.safeParse(bad).success).toBe(false)
+  })
+  it('names a run of days', () => {
+    expect([daysLabel([1, 2, 3, 4, 5]), daysLabel([1, 3]), daysLabel([0, 1, 2, 3, 4, 5, 6])]).toEqual(['Monday to Friday', 'Monday, Wednesday', 'Every day'])
+  })
+})
+
+const figures = { source: 'app.acme.example', figures: [{ label: 'Signups', value: 3, before: 1 }, { label: 'AI spend', value: 1.09, before: 2.17, currency: 'USD' }] }
+const edition = { day: '2026-12-31', from: at('2026-12-30T04:00:00Z'), to: at('2026-12-31T04:00:00Z'), span: 1 }
+
+describe("the company's own figures", () => {
+  it('asks for the time, and sends the key in a header only', async () => {
+    const fetched = vi.fn<typeof fetch>(async () => Response.json(figures))
+    vi.stubGlobal('fetch', fetched)
+    expect(await readTicker('https://app.example.com/totals?team=1', 'secret', edition)).toMatchObject({ ...figures, lines: [] })
+    const [url, init] = fetched.mock.calls[0]
+    expect(String(url)).toBe('https://app.example.com/totals?team=1&from=2026-12-30T04%3A00%3A00.000Z&to=2026-12-31T04%3A00%3A00.000Z')
+    expect(init).toMatchObject({ redirect: 'manual', headers: { Authorization: 'Bearer secret' } })
+  })
+
+  it.each(['http://app.acme.example', 'https://localhost/x', 'https://10.0.0.4/x', 'https://169.254.169.254/x'])('never asks %s', async (address) => {
+    const fetched = vi.fn()
+    vi.stubGlobal('fetch', fetched)
+    await expect(readTicker(address, 'secret', edition)).rejects.toThrow('https://')
+    expect(fetched).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [new Response('', { status: 401 }), "didn't accept the key"],
+    [new Response('', { status: 302, headers: { location: 'https://elsewhere.example' } }), 'answered with an error'],
+    [new Response('x'.repeat(100_001)), 'more than the figures'],
+    [new Response('<html>'), 'right format'],
+    [Response.json({ ...figures, figures: [] }), 'figures'],
+  ])('says what is wrong with an answer', async (answer, says) => {
+    vi.stubGlobal('fetch', async () => answer)
+    await expect(readTicker('https://app.example.com', null, edition)).rejects.toThrow(says)
+  })
+
+  it('writes amounts the way people do', () => {
+    expect([amount(1.09, 'USD'), amount(1204), amount(12_345.6, 'GBP')]).toEqual(['$1.09', '1,204', '£12,346'])
+  })
+})
+
+const state = (name: string, type = name === 'Done' ? 'completed' : 'started') => ({ name, type })
+const issue = (identifier: string, now: string, moves: [string, string][] = [], labels: string[] = []): IssueNode => ({
+  identifier,
+  title: `Title of ${identifier}`,
+  url: `https://linear.app/acme/issue/${identifier}/title-of-it`,
+  state: state(now),
+  labels: { nodes: labels.map((name) => ({ name })) },
+  history: { nodes: moves.map(([createdAt, to]) => ({ createdAt, toState: to ? (to === 'Backlog' ? state(to, 'backlog') : state(to)) : null })) },
+})
+
+describe('the work', () => {
+  it('goes by the last move inside the time, not by where it is now', () => {
+    const groups = movedIn(
+      [
+        issue('A-1', 'Done', [['2026-12-31T09:00:00Z', 'Done'], ['2026-12-30T12:00:00Z', 'Review'], ['2026-12-30T10:00:00Z', 'Doing']]),
+        issue('A-2', 'Done', [['2026-12-30T12:00:00Z', 'Done']]),
+        issue('A-3', 'Backlog', [['2026-12-30T12:00:00Z', 'Backlog']]),
+        // Someone only changed a label
+        issue('A-4', 'Done', [['2026-12-30T12:00:00Z', '']]),
+        issue('A-5', 'Done', [['2026-12-29T12:00:00Z', 'Done']]),
+      ],
+      edition,
+    )
+    expect(groups.map((g) => [g.state, g.finished, g.items.map((i) => i.id)])).toEqual([
+      ['Done', true, ['A-2']],
+      ['Review', false, ['A-1']],
+    ])
+    expect(groups[0].items[0].url).toBe('https://linear.app/acme/issue/A-2')
+  })
+
+  it('only counts security work that is not out, also when it was opened again', () => {
+    const move = (to: string): [string, string][] => [['2026-12-30T12:00:00Z', to]]
+    const groups = movedIn([issue('A-1', 'Doing', move('Doing'), ['Area: Security']), issue('A-2', 'Doing', move('Done'), ['security']), issue('A-3', 'Done', move('Done'), ['Vulnerability'])], edition)
+    expect(groups.map((g) => [g.state, g.hidden, g.items.map((i) => i.id)])).toEqual([
+      ['Done', 1, ['A-3']],
+      ['Doing', 1, []],
+    ])
+    expect(JSON.stringify(groups)).not.toMatch(/A-1|A-2/)
+  })
+
+  it('sorts projects by date and names the nearly finished ones without', () => {
+    const project = (name: string, targetDate: string | null, progress: number, type = 'started') => ({ name, url: 'https://linear.app/p', targetDate, progress, status: { type } })
+    const { dated, undated } = projectDates([project('Late', '2026-12-01', 0.5), project('Early', '2026-06-01', 0.253), project('Done', '2026-01-01', 1, 'completed'), project('Close', null, 0.8), project('Far', null, 0.79)])
+    expect(dated.map((d) => [d.name, d.done])).toEqual([['Early', 25], ['Late', 50]])
+    expect(undated.map((d) => d.name)).toEqual(['Close'])
+  })
+
+  it('asks Linear for one team only, page by page, and fails loudly', async () => {
+    const asked: { query: string; variables: { after: string | null; filter: object } }[] = []
+    vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body))
+      asked.push(body)
+      const more = body.query.includes('history') && !body.variables.after
+      return Response.json({ data: { found: { pageInfo: { hasNextPage: more, endCursor: more ? 'next' : null }, nodes: body.query.includes('issues(') ? [issue(more ? 'A-1' : 'A-2', 'Review', [['2026-12-30T12:00:00Z', 'Review']])] : [] } } })
+    })
+    const work = await readWork(edition, ['Review'])
+    expect(work?.moved[0].items.map((i) => i.id)).toEqual(['A-1', 'A-2'])
+    expect(asked.every(({ variables }) => JSON.stringify(variables.filter).includes('"eq":"team"'))).toBe(true)
+
+    vi.stubGlobal('fetch', async () => Response.json({ errors: [{ message: 'Rate limited' }] }, { status: 400 }))
+    await expect(readWork(edition, [])).rejects.toThrow('Rate limited')
+    linear.mockResolvedValue({ configured: false })
+    expect(await readWork(edition, [])).toBeNull()
+  })
+})
+
+const item = (id: string) => ({ id, title: `Title of ${id}`, url: `https://linear.app/${id}` })
+const groups: WorkGroup[] = [
+  { state: 'Done', finished: true, items: [item('A-1'), item('A-2')], hidden: 0 },
+  { state: 'Review', finished: false, items: [item('A-3')], hidden: 2 },
+]
+
+describe('the wording of the work', () => {
+  const lines = (...all: [string[], string][]) => JSON.stringify({ lines: all.map(([ids, text]) => ({ ids, text })) })
+  it('puts lines back in their own group', () => {
+    expect(parseLines(lines([['A-3'], 'Third.'], [['A-1', 'A-2'], 'Both']), groups).map((s) => [s.state, s.hidden, s.lines.map((l) => [l.text, l.items.length])])).toEqual([
+      ['Done', 0, [['Both', 2]]],
+      ['Review', 2, [['Third', 1]]],
+    ])
+  })
+  it.each([
+    ['one is missing', lines([['A-1'], 'x'], [['A-2'], 'y'])],
+    ['one is made up', lines([['A-1', 'A-2'], 'x'], [['A-3'], 'y'], [['A-9'], 'z'])],
+    ['one is used twice', lines([['A-1', 'A-2'], 'x'], [['A-3'], 'y'], [['A-1'], 'z'])],
+    ['finished and open work are mixed', lines([['A-1', 'A-3'], 'x'], [['A-2'], 'y'])],
+  ])('refuses an answer when %s', (_, answer) => {
+    expect(() => parseLines(answer, groups)).toThrow()
+  })
+  it('falls back to the titles', async () => {
+    const { provider: down, generateText } = provider(new Error('down'), '{"lines": []}')
+    expect((await plainLines(groups, down, ''))[0].lines.map((l) => l.text)).toEqual(['Title of A-1', 'Title of A-2'])
+    expect(generateText).toHaveBeenCalledTimes(2)
+  })
+})
+
+const article = (n: number, content = `Rates rose ${n} percent on Monday.`): Article => ({ url: `https://news.example.com/${n}`, publication: 'The News', title: `Story ${n}`, summary: `Summary ${n}`, content, stream: 'tech', at: at('2026-12-30T12:00:00Z') })
+const desk = { about: 'Acme bakes bread.', wording: '', subjectOf: () => 'Technology' }
+
+describe('the news', () => {
+  it('takes each address once, leaves out told and private ones, and cleans a feed name', async () => {
+    const row = (url: string | null) => ({ url, contributor: 'The News → Email', summary: null, content: 'A title\nThe rest', stream: null, createdAt: at('2026-12-30T12:00:00Z'), publishedAt: null })
+    rows.push(row('https://news.example.com/1'), row('https://news.example.com/1'), row('https://news.example.com/2'), row('http://localhost/3'), row(null))
+    const found = await loadNews(at('2026-12-30T00:00:00Z'), ['https://news.example.com/2'])
+    expect(found.map((a) => [a.url, a.title, a.publication])).toEqual([['https://news.example.com/1', 'A title', 'The News']])
+  })
+
+  it('gives an article one job, and drops a number that is not on the list', () => {
+    expect(parsePick('{"lead": 2, "second": 2, "stories": [9, 1, 2, 3], "also": [3]}', ['a', 'b', 'c'])).toEqual({ lead: 'b', second: null, stories: ['a', 'c'], also: [] })
+  })
+
+  it('finds a figure that the article does not have', () => {
+    const lead = { article: 1, headline: 'Rates up', standfirst: 'S', paragraphs: ['Rates rose 12 percent.'], forUs: '', drawing: [] }
+    const sources = [{ title: 'T', text: 'Rates rose 4 percent.' }]
+    expect(checkWritten({ lead, stories: [], also: [] }, sources, '').has(1)).toBe(true)
+    expect(checkWritten({ lead: { ...lead, paragraphs: ['Rates rose 4 percent.'] }, stories: [], also: [] }, sources, '').size).toBe(0)
+    expect(checkWritten({ stories: [], also: [{ article: 5, text: 'x' }] }, sources, '').has(5)).toBe(true)
+  })
+
+  it('tells a story in the stored words when the figures stay wrong', async () => {
+    vi.stubGlobal('fetch', async () => new Response('', { status: 500 }))
+    const written = (figure: number) => JSON.stringify({ lead: { article: 1, headline: 'Rates jump', standfirst: 'Costs follow', paragraphs: [`Rates rose ${figure} percent.`], forUs: 'Check it.', drawing: ['bot'] } })
+    const { provider: wrong, generateText } = provider('{"lead": 1}', written(99), written(99))
+    const news = await writeNews([article(1)], { ...desk, provider: wrong })
+    expect(generateText).toHaveBeenCalledTimes(3)
+    expect(news.lead).toMatchObject({ headline: 'Story 1', paragraphs: ['Summary 1'], standfirst: '', forUs: '' })
+
+    const { provider: right } = provider('{"lead": 1}', written(99), written(1))
+    expect((await writeNews([article(1)], { ...desk, provider: right })).lead).toMatchObject({ headline: 'Rates jump', forUs: 'Check it.', picture: { credit: 'Drawing: Distill' } })
+  })
+
+  it("uses the article's photo at its full address, but not a site's logo", async () => {
+    const photo = await sharp({ create: { width: 800, height: 500, channels: 3, background: '#888' } }).jpeg().toBuffer()
+    const long = `https://img.example.com/${'a'.repeat(300)}.jpg?w=1&h=2`
+    const page = (image: string) => new Response(`<meta property="og:image" content="${image.replace(/&/g, '&amp;')}"><article><p>Rates rose.</p></article>`, { headers: { 'content-type': 'text/html' } })
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (url: URL | string) => {
+      asked.push(String(url))
+      if (String(url).startsWith('https://img.example.com')) return new Response(new Uint8Array(photo), { headers: { 'content-type': 'image/jpeg' } })
+      return page(String(url).endsWith('/1') ? long : 'https://img.example.com/logo.jpg')
+    })
+    const written = JSON.stringify({ stories: [1, 2].map((n) => ({ article: n, headline: `H${n}`, paragraphs: ['Rates rose.'], drawing: ['bot'] })) })
+    const { stories } = await writeNews([article(1), article(2)], { ...desk, provider: provider('{"stories": [1, 2]}', written).provider })
+    expect(stories.map((s) => s.picture?.credit)).toEqual(['Picture: The News', 'Drawing: Distill'])
+    expect(asked).toContain(long)
+    expect(asked).not.toContain('https://img.example.com/logo.jpg')
+  })
+
+  it('reads the address of a picture, and nothing that is not one', () => {
+    const url = new URL('https://news.example.com/a/b')
+    expect(pictureOf({ url, html: '<meta name="twitter:image" content="/p.jpg">' })).toBe('https://news.example.com/p.jpg')
+    expect(pictureOf({ url, html: '<meta property="og:image" content="http://">' })).toBeNull()
+    expect(pictureOf({ url, html: '' })).toBeNull()
+  })
+})
+
+describe('the pictures', () => {
+  it('prints in two colours at a fixed size', async () => {
+    const photo = await sharp({ create: { width: 900, height: 600, channels: 3, background: '#4080c0' } }).png().toBuffer()
+    for (const png of [await printPhoto(photo, 'story'), await drawScene(['bot'], 'story')]) {
+      const image = sharp(png!)
+      expect(await image.metadata()).toMatchObject({ format: 'png', ...SIZES.story })
+      const { data } = await image.removeAlpha().raw().toBuffer({ resolveWithObject: true })
+      expect(new Set(Array.from({ length: data.length / 3 }, (_, i) => data.subarray(i * 3, i * 3 + 3).toString('hex'))).size).toBeLessThanOrEqual(2)
+    }
+  })
+  it('refuses a logo, a drawing in code and a broken file', async () => {
+    const small = await sharp({ create: { width: 120, height: 120, channels: 3, background: '#000' } }).png().toBuffer()
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600"/></svg>')
+    for (const bad of [small, svg, Buffer.from('no picture')]) expect(await printPhoto(bad, 'story')).toBeNull()
+  })
+})
+
+const nasty = '<script>alert("x")</script>'
+const story = { headline: nasty, paragraphs: [nasty], url: 'https://news.example.com/"onclick="x', publication: nasty, stream: 'tech', picture: { png: Buffer.from('p'), alt: nasty, credit: nasty } }
+const paper: Paper = {
+  name: nasty.slice(0, 40),
+  edition,
+  company: nasty,
+  subjectOf: () => nasty,
+  news: { lead: { ...story, standfirst: nasty, forUs: nasty }, second: story, stories: [story, story, story], also: [{ text: nasty, url: story.url, publication: nasty, stream: null }] },
+  ticker: TickerSchema.parse({ source: nasty, figures: [{ label: '<b>x</b>', value: 1 }], chart: { title: nasty, note: nasty, days: [{ day: '2026-12-29', value: 0 }, { day: '2026-12-30', value: 0 }] }, table: { title: nasty, rows: [{ label: nasty, note: '<i>', value: 1 }] }, lines: [nasty] }),
+  work: { moved: [{ state: nasty, finished: false, hidden: 1, lines: [{ text: nasty, items: [{ id: nasty, title: '', url: story.url }] }] }], waiting: [], dated: [{ name: nasty, url: story.url, due: '2026-12-01', done: 40 }], undated: [{ name: nasty, url: story.url, due: null, done: 90 }] },
+  missing: [nasty],
+}
+
+describe('the page', () => {
+  it('lets no word from outside become code', () => {
+    const { html } = renderPaper(paper)
+    expect(html).not.toContain('<script')
+    expect(html).not.toContain('"onclick="')
+    expect(html).not.toMatch(/<b>x<\/b>|<i><\/td>/)
+    expect(html).not.toMatch(/NaN|undefined|Infinity/)
+  })
+
+  it('attaches exactly the pictures it shows', () => {
+    const { html, pictures } = renderPaper(paper)
+    expect([...html.matchAll(/cid:([\w-]+)/g)].map((m) => m[1]).sort()).toEqual(pictures.map((p) => p.id))
+    expect(pictures).toHaveLength(5)
+  })
+
+  it('leaves out what there is none of, and says what is missing', () => {
+    const { html, subject } = renderPaper({ ...paper, name: 'The Daily', news: { lead: null, second: null, stories: [], also: [] }, ticker: null, work: null, missing: ['The news is missing today.'] })
+    expect(subject).toBe('The Daily: Thursday, December 31, 2026')
+    expect(html).toContain('The news is missing today.')
+    expect(html).not.toMatch(/The numbers|Waiting for you|Project dates|Linear/)
+  })
+})

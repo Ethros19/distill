@@ -32,6 +32,7 @@ const CONTENT_ADMIN = [
   '/dashboard/sources',
   '/dashboard/accounts',
   '/dashboard/product-context',
+  '/dashboard/publish/paper',
   '/dashboard/publish/tone',
   '/dashboard/publish/web-page',
   '/dashboard/settings',

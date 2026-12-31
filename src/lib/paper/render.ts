@@ -1,0 +1,210 @@
+import { esc } from '../digest'
+import type { News, Picture, Story } from './news'
+import { INK, PAPER } from './pictures'
+import { amount, type Ticker } from './ticker'
+import { coverLine, dateLine, type Edition } from './when'
+import type { ProjectDate } from './work'
+import type { WorkLine, WorkSection } from './work-lines'
+
+/** The paper as an email: tables only, so that every mail app shows the columns */
+
+export interface Paper {
+  name: string
+  edition: Edition
+  /** The company's short name, when it is known */
+  company?: string
+  news: News
+  /** A stream's name, for the sections */
+  subjectOf: (stream: string | null) => string
+  ticker: Ticker | null
+  work: { moved: WorkSection[]; waiting: WorkSection[]; dated: ProjectDate[]; undated: ProjectDate[] } | null
+  /** What is missing from this one, such as figures that didn't arrive */
+  missing: string[]
+}
+
+export interface Attached {
+  id: string
+  png: Buffer
+}
+
+export interface Printed {
+  subject: string
+  html: string
+  pictures: Attached[]
+}
+
+const SOFT = '#55514a'
+const SERIF = "Georgia,'Times New Roman',serif"
+const MAX_LINES = 6
+const MAX_PROJECTS = 10
+
+const link = (href: string, words: string, extra = '') => `<a href="${esc(href)}" style="color:${INK};text-decoration:none;border-bottom:1px solid #b9b2a2;${extra}">${esc(words)}</a>`
+const p = (html: string, extra = '') => `<p style="margin:0 0 11px;font:16px/1.5 ${SERIF};color:${INK};${extra}">${html}</p>`
+const small = (html: string, extra = '') => `<p style="margin:0;font:italic 14px/1.4 ${SERIF};color:${SOFT};${extra}">${html}</p>`
+const h = (text: string, size = 22) => `<h3 style="margin:0 0 8px;font:bold ${size}px/1.18 ${SERIF};color:${INK}">${esc(text)}</h3>`
+const row = (html: string, pad = '20px 28px') => `<tr><td class="pad" style="padding:${pad}">${html}</td></tr>`
+const rule = (weight = 1) => `<tr><td class="pad" style="padding:0 28px"><div style="border-top:${weight}px solid ${INK};font-size:0;line-height:0">&nbsp;</div></td></tr>`
+const table = (attributes: string, html: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" ${attributes}>${html}</table>`
+
+/** Side by side, or one across the page when there is only one */
+function columns(blocks: string[]): string {
+  const rows: string[] = []
+  for (let i = 0; i < blocks.length; i += 2) {
+    const [left, right] = [blocks[i], blocks[i + 1]]
+    rows.push(
+      right === undefined
+        ? row(left)
+        : row(table('', `<tr><td class="col" width="50%" valign="top" style="padding-right:18px;border-right:1px solid ${INK}">${left}</td><td class="col col2" width="50%" valign="top" style="padding-left:18px">${right}</td></tr>`)),
+    )
+  }
+  return rows.join(rule())
+}
+
+const change = (value: number, before: number, currency?: string) => (value === before ? 'no change' : `${value > before ? '&#9650;' : '&#9660;'} ${esc(amount(Math.abs(value - before), currency))}`)
+
+function tickerStrip({ figures }: Ticker): string {
+  const width = `${(100 / figures.length).toFixed(1)}%`
+  const cells = figures.map(
+    ({ label, value, before, currency }, i) =>
+      `<td class="tk" width="${width}" align="center" style="padding:11px 2px 12px;${i > 0 ? 'border-left:1px solid #5b574e;' : ''}color:${PAPER}"><div style="font:14px/1.2 ${SERIF};color:#d9d3c4;white-space:nowrap">${esc(label)}</div><div style="font:bold 25px/1.25 ${SERIF};color:${PAPER}">${esc(amount(value, currency))}</div><div style="font:14px/1.2 ${SERIF};color:${PAPER};white-space:nowrap">${before === null || before === undefined ? '&nbsp;' : change(value, before, currency)}</div></td>`,
+  )
+  return `<tr><td class="pad" style="padding:0 28px">${table(`style="background:${INK}"`, `<tr class="tkr">${cells.join('')}</tr>`)}</td></tr>`
+}
+
+const BAR = 112
+
+function chart({ title, currency, note, days }: NonNullable<Ticker['chart']>): string {
+  const top = Math.max(...days.map((d) => d.value))
+  const peak = days.findIndex((d) => d.value === top)
+  // The highest and the newest say what they are. The rest is for the shape.
+  const named = (i: number) => top > 0 && (i === peak || i === days.length - 1)
+  const every = Math.ceil(days.length / 5)
+  const date = (day: string) => new Date(day).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })
+  const bars = days.map(
+    ({ day, value }, i) =>
+      `<td valign="bottom" align="center" style="height:138px;padding:0 1px;border-bottom:1px solid ${INK}"><div style="font:13px/1.4 ${SERIF};color:${INK};white-space:nowrap">${named(i) ? esc(amount(value, currency)) : '&nbsp;'}</div><div title="${esc(`${date(day)}: ${amount(value, currency)}`)}" style="height:${top > 0 ? Math.round((value / top) * BAR) : 0}px;background:${INK};border-radius:3px 3px 0 0;font-size:0;line-height:0;max-width:20px"></div></td>`,
+  )
+  const labels = days.map(({ day }, i) => `<td align="center" style="font:13px/1.8 ${SERIF};color:${SOFT}">${(days.length - 1 - i) % every === 0 ? Number(day.slice(8)) : ''}</td>`)
+  return `${h(title)}${table('style="table-layout:fixed"', `<tr>${bars.join('')}</tr><tr>${labels.join('')}</tr>`)}${small(esc(`${date(days[0].day)} to ${date(days.at(-1)!.day)}.${note ? ` ${note}` : ''}`), 'margin-top:8px')}`
+}
+
+const CELL = `font:16px/1.3 ${SERIF};color:${INK};border-bottom:1px solid ${INK};vertical-align:top`
+
+function figureTable({ title, currency, rows }: NonNullable<Ticker['table']>): string {
+  const lines = rows.map(({ label, note, value }) => `<tr><td style="${CELL};padding:6px 0">${esc(label)}</td><td align="right" style="${CELL};padding:6px 6px;color:${SOFT}">${esc(note ?? '')}</td><td align="right" width="62" style="${CELL};padding:6px 0">${esc(amount(value, currency))}</td></tr>`)
+  return `${h(title)}<table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:14px">${lines.join('')}</table>`
+}
+
+function workLines(lines: WorkLine[], hidden: number, most = MAX_LINES): string {
+  const shown = lines.slice(0, most).map(({ text, items }) => p(`${esc(text)} <span style="font-size:13px">${items.map(({ id, url }) => link(url, id, 'white-space:nowrap')).join(' ')}</span>`, 'margin-bottom:7px'))
+  const more = lines.length - most
+  return [
+    ...shown,
+    ...(hidden > 0 ? [p(hidden === 1 ? '1 security fix' : `${hidden} security fixes`, 'margin-bottom:7px')] : []),
+    ...(more > 0 ? [small(`and ${more} more`)] : []),
+  ].join('')
+}
+
+const progress = (done: number) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${INK};margin-top:6px"><tr>${done > 0 ? `<td width="${done}%" style="background:${INK};height:8px;font-size:0;line-height:0">&nbsp;</td>` : ''}${done < 100 ? '<td style="height:8px;font-size:0;line-height:0">&nbsp;</td>' : ''}</tr></table>`
+
+function projects(dated: ProjectDate[], undated: ProjectDate[], today: string): string {
+  const due = (day: string) => new Date(day).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })
+  const late = dated.filter((d) => d.due! < today).length
+  const head = ['Project', 'Due', 'Done'].map((t, i) => `<th align="${i ? 'right' : 'left'}" ${i ? `width="${i === 1 ? 104 : 60}"` : ''} style="${CELL};padding:9px 0;font-weight:bold">${t}</th>`).join('')
+  const rows = dated.slice(0, MAX_PROJECTS).map(({ name, url, due: day, done }) => `<tr><td style="${CELL};padding:9px 0">${link(url, name, 'border-bottom:0')}${progress(done)}</td><td align="right" style="${CELL};padding:9px 0">${esc(due(day!))}</td><td align="right" style="${CELL};padding:9px 0">${done}%</td></tr>`)
+  const n = dated.length
+  const says = late === 0 ? '' : late === n ? (n === 1 ? 'Its date has passed.' : `All ${n} dates have passed.`) : `${late} of ${n} dates ${late === 1 ? 'has' : 'have'} passed.`
+  return row(
+    `${says ? small(says, 'margin:0 0 10px;text-align:center;font-size:17px') : ''}${n > 0 ? `<table width="100%" cellpadding="0" cellspacing="0"><tr>${head}</tr>${rows.join('')}</table>` : ''}${undated.length > 0 ? p(`<b>Nearly finished, no date:</b> ${undated.slice(0, 6).map((u) => `${esc(u.name)} ${u.done}%`).join(', ')}.`, 'margin:16px 0 0') : ''}`,
+    '16px 28px 26px',
+  )
+}
+
+/** Every word in it from an article, the AI or Linear is escaped here */
+export function renderPaper(paper: Paper): Printed {
+  const { name, edition, company, news, subjectOf, ticker, work, missing } = paper
+  const pictures: Attached[] = []
+  const picture = (pic: Picture | null) => {
+    if (!pic) return ''
+    const id = `picture-${pictures.length + 1}`
+    pictures.push({ id, png: pic.png })
+    return `<img src="cid:${id}" alt="${esc(pic.alt)}" width="100%" style="display:block;width:100%;height:auto;border:0">${small(esc(pic.credit), 'margin:5px 0 13px;font-size:13px')}`
+  }
+  /** alone: across the page, with the picture beside the words instead of blown up above them */
+  const report = (s: Story, alone: boolean) => {
+    const words = `${h(s.headline)}${s.paragraphs.map((text) => p(esc(text))).join('')}${small(link(s.url, s.publication))}`
+    if (!alone || !s.picture) return picture(s.picture) + words
+    return table('', `<tr><td class="col" width="50%" valign="top" style="padding-right:18px">${picture(s.picture)}</td><td class="col" width="50%" valign="top" style="padding-left:18px">${words}</td></tr>`)
+  }
+
+  const { lead, second, stories, also } = news
+  const front: string[] = []
+  if (lead) {
+    const [first = '', ...rest] = lead.paragraphs
+    const initial = [...first][0] ?? ''
+    const opening = /\p{L}/u.test(initial)
+      ? p(`<span style="float:left;font:bold 58px/46px ${SERIF};padding:5px 7px 0 0">${esc(initial)}</span>${esc(first.slice(initial.length))}`)
+      : p(esc(first))
+    const meaning = lead.forUs ? p(`<b>For ${esc(company ?? 'us')}:</b> ${esc(lead.forUs)}`) : ''
+    const body = [opening, ...rest.map((text) => p(esc(text)))]
+    const half = Math.ceil(body.length / 2)
+    const source = small(link(lead.url, lead.publication))
+    front.push(
+      row(`<h1 class="lead" style="margin:0 auto 12px;max-width:560px;text-align:center;font:bold 40px/1.1 ${SERIF};letter-spacing:-.5px;color:${INK}">${esc(lead.headline)}</h1>${lead.standfirst ? `<p style="margin:0 auto;max-width:520px;text-align:center;font:italic 18px/1.4 ${SERIF};color:${SOFT}">${esc(lead.standfirst)}</p>` : ''}`, '24px 28px 16px'),
+      lead.picture ? row(picture(lead.picture), '0 28px 0') : '',
+      columns(body.length > 1 || meaning ? [body.slice(0, half).join(''), body.slice(half).join('') + meaning + source] : [body[0] + source]),
+    )
+  }
+
+  const sections: { title: string; html: string }[] = []
+  const add = (title: string, blocks: string[]) => {
+    const real = blocks.filter(Boolean)
+    if (real.length > 0) sections.push({ title, html: columns(real) })
+  }
+  if (ticker) add('The numbers', [ticker.chart ? chart(ticker.chart) : '', `${ticker.table && ticker.table.rows.length > 0 ? figureTable(ticker.table) : ''}${ticker.lines.map((l) => p(esc(l))).join('')}`])
+  if (work) {
+    add(company ? `At ${company}` : 'The work', work.moved.map((s) => h(s.finished ? 'Finished' : s.state) + workLines(s.lines, s.hidden)))
+    add('Waiting for you', work.waiting.map((s) => h(s.state) + workLines(s.lines, s.hidden, MAX_LINES + 2)))
+  }
+  // The second story is already on the front
+  const subjects = [...new Set([...stories, ...also].map((s) => s.stream))]
+  for (const stream of subjects) {
+    const short = also.filter((a) => a.stream === stream)
+    const reports = stories.filter((s) => s.stream === stream)
+    const odd = (reports.length + (short.length > 0 ? 1 : 0)) % 2 === 1
+    add(subjectOf(stream), [
+      ...reports.map((s, i) => report(s, odd && short.length === 0 && i === reports.length - 1)),
+      short.length > 0 ? `${h('In short', 19)}${short.map((a) => p(`${esc(a.text)} <i style="font-size:14px">${link(a.url, a.publication)}</i>`)).join('')}` : '',
+    ])
+  }
+  if (work && work.dated.length + work.undated.length > 0) sections.push({ title: 'Project dates', html: projects(work.dated, work.undated, edition.day) })
+
+  const banner = (title: string, i: number) => `<tr><td class="pad" style="padding:10px 28px 0"><div id="part-${i}" style="background:${INK};color:${PAPER};text-align:center;font:bold 21px/1 ${SERIF};padding:11px 8px">${esc(title)}</div></td></tr>`
+  const inside = sections.length > 1 ? row(`<div style="text-align:center;font:15px/1.7 ${SERIF};color:${INK}"><i>Inside:</i> ${sections.map(({ title }, i) => `&nbsp; <a href="#part-${i}" style="color:${INK};white-space:nowrap">${esc(title)}</a>`).join(' ')}</div>`, '10px 28px') + rule() : ''
+  const date = dateLine(edition.day)
+  // A long name still has to fit on one line
+  const big = Math.min(73, Math.floor(1190 / name.length))
+  const phone = Math.min(41, Math.floor(620 / name.length))
+  const headline = lead?.headline ?? date
+  const sources = ['your feeds', ...(work ? ['Linear'] : []), ...(ticker ? [ticker.source] : [])]
+  const made = `Made by Distill from ${sources.length > 1 ? `${sources.slice(0, -1).join(', ')} and ${sources.at(-1)}` : sources[0]}. An AI wrote it, so check a story at its source before you act on it.`
+
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light only"><title>${esc(`${name}, ${date}`)}</title>
+<style>@media (max-width:620px){.col{display:block!important;width:100%!important;border-right:0!important;padding:0!important;box-sizing:border-box}.col2{border-top:1px solid ${INK};padding-top:18px!important;margin-top:18px}.pad{padding-left:18px!important;padding-right:18px!important}.mast{font-size:${phone}px!important;letter-spacing:-1px!important}.tkr{display:block!important;font-size:0}.tk{display:inline-block!important;width:33.33%!important;box-sizing:border-box;border-left:0!important}.lead{font-size:29px!important}}</style></head>
+<body style="margin:0;background:#e9e4d6"><div style="display:none;max-height:0;overflow:hidden">${esc(lead?.standfirst || date)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 0"><table role="presentation" width="700" cellpadding="0" cellspacing="0" style="width:100%;max-width:700px;background:${PAPER}">
+${row(`<div class="mast" style="text-align:center;font:bold ${big}px/1 ${SERIF};letter-spacing:-2px;white-space:nowrap;color:${INK}">${esc(name)}</div>`, '30px 28px 16px')}
+${rule(3)}
+${row(`<div style="font:15px/1 ${SERIF};color:${INK}">${esc(date)}</div>`, '7px 28px')}
+${rule()}
+${ticker ? tickerStrip(ticker) + row(small(esc(`${ticker.source} ${coverLine(edition)}`), 'text-align:center'), '7px 28px 0') : ''}
+${front.join('')}
+${second ? rule(3) + row(report(second, true)) : ''}
+${front.length > 0 || second ? rule() : ''}
+${inside}
+${sections.map(({ title, html: body }, i) => banner(title, i) + body).join('\n')}
+${rule(3)}
+${row(small([made, ...missing].map(esc).join('<br>'), 'text-align:center'), '14px 28px 26px')}
+</table></td></tr></table></body></html>`
+  return { subject: `${name}: ${headline}`, html, pictures }
+}
