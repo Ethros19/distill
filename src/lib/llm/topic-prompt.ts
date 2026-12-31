@@ -70,9 +70,9 @@ ${NEVER}
 Respond with ONLY a JSON object in this exact format, with line breaks in the text written as \\n:
 {"headline": "...", "preview": "...", "intro": "...", "story": "## ...\\n\\n...", "nearby": "", "links": "## Also worth a click\\n\\n- **...:** ...", "questions": ["...", "...", "..."]}`
 
-export const WRITE_TRENDS_SYSTEM_PROMPT = `You write a special issue of a company's newsletter, on what changed in its industry over a quarter. ${READERS} You get the trends the company found, in order, and the articles that show each one, marked S1, S2 and so on. A person at the company adds their own opinion after your story.
+export const WRITE_TRENDS_SYSTEM_PROMPT = `You write a special issue of a company's newsletter, on what changed in its industry over a quarter. ${READERS} You get the articles behind each trend, marked S1, S2 and so on. The trends are in order of weight, and the articles of each in order of time. A person at the company adds their own opinion after your story.
 
-The trends are your guide to what changed and in what order. The company wrote them for itself, so they are not a source: take every fact from the articles. Leave out a trend that the articles don't show, or that only matters to the company itself.
+Nobody has told you what each trend is. Read its articles side by side and work out the one change they show together, from the earliest to the latest. Take every fact from them. Leave out a trend when its articles don't show a change.
 
 ${FACTS}
 
@@ -165,12 +165,12 @@ export interface TrendReading extends Omit<Reading, 'role'> {
 }
 
 /** at: the places of its articles, which are marked S1, S2 and so on */
-export function buildTrendsPrompt(quarter: string, trends: { title: string; what: string; at: number[] }[], watch: number[], readings: TrendReading[], publicAbout: string | undefined): string {
+export function buildTrendsPrompt(quarter: string, trends: number[][], watch: number[], readings: TrendReading[], publicAbout: string | undefined): string {
   const marks = (at: number[]) => at.map((n) => `S${n + 1}`).join(', ')
   return [
     publicAbout ? `THE COMPANY:\n${publicAbout}` : '',
     `THE QUARTER: ${quarter}`,
-    `TRENDS:\n\n${trends.map(({ title, what, at }, i) => `${i + 1}. ${title}\n${what}\nArticles: ${marks(at)}`).join('\n\n')}`,
+    `TRENDS:\n\n${trends.map((at, i) => `${i + 1}. ${marks(at)}`).join('\n')}`,
     watch.length > 0 ? `WATCH: ${marks(watch)}` : '',
     `ARTICLES:\n\n${readings.map(({ publication, title, text, full, date }, i) => `[S${i + 1}] ${title}\nPublished by ${publication}, ${date}${full ? '' : ' (summary only)'}\n\n${text}`).join('\n\n---\n\n')}`,
   ].filter(Boolean).join('\n\n')

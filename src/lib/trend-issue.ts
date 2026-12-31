@@ -9,10 +9,9 @@ import type { Trend, TrendReport } from './trends'
 
 /**
  * Writes an issue from a quarter's Macro Trend Report. The report was written
- * for the company, partly from its own calls, so only what changed is taken
- * from it. Why it matters to the company, what to do about it, the signals
- * behind it and the early signs, which are often about the company itself, stay
- * out. Every fact comes from a published article.
+ * for the company, partly from its own calls, so none of its words are passed
+ * on: any of them could name a customer. It only decides which trends there are,
+ * in what order, and which published articles show each one.
  */
 
 const MAX_TRENDS = 5
@@ -50,7 +49,7 @@ export async function writeTrendsIssue(report: TrendReport, { strategy, wording,
   const byId = new Map((ids.length > 0 ? await loadArticles(0, { ids }) : []).map((a) => [a.id, a]))
 
   const trends = report.trends
-    .map(({ title, what, evidence }) => ({ title, what, articles: articlesBehind(`${title} ${what}`, evidence, byId) }))
+    .map(({ title, what, evidence }) => ({ articles: articlesBehind(`${title} ${what}`, evidence, byId) }))
     // One week can't show a change
     .filter(({ articles }) => new Set(articles.map((a) => a.week)).size > 1)
     .slice(0, MAX_TRENDS)
@@ -72,7 +71,7 @@ export async function writeTrendsIssue(report: TrendReport, { strategy, wording,
     readJson(
       await provider.generateText({
         system: WRITE_TRENDS_SYSTEM_PROMPT + subjectRules(covers) + strategyRules(strategy) + wording,
-        prompt: buildTrendsPrompt(quarter, trends.map((t) => ({ title: t.title, what: t.what, at: at(t.articles) })), at(watch), readings, publicAbout),
+        prompt: buildTrendsPrompt(quarter, trends.map((t) => at(t.articles)), at(watch), readings, publicAbout),
         quality: 'deep',
       }),
     ),

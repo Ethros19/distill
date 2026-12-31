@@ -77,7 +77,7 @@ The file is JSON. Only `distill`, `headline` and `story` are required.
 
 - It starts from a topic, a trend report, a file or a blank page. There is no survey.
 - **From a topic:** type one, or pick a question that comes from one of your strongest signals of the last three weeks. A signal can name customers and deals, so Distill words the question behind each for outside readers, once, and you can change it. One with no question for them isn't listed. Only the question is used to find articles and write.
-- **From the trend report:** it uses the Macro Trend Report on the Trends page. What changed comes from the report, and every fact from the published articles behind it. Why it matters to the company, what the report calls for, its early signs and the signals behind it are never passed on. A trend needs articles from two different weeks, or it is left out.
+- **From the trend report:** it uses the Macro Trend Report on the Trends page. The report decides which trends, in what order, and which published articles show each. The issue is written from those articles alone. The report is partly based on your own calls, so none of its words are passed on. A trend needs articles from two different weeks, or it is left out.
 - It has a title of its own, such as "Q4 trends in event finance", in place of the newsletter's name. The subject line is that title, then the headline. It also stands at the top of the email and on the web page.
 - It goes to the same readers, with the same steps: edit, take, test, then send or schedule. Someone who unsubscribes from one leaves both.
 - It waits until a person sends it. Monday's run doesn't replace it, move it or count it as the week's issue.

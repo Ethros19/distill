@@ -28,7 +28,7 @@ const provider = { generateText } as unknown as LLMProvider
 const WEEKS = ['2026-10-05', '2026-11-02', '2026-12-07']
 const row = (id: string) => ({ id, url: `https://${id}.example.com/story`, contributor: `The ${id}`, summary: 'What changed', content: `Title ${id}\n${'Rates rose 12% in the city. '.repeat(100)}`, createdAt: new Date('2026-12-01'), publishedAt: new Date('2026-10-06') })
 const trend = (name: string, ids: string[]) => ({
-  title: `Title of ${name}`, direction: 'growing' as const, what: `What changed in ${name}`, why: `SECRET why of ${name}`, action: `SECRET action of ${name}`,
+  title: `SECRET title of ${name}`, direction: 'growing' as const, what: `SECRET change in ${name}`, why: `SECRET why of ${name}`, action: `SECRET action of ${name}`,
   evidence: ids.map((id, i) => ({ week: WEEKS[i], text: `SECRET note ${id}`, inputs: [id] })), signals: ['SECRET-signal'],
 })
 const report = (trends = [trend('hotels', ['a', 'b', 'c']), trend('staff', ['d', 'e'])]): TrendReport => ({
@@ -42,11 +42,11 @@ beforeEach(() => {
 })
 
 describe('an issue from the trend report', () => {
-  it('takes what changed from the report, and leaves everything about the company in it', async () => {
+  it('takes only its articles from the report, and none of its words', async () => {
     rows.queue = [['a', 'b', 'c', 'd', 'e', 'f'].map(row)]
     const issue = await writeTrendsIssue(report(), voice, provider)
     const { prompt } = generateText.mock.calls[0][0]
-    expect(prompt).toContain('1. Title of hotels\nWhat changed in hotels\nArticles: S1, S2, S3')
+    expect(prompt).toContain('TRENDS:\n\n1. S1, S2, S3\n2. S4, S5\n')
     expect(prompt).toContain('WATCH: S6')
     expect(prompt).toContain('[S1] Title a\nPublished by The a, 2026-10-06')
     expect(prompt).not.toContain('SECRET')
@@ -86,7 +86,7 @@ describe('an issue from the trend report', () => {
 
   it('offers the reports from the Trends page, and says when one is not complete', async () => {
     rows.queue = [[{ key: 'trend_report_2026-Q4' }], [{ value: JSON.stringify(report()) }]]
-    expect(await reportChoices()).toEqual([{ quarter: '2026-Q4', label: 'Q4 2026', trends: ['Title of hotels', 'Title of staff'], soFar: { weeks: 3, of: 13 } }])
+    expect(await reportChoices()).toEqual([{ quarter: '2026-Q4', label: 'Q4 2026', trends: ['SECRET title of hotels', 'SECRET title of staff'], soFar: { weeks: 3, of: 13 } }])
   })
 })
 
