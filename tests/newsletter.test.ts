@@ -305,6 +305,13 @@ describe('signing up on the page', () => {
     expect(resend.state.subscriptions).toEqual([{ email: 'new@x.example', topics: [{ id: resend.state.topics[0].id, subscription: 'opt_in' }] }])
   })
 
+  it('saves the first name they gave, and keeps the one Resend has when they gave none', async () => {
+    await joinList('new@x.example', 'Ana')
+    await joinList('new@x.example')
+    const [ana] = (await getReview()).readers
+    expect(ana).toMatchObject({ email: 'new@x.example', firstName: 'Ana' })
+  })
+
   it('leaves someone alone who unsubscribed from everything', async () => {
     resend.state.contacts.push({ id: 'c', email: 'left@x.example', unsubscribed: true, segments: [] })
     expect(await joinList('left@x.example')).toBe('left')

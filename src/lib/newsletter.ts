@@ -155,13 +155,13 @@ async function addContact(resend: Resend, segmentId: string, { email, firstName,
 }
 
 /** Someone who confirmed that they want the newsletter. 'left' when they once unsubscribed from everything the company sends: only they can undo that. */
-export async function joinList(email: string): Promise<'joined' | 'left'> {
+export async function joinList(email: string, firstName = ''): Promise<'joined' | 'left'> {
   const { resend } = await connect()
   const contact = await find(() => resend.contacts.get({ email }))
   if (contact?.unsubscribed) return 'left'
   const segmentId = await ensureSegment(resend)
   const topicId = await ensureTopic(resend)
-  await addContact(resend, segmentId, { email })
+  await addContact(resend, segmentId, { email, firstName })
   // They may have left this newsletter before, and have now asked for it again
   await call(() => resend.contacts.topics.update({ email, topics: [{ id: topicId, subscription: 'opt_in' }] }))
   return 'joined'
