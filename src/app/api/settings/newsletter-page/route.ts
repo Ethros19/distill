@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
+import { deletePage } from '@/lib/delete-page'
 import { EmailDesignSchema } from '@/lib/email-design'
 import { draftIssue, editIssue, liveIssue, newsView, publicIssues, publishByHand, unpublishIssue } from '@/lib/issues'
 import { markEdit } from '@/lib/last-edit'
@@ -23,6 +24,7 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('photo'), photo: z.string().refine(isPhoto, 'Use a JPG or PNG picture.').nullable() }),
   z.object({ action: z.literal('publish'), id: z.uuid() }),
   z.object({ action: z.literal('remove'), id: z.uuid() }),
+  z.object({ action: z.literal('delete'), id: z.uuid() }),
   z.object({ action: z.literal('rebuild') }),
   z.object({ action: z.literal('copy'), id: Readable }),
   z.object({ action: z.literal('preview-issue'), id: Readable, edit: IssueEditSchema.optional() }),
@@ -85,6 +87,9 @@ export async function POST(request: NextRequest) {
         return (await publishByHand(body.id)) ? NextResponse.json({ ok: true }) : NextResponse.json({ error: 'That newsletter is gone. Reload the page.' }, { status: 404 })
       case 'remove':
         await unpublishIssue(body.id, true)
+        return NextResponse.json({ ok: true })
+      case 'delete':
+        await deletePage(body.id)
         return NextResponse.json({ ok: true })
       case 'rebuild':
         await matchPage()

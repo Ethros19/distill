@@ -49,7 +49,8 @@ vi.mock('@/lib/trend-issue', () => ({ writeTrendsIssue }))
 
 import { approveExtra, deleteExtra, draftExtra, listExtras, loadExtra, moveExtras, nameExtra, saveExtraTake, saveExtraWords, startBlank, startExtra, testExtra, unsentExtras, viewExtra, writeExtra, writeExtraTrends } from '@/lib/extra-issues'
 import { getExtra } from '@/lib/extra-store'
-import { changedOnPage, draftIssue, listIssues, newestIssue, publicIssues, publishByHand } from '@/lib/issues'
+import { changedOnPage, draftIssue, listIssues, newestIssue, publicIssues, publishByHand, unpublishIssue } from '@/lib/issues'
+import { deletePage } from '@/lib/delete-page'
 import { chooseList, fromFile } from '@/lib/newsletter'
 import { changeNextPicture, saveNextTake, saveNextWords, viewNext } from '@/lib/next-issue'
 import { dropNext, readNext, saveNext } from '@/lib/next-store'
@@ -343,5 +344,44 @@ describe('the issue that waits for Monday', () => {
     expect(newestIssue([{ id: 'next', headline: '', date: '', state: 'off' }, { id: 'week', headline: '', date: '', state: 'live' }], null)!.id).toBe('week')
     expect(await draftIssue('next')).toMatchObject({ headline: 'Rates are up', take: 'Mine' })
     expect(await publicIssues()).toEqual([])
+  })
+})
+
+describe('deleting a web page', () => {
+  const sent = async () => {
+    const id = await written()
+    await saveExtraTake(id, 'Mine', SITE, null, '')
+    await approveExtra(id, (await view(id)).draft!.version)
+    await listExtras()
+    return id
+  }
+
+  it('is only for one that is off the page, and keeps the issue and its email', async () => {
+    const id = await sent()
+    await expect(deletePage(id)).rejects.toThrow('Unpublish it first')
+    expect(await publicIssues()).toHaveLength(1)
+    await unpublishIssue(id, true)
+    await deletePage(id)
+    expect((await listIssues()).find((i) => i.id === id)).toMatchObject({ deleted: true, state: 'off' })
+    expect((await getSavedIssue(id)).take).toBe('Mine')
+    expect((await listExtras()).map((e) => [e.id, e.state])).toEqual([[id, 'sent']])
+    expect((await view(id)).draft!.html).toContain('Many reasons.')
+  })
+
+  it('is for good: neither a check against Resend nor an old screen brings it back', async () => {
+    const id = await sent()
+    await unpublishIssue(id, true)
+    await deletePage(id)
+    await listExtras()
+    expect(await publishByHand(id)).toBe(false)
+    expect(await publicIssues()).toEqual([])
+  })
+
+  it('refuses one whose email is still to go out, and makes nothing up for one that is gone', async () => {
+    const id = await written()
+    await expect(deletePage(id)).rejects.toThrow("hasn't gone out yet")
+    expect((await listIssues()).find((i) => i.id === id)!.deleted).toBeUndefined()
+    await deletePage('no-such-issue')
+    expect(store.has('issue_no-such-issue')).toBe(false)
   })
 })

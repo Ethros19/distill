@@ -24,6 +24,8 @@ export interface SavedIssue {
   edited?: PublishedIssue
   /** Taken off the page by hand, so sending doesn't put it back */
   off?: boolean
+  /** Its page was deleted, so it is no longer offered. Goes with off. */
+  deleted?: boolean
 }
 
 async function get(key: string): Promise<string | undefined> {

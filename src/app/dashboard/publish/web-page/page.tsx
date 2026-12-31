@@ -25,7 +25,8 @@ export default async function WebPagePage({ searchParams }: { searchParams: Prom
   })
   const extras = await listExtras()
   // When Resend can't say, it may have gone out, so only what is certain is reported
-  const [{ issue: asked }, page, issues, draft, specials, behind] = await Promise.all([searchParams, getPage(), listIssues(), draftRun(), changedOnPage(extras.filter((e) => e.state === 'draft').map((e) => e.id)), pageBehind(status === undefined || isSettled(status))])
+  const [{ issue: asked }, page, all, draft, specials, behind] = await Promise.all([searchParams, getPage(), listIssues(), draftRun(), changedOnPage(extras.filter((e) => e.state === 'draft').map((e) => e.id)), pageBehind(status === undefined || isSettled(status))])
+  const issues = all.filter((i) => !i.deleted)
   // Also when Resend can't say, because asking once too often does no harm
   const unsent = [{ id: NEXT_ID, href: '/dashboard/publish/next' }, ...(draft && !isSettled(status) ? [{ id: draft, href: '/dashboard/publish' }] : []), ...extras.filter((e) => e.state === 'draft').map(({ id }) => ({ id, href: `/dashboard/publish/extra/${id}` }))]
 
@@ -38,7 +39,7 @@ export default async function WebPagePage({ searchParams }: { searchParams: Prom
         issues={issues}
         first={(issues.find((i) => i.id === asked) ?? newestIssue(issues, draft))?.id ?? null}
         unsent={Object.fromEntries(unsent.map(({ id, href }) => [id, href]))}
-        unwritten={draft !== null && !issues.some((i) => i.id === draft)}
+        unwritten={draft !== null && !all.some((i) => i.id === draft)}
         address={page.on ? pageAddress(page, '') : null}
       />
     </div>
