@@ -1,7 +1,6 @@
 export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
 import { listExtras, unsentExtras } from '@/lib/extra-issues'
@@ -9,6 +8,7 @@ import { hasRole } from '@/lib/permissions'
 import { startChoices } from '@/lib/signal-topics'
 import { IssueNav } from '../issue-nav'
 import { StartPanel } from './start-panel'
+import { UnsentList } from './unsent-list'
 
 export const metadata: Metadata = { title: 'Special issues | Distill' }
 
@@ -29,19 +29,7 @@ export default async function SpecialIssuesPage() {
       {extras.length > 0 && (
         <section aria-labelledby="yours-title" className="max-w-3xl space-y-3">
           <h4 id="yours-title" className="text-sm font-medium text-ink">{extras.some((e) => e.state === 'scheduled') ? 'Drafts and scheduled' : 'Drafts'}</h4>
-          <ul className="divide-y divide-edge rounded-xl border border-edge bg-panel">
-            {extras.map((e) => (
-              <li key={e.id}>
-                <Link href={`/dashboard/publish/extra/${e.id}`} className="group flex items-baseline justify-between gap-4 px-5 py-3 text-sm">
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium text-ink group-hover:text-accent">{e.label}</span>
-                    {e.headline && <span className="block truncate text-dim">{e.headline}</span>}
-                  </span>
-                  {e.state === 'scheduled' && <span className="shrink-0 text-dim">Scheduled</span>}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <UnsentList extras={extras} />
         </section>
       )}
       <StartPanel choices={choices} />
