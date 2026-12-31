@@ -15,6 +15,8 @@ import { copyEdit, dropEdit } from './last-edit'
 import { earlierNews } from './earlier-news'
 import { pointsPerIssue } from './email-design'
 import { weeksCovered } from './send-time'
+import { inTurn, type Series } from './series'
+import { pastSeries } from './series-store'
 import { NEXT_ID } from './next-id'
 import { dropNext, readNext, saveNext, type Next } from './next-store'
 import { DRAFT, getPage, getSavedIssue, saveIssue, type SavedIssue } from './page-store'
@@ -335,7 +337,7 @@ export async function rewriteLatest(origin: string): Promise<void> {
   if (needsTopic(before)) throw new NewsletterError('Choose what this issue is about first, on the Newsletter page.')
   if (isTopicWeek(before)) {
     if (before.issue.by === 'person') throw new NewsletterError("This issue was written outside Distill, so Distill can't write it again.")
-    await writeTopic(before.issue.topic, before.issue.market.slice(0, 1), origin)
+    await writeTopic(before.issue.topic, before.issue.market.slice(0, 1), origin, before.issue.series)
     return
   }
   const [{ companyName, productContext }, streams, strategy, wording, { covers }, provider, { newsletter: rhythm }] = await Promise.all([getWorkspaceProfile(), getStreams(), getStrategy(), getWordingRules(), getPage(), getLLMProviderAsync(), getEmailDesign()])
@@ -529,6 +531,8 @@ export async function voice(): Promise<Voice> {
   return { strategy, wording, covers, publicAbout: publicAbout(companyName, streams) }
 }
 
+export const seriesById = async (id: string | null | undefined): Promise<Series | undefined> => (id ? (await getEmailDesign()).newsletter.series.find((s) => s.id === id) : undefined)
+
 /** The week that is being worked on */
 export const currentWeek = async (): Promise<string> => (await latestRun()).id
 
@@ -575,8 +579,8 @@ export async function chooseFormat(format: Format, origin: string): Promise<void
 /** Ideas for what this issue could be about, other than the ones already there */
 export async function findTopics(): Promise<void> {
   const run = await openRun()
-  const [known, provider, { newsletter: rhythm }] = await Promise.all([voice(), getLLMProviderAsync(), getEmailDesign()])
-  const topics = await suggestTopics(known, provider, { turnedDown: (run.overview!.newsletter!.topics ?? []).map((t) => t.topic), weeks: weeksCovered(run.periodEnd, rhythm), points: pointsPerIssue(rhythm) })
+  const [known, provider, { newsletter: rhythm }, past] = await Promise.all([voice(), getLLMProviderAsync(), getEmailDesign(), pastSeries()])
+  const topics = await suggestTopics(known, provider, { turnedDown: (run.overview!.newsletter!.topics ?? []).map((t) => t.topic), weeks: weeksCovered(run.periodEnd, rhythm), points: pointsPerIssue(rhythm), series: inTurn(rhythm.series, past) })
   if (topics.length === 0) throw new NewsletterError("Distill couldn't find a story strong enough to carry an issue. Type a topic of your own, or send a survey instead.")
   await saveWeek(run, { topics })
 }
@@ -592,13 +596,13 @@ export async function lastSignoff(): Promise<string> {
   return row?.signoff ?? ''
 }
 
-/** Writes the issue about this topic and puts it in the draft. chosen: the articles behind a suggestion. Sends nothing. */
-export async function writeTopic(topic: string, chosen: string[], origin: string): Promise<void> {
+/** Writes the issue about this topic and puts it in the draft. chosen: the articles behind a suggestion. series: which kind of issue it is, by id. Sends nothing. */
+export async function writeTopic(topic: string, chosen: string[], origin: string, series?: string | null): Promise<void> {
   const run = await openRun()
   const before = run.overview!.newsletter!.issue
   const [known, provider, signoff, { newsletter: set }] = await Promise.all([voice(), getLLMProviderAsync(), before?.signoff || lastSignoff(), getEmailDesign()])
   try {
-    const issue = await writeTopicIssue(topic, known, provider, chosen, pointsPerIssue(set))
+    const issue = await writeTopicIssue(topic, known, provider, chosen, pointsPerIssue(set), set.series.find((s) => s.id === series))
     // Writing takes a few minutes, and the newsletter may have gone out meanwhile
     if (await wentOut(run)) throw new NewsletterError(SETTLED)
     // What a person wrote about something else still stands
@@ -622,6 +626,20 @@ export async function saveTopicWords(words: TopicWords, was: string, origin: str
   const issue = run.overview!.newsletter!.issue
   if (!issue || issue.savedAt !== was) throw new NewsletterError(REPLACED_ISSUE)
   await saveWeek(run, { issue: withWords(issue, words) }, was)
+  await followWeek(origin)
+}
+
+/** The issue under another series, or none */
+export async function withSeries(issue: TopicIssue, series: string | null): Promise<TopicIssue> {
+  if (series && !(await seriesById(series))) throw new NewsletterError('That series was taken out of Email settings. Reload the page.')
+  return { ...issue, series: series ?? undefined, savedAt: new Date().toISOString() }
+}
+
+export async function changeTopicSeries(series: string | null, was: string, origin: string): Promise<void> {
+  const run = await openRun()
+  const issue = run.overview!.newsletter!.issue
+  if (!issue || issue.savedAt !== was) throw new NewsletterError(REPLACED_ISSUE)
+  await saveWeek(run, { issue: await withSeries(issue, series) }, was)
   await followWeek(origin)
 }
 

@@ -167,6 +167,20 @@ export const TOPIC_FROM_SIGNAL_SYSTEM_PROMPT = `A company's newsletter tells one
 Respond with ONLY a JSON object in this exact format:
 {"topic": "..."}`
 
+/** For suggesting. In the order of their turn, so the first is the one that is due. */
+export const seriesChoiceRules = (series: { name: string; about: string }[]) => series.length === 0 ? '' : `
+
+THE SERIES: every issue belongs to one of these. Readers follow the ones they like, so an idea has to be clearly about its series.
+${series.map(({ name, about }, i) => `${i + 1}. ${name}${about ? `: ${about}` : ''}`).join('\n')}
+${series.length > 1 ? `- Suggest 2 ideas for each series, in that order, in place of 4 in all. Leave out a series that nothing strong fits. Never stretch.
+- An idea that would fit two goes in the one that readers would look for it in.` : '- Suggest only ideas for this one. Never stretch.'}
+- Give the number of its series with each idea: {"topic": "...", "why": "...", "series": 1, "articles": [1, 2]}`
+
+/** For finding and writing one that is chosen */
+export const seriesRules = (series?: { name: string; about: string }) => series ? `
+
+THIS ISSUE'S SERIES: ${series.name}${series.about ? `, which is about ${series.about}` : ''}. Its readers follow it for that, so take the topic from that side. Don't name the series or announce it: its name is already at the top.` : ''
+
 /** For finding and writing one: the topic is already chosen, so nothing about choosing it */
 export const subjectRules = (covers: string) => (covers.trim() ? `\n\nWHAT THIS NEWSLETTER IS ABOUT: ${covers.trim()}. Its readers signed up for that. Don't announce it.` : '')
 

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { link, text } from './email-design'
+import type { SeriesMark } from './series'
 import { TopicWordsSchema, type TopicWords } from './topic-issue'
 
 /** The newsletter's public page: what a company can change about it. Safe to import from client components. */
@@ -109,6 +110,8 @@ export interface PublishedIssue {
   scheduled?: boolean
   /** What an extra issue is called. A week's issue has none. */
   label?: string
+  /** What kind of issue it is. Its icon is an address under the page's own, from the first slash. */
+  series?: SeriesMark
   headline: string
   intro: string
   take?: string
@@ -168,13 +171,14 @@ const editedTopic = ({ picture: before }: PublishedTopic, { picture, takeHeading
 /** The issue with these changes. Pictures can only be kept or taken out. */
 export function applyEdit(issue: PublishedIssue, edit: IssueEdit): PublishedIssue {
   const named = (urls: string[], before: Source[] = []) => urls.map((url) => before.find((s) => s.url === url) ?? { url, label: new URL(url).hostname.replace(/^www\./, '') })
-  const { slug, at, scheduled, label, takeBy, read, editedAt } = issue
+  const { slug, at, scheduled, label, series, takeBy, read, editedAt } = issue
   return {
     slug,
     at,
     ...(scheduled ? { scheduled } : {}),
     ...(editedAt ? { editedAt } : {}),
     ...(label ? { label } : {}),
+    ...(series ? { series } : {}),
     headline: edit.headline,
     intro: edit.intro,
     ...(edit.correction ? { correction: edit.correction } : {}),

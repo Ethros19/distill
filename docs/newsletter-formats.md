@@ -47,9 +47,18 @@ A post belongs to its point's heading. When you change that heading after the po
 - The AI can only link to articles it was given. Any other address it writes is dropped.
 - Figures and quotes that aren't in the articles are listed above the story for you to check. It catches a number, unit or quote that no article holds. It can't tell whether a number belongs to the thing it is said about, or whether a sentence without one is right, so read the main article before you send.
 
+## Series
+
+A company can have up to four kinds of issue that take turns, such as Finance, News and Technology. Each has a name, an icon, a line on what belongs in it and, if you like, a colour of its own. Set them under **Email settings > Series**.
+
+- **Readers see** the icon and name above the headline in the email, on the web page and in its list of issues, and at the top of the pictures for LinkedIn. The LinkedIn pictures are in the series' colour unless someone picks another.
+- **Distill suggests** two ideas for each series, starting with the one whose turn it is: one that has never been used, then the one that waited longest. An idea that doesn't clearly fit its series is left out.
+- **Every issue** can be moved to another series, or to none, until it goes out. That goes for special issues and one that was loaded from a file too. A survey has no series.
+- Once an issue is on the web page or has been sent, a new name, icon or colour in the settings doesn't change the email. The page offers to update an issue that is still a draft.
+
 ## Two or three issues to choose from
 
-**Email settings > Issues to choose from** makes Distill write two or three whole issues, each on a theme of its own. They are written after the weekly run, one every 10 minutes, and the people who can approve the newsletter get an email when they are ready.
+**Email settings > Issues to choose from** makes Distill write two or three whole issues, each on a theme of its own and from a different series, if there are any. They are written after the weekly run, one every 10 minutes, and the people who can approve the newsletter get an email when they are ready.
 
 One is in the draft. The others wait under it on the Newsletter page, where you can read each as an email. **Use this one** swaps it with the one in the draft, as often as you like until it goes out. Each keeps its own words, pictures and take. After that, or between issues, it becomes the next issue instead. An issue that is already on the web page has to come off it before it can be swapped.
 

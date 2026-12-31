@@ -88,7 +88,7 @@ interface Editor {
 }
 
 /** others: the stories that the other posts in this voice are about. onKept: told what was saved. */
-function LinkedInPost({ ref, synthesisId, stories, cut, points, suggested: savedSuggestion, slot, posts: saved, others, onKept, voice, setVoice, writing, setWriting, comments, companyName, companyPage, brandColor, asCompany }: Omit<LinkedInPosts, 'plan'> & {
+function LinkedInPost({ ref, synthesisId, stories, cut, points, suggested: savedSuggestion, slot, posts: saved, others, onKept, voice, setVoice, writing, setWriting, comments, series, companyName, companyPage, brandColor, asCompany }: Omit<LinkedInPosts, 'plan'> & {
   ref: Ref<Editor>
   slot: number
   suggested: number | null
@@ -331,7 +331,7 @@ function LinkedInPost({ ref, synthesisId, stories, cut, points, suggested: saved
               <div role="group" aria-label="Image colour">
                 <p className="text-xs font-medium text-dim">Colour</p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                  {[{ label: 'Brand colour', color: undefined }, ...PLAIN].map(({ label, color }) => (
+                  {[{ label: series ? `Colour of ${series}` : 'Brand colour', color: undefined }, ...PLAIN].map(({ label, color }) => (
                     <button
                       key={label}
                       type="button"

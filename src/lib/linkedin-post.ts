@@ -8,6 +8,7 @@ import { buildLinkedInPrompt, linkedInSystemPrompt } from './llm/linkedin-prompt
 import { getLLMProviderAsync } from './llm/provider-factory'
 import type { Newsletter, NewsletterStory } from './overview'
 import { draftRun } from './page-store'
+import type { Series } from './series'
 import { helpPages } from './product-pages'
 import { isTopicWeek, plainWords, pointsOf } from './topic-issue'
 import { settings, syntheses } from './schema'
@@ -127,6 +128,9 @@ async function latest(): Promise<{ id: string; at: Date; newsletter: Numbered } 
   return { id: [run.id, newsletter.rewrittenAt, topic].filter(Boolean).join(':'), at: run.createdAt, newsletter: { ...newsletter, items } }
 }
 
+/** The kind of issue it is, when it has one */
+const seriesOf = ({ issue, format }: Pick<Newsletter, 'issue' | 'format'>, series: Series[]) => (format === 'topic' ? series.find((s) => s.id === issue?.series) : undefined)
+
 /** The posts take the points in order, and start again when there are more posts */
 const pointFor = (slot: number, points: number) => (slot % points) + 1
 
@@ -155,7 +159,9 @@ export interface LinkedInPosts {
   plan: { date: string | null; suggested: number | null; posts: Posts }[]
   /** For each story, a first comment that links to the product. Kept out of the post, and null where the product doesn't fit. */
   comments: (string | null)[]
-  /** The company's colour, from the email settings */
+  /** The name of the series the issue belongs to, if any */
+  series: string | null
+  /** What the cards are in, unless someone picks another: the series' own colour, or the company's */
   brandColor: string
   companyName: string | null
   /** The company's page, when it is in the email settings */
@@ -167,6 +173,7 @@ export async function getLinkedInPosts(userId: string): Promise<LinkedInPosts> {
   const [run, saved, { companyName }, design] = await Promise.all([latest(), readSaved(userId), getWorkspaceProfile(), getEmailDesign()])
   const current = run && saved?.synthesisId === run.id ? saved : null
   const pages = run ? await helpPages(run.newsletter) : []
+  const series = run && seriesOf(run.newsletter, design.newsletter.series)
   const stories = run ? storiesOf(run.newsletter) : []
   const suggested = current?.suggested
   const dates = run ? postDates(run.at, design.newsletter.postDays, design.newsletter) : []
@@ -184,7 +191,8 @@ export async function getLinkedInPosts(userId: string): Promise<LinkedInPosts> {
       posts: points ? placed(slots[n] ?? {}, stories.map((s) => s.title)) : slots[n] ?? {},
     })),
     comments: run ? storiesOf(run.newsletter).map((_, i) => (pages[i] ? `${run.newsletter.items[i].help}\n\nSee how it works: ${pages[i].url}` : null)) : [],
-    brandColor: design.look.color,
+    series: series?.name ?? null,
+    brandColor: series?.color ?? design.look.color,
     companyName: companyName ?? null,
     companyPage: design.newsletter.socials.linkedin || null,
   }
@@ -212,11 +220,12 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
   const points = isTopicWeek(run.newsletter)
   const skipped = (n: number) => stories[n - 1].cut || (!points && !choice && left && told.has(n))
 
-  const [{ companyName }, provider, strategy, wording, found] = await Promise.all([
+  const [{ companyName }, provider, strategy, wording, { newsletter: { series: all } }, found] = await Promise.all([
     getWorkspaceProfile(),
     getLLMProviderAsync(),
     getStrategy(),
     getWordingRules(),
+    getEmailDesign(),
     // The story chosen comes first, in case there are more articles than are looked up
     findTags([...(choice ? stories[choice.story - 1].market : []), ...stories.filter((s) => !s.cut).flatMap((s) => s.market)]),
   ])
@@ -229,8 +238,9 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
   if (used.length === 0) throw new Error('The post named no story from the newsletter')
   const links = [...(await publicLinks({ items: [], also: used.map((n) => ({ text: '', market: stories[n - 1].market })) })).values()]
   const saved = await readSaved(userId)
-  // The last colour chosen for this voice, also from an earlier week
-  const color = [slotsOf(saved)[slot], ...slotsOf(saved)].find((posts) => posts?.[voice])?.[voice]?.image.color
+  // The last colour chosen for this voice, also from an earlier week, unless this kind of issue has its own
+  const ownColor = seriesOf(run.newsletter, all)?.color && saved?.synthesisId !== run.id
+  const color = ownColor ? undefined : [slotsOf(saved)[slot], ...slotsOf(saved)].find((posts) => posts?.[voice])?.[voice]?.image.color
   const post: Post = {
     text: answer.paragraphs.join('\n\n'),
     story: used[0],
@@ -257,10 +267,13 @@ export async function editLinkedInPost(userId: string, synthesisId: string, voic
 
 /** The card for a saved post, as a PNG. Null when there is no post. */
 export async function drawLinkedInImage(userId: string, voice: Voice, slot = 0): Promise<ArrayBuffer | null> {
-  const post = slotsOf(await readSaved(userId))[slot]?.[voice]
+  const saved = await readSaved(userId)
+  const post = slotsOf(saved)[slot]?.[voice]
   if (!post) return null
-  const [{ companyName }, { look }, logo] = await Promise.all([getWorkspaceProfile(), getEmailDesign(), getEmailLogo()])
-  const card = { ...post.image, color: post.image.color ?? look.color, companyName }
+  const [{ companyName }, { look, newsletter: { series: all } }, logo, run] = await Promise.all([getWorkspaceProfile(), getEmailDesign(), getEmailLogo(), latest()])
+  // As the issue is now, since its series can change after the post was written
+  const series = run?.id === saved?.synthesisId ? run && seriesOf(run.newsletter, all) : null
+  const card = { ...post.image, color: post.image.color ?? series?.color ?? look.color, companyName, ...(series ? { series } : {}) }
   if (look.logo && logo) {
     try {
       return await drawCard({ ...card, logo: `data:${logo.type};base64,${logo.bytes.toString('base64')}` })

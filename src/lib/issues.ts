@@ -10,7 +10,7 @@ import { NEXT_ID } from './next-id'
 import { newsStart } from './send-time'
 import { readNext } from './next-store'
 import { allSavedIssues, draftRun, getPage, getSavedIssue, photoVersion, saveIssue, type SavedIssue } from './page-store'
-import { storyExtras, topicPicture, type StoryExtras } from './story-pictures'
+import { seriesMark, storyExtras, topicPicture, type StoryExtras } from './story-pictures'
 import { isTopicWeek, type TopicIssue } from './topic-issue'
 import { authorNow } from './people'
 import { inputs, syntheses, type Synthesis } from './schema'
@@ -160,6 +160,7 @@ const takeOf = async (saved: SavedIssue) => (saved.take ? { take: saved.take, ..
 /** The same for an issue about one story */
 async function freezeTopic(run: Run, issue: TopicIssue, design: EmailDesign, at: string, saved: SavedIssue): Promise<PublishedIssue> {
   const picture = topicPicture(issue, design, '')
+  const series = seriesMark(issue, design, '')
   // An extra issue doesn't come from one week's reading, so it doesn't say how much was read
   const articles = run.label ? [] : await articlesFor(run, design)
   const { headline, intro, story, nearby, moment, links, signoff } = issue
@@ -169,6 +170,7 @@ async function freezeTopic(run: Run, issue: TopicIssue, design: EmailDesign, at:
     slug: saved.page?.slug ?? slugFor(at, headline),
     at,
     ...(run.label ? { label: run.label } : {}),
+    ...(series ? { series } : {}),
     headline,
     intro,
     ...(await takeOf(saved)),
@@ -347,7 +349,7 @@ export const newestIssue = (rows: IssueRow[], draft: string | null): IssueRow | 
 const recentRuns = () => db.select({ id: syntheses.id, createdAt: syntheses.createdAt, rewrittenAt: sql<string | null>`${syntheses.overview} #>> '{newsletter,rewrittenAt}'`, issue: sql<Known['issue']>`case when ${syntheses.overview} #>> '{newsletter,format}' = 'topic' then ${syntheses.overview} #> '{newsletter,issue}' end`, unwritten: sql<boolean>`coalesce(${syntheses.overview} #>> '{newsletter,format}' = 'topic' and ${syntheses.overview} #> '{newsletter,issue}' is null, false)`, headline: sql<string>`case when ${syntheses.overview} #>> '{newsletter,format}' = 'topic' then coalesce(${syntheses.overview} #>> '{newsletter,issue,headline}', ${syntheses.overview} #>> '{newsletter,headline}') else ${syntheses.overview} #>> '{newsletter,headline}' end` }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(12)
 
 /** What readers would notice. The rest, such as its address and how much was read, may differ. */
-const contentOf = ({ headline, intro, take, takeBy, items, also, topic }: PublishedIssue) => JSON.stringify([headline, intro, take, takeBy, items, also, topic])
+const contentOf = ({ headline, intro, take, takeBy, items, also, topic, series }: PublishedIssue) => JSON.stringify([headline, intro, take, takeBy, items, also, topic, series])
 
 export interface PageBehind {
   /** The newsletter the page should lead with */

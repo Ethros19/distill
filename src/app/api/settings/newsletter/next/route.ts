@@ -3,15 +3,15 @@ import { z } from 'zod'
 import { getAccess } from '@/lib/auth'
 import { markEdit } from '@/lib/last-edit'
 import { NewsletterError } from '@/lib/newsletter'
-import { TakeAction, TopicPictureAction, WordsAction, problemWith } from '@/lib/newsletter-actions'
+import { SeriesAction, TakeAction, TopicPictureAction, WordsAction, problemWith } from '@/lib/newsletter-actions'
 import { NEXT_ID } from '@/lib/next-id'
-import { changeNextPicture, saveNextTake, saveNextWords } from '@/lib/next-issue'
+import { changeNextPicture, changeNextSeries, saveNextTake, saveNextWords } from '@/lib/next-issue'
 import { hasRole } from '@/lib/permissions'
 
 /** Drawing a picture takes a while */
 export const maxDuration = 120
 
-const Schema = z.discriminatedUnion('action', [WordsAction, TopicPictureAction, TakeAction])
+const Schema = z.discriminatedUnion('action', [WordsAction, SeriesAction, TopicPictureAction, TakeAction])
 
 /** Change the issue that waits for Monday. Nothing here makes a draft or sends anything. */
 export async function POST(request: NextRequest) {
@@ -23,6 +23,7 @@ export async function POST(request: NextRequest) {
   try {
     if (body.action === 'words') await saveNextWords(body.words, body.was)
     else if (body.action === 'topic-picture') await changeNextPicture(body.change, body.was)
+    else if (body.action === 'series') await changeNextSeries(body.series, body.was)
     else await saveNextTake(body.take, body.by, body.heading)
     await markEdit(NEXT_ID, access.userId)
     return NextResponse.json({ ok: true })

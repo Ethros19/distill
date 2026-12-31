@@ -26,6 +26,7 @@ vi.mock('@/lib/db', async () => {
   }
   const rows = (where: SQL) => {
     const text = dialect.sqlToQuery(where).sql
+    if (text.includes('series}')) return state.runs.flatMap((r) => (r.overview?.newsletter?.format === 'topic' && r.overview.newsletter.issue?.series ? [{ series: r.overview.newsletter.issue.series }] : [])).reverse()
     if (text.includes('signoff')) return state.runs.flatMap((r) => (r.overview?.newsletter?.issue?.signoff ? [{ signoff: r.overview.newsletter.issue.signoff }] : [])).reverse()
     if (text.includes('jsonb_typeof')) return state.runs.filter((r) => r.overview?.newsletter).reverse()
     if (text.includes('left(')) return [...state.settings].filter(([key]) => key.startsWith(params(where)[1])).map(([key, value]) => ({ key, value }))
@@ -84,7 +85,7 @@ vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => '' }))
 vi.mock('@/lib/product-picture', () => ({ readPicture }))
 vi.mock('@/lib/topic-writer', () => ({ TopicError: class TopicError extends Error {}, writeTopicIssue, suggestTopics, draw, loadArticles: async (_days: number, { ids }: { ids: string[] }) => ids.map((id) => ({ id, title: `Title ${id}`, label: 'a.example', url: 'https://a.example' })) }))
 vi.mock('@/lib/weekly-email', () => ({
-  getEmailDesign: async () => ({ look: { color: '#4f46e5' }, newsletter: { every: 1, start: '', stories: 6, pictures: true, choices: 1, format: 'topic', ...state.set } }),
+  getEmailDesign: async () => ({ look: { color: '#4f46e5' }, newsletter: { every: 1, start: '', stories: 6, pictures: true, choices: 1, series: [], format: 'topic', ...state.set } }),
   // As the real one: none while the topic hasn't been chosen
   buildLetters: async ({ id, overview }: Run) => {
     const newsletter = overview?.newsletter
@@ -95,8 +96,8 @@ vi.mock('@/lib/weekly-email', () => ({
   },
 }))
 
-import { addReaders, approveDraft, askForTopic, canRewriteLatest, changeTopicPicture, chooseFormat, findTopics, getReview, getStoryPictures, getWeek, loadIssue, prepareNewsletter, rewriteLatest, saveTake, saveTopicWords, startWeek, writeTopic } from '@/lib/newsletter'
-import { anotherTopic, deleteKept, fillChoices, listKept, swapIn, writeChoice } from '@/lib/kept-issues'
+import { addReaders, approveDraft, askForTopic, canRewriteLatest, changeTopicPicture, changeTopicSeries, chooseFormat, findTopics, getReview, getStoryPictures, getWeek, loadIssue, prepareNewsletter, rewriteLatest, saveTake, saveTopicWords, startWeek, writeTopic } from '@/lib/newsletter'
+import { anotherTopic, deleteKept, fillChoices, listKept, seriesToWrite, swapIn, writeChoice } from '@/lib/kept-issues'
 import { addKept, allKept } from '@/lib/kept-store'
 import { dropNext, readNext } from '@/lib/next-store'
 import type { Synthesis } from '@/lib/schema'
@@ -157,7 +158,7 @@ describe('a week that starts as a single topic', () => {
     week('r0', { format: 'topic', issue: written({ signoff: 'Thanks, Ana' }) })
     week('r1', { format: 'topic' })
     await writeTopic('Why build?', ['m'], SITE)
-    expect(writeTopicIssue).toHaveBeenCalledWith('Why build?', expect.anything(), {}, ['m'], 0)
+    expect(writeTopicIssue).toHaveBeenCalledWith('Why build?', expect.anything(), {}, ['m'], 0, undefined)
     expect(issueOf('r1')).toMatchObject({ topic: 'Why build?', signoff: 'Thanks, Ana' })
     expect(drafts()).toEqual([['Why build?', 'draft']])
     expect(resend.state.sent).toEqual([])
@@ -194,7 +195,7 @@ describe('a week that starts as a single topic', () => {
   it('brings other ideas, not the same again', async () => {
     week('r1', { format: 'topic', topics: [{ topic: 'Old', why: 'w', market: ['m'] }] })
     await findTopics()
-    expect(suggestTopics.mock.calls[0][2]).toEqual({ turnedDown: ['Old'], weeks: 1, points: 0 })
+    expect(suggestTopics.mock.calls[0][2]).toEqual({ turnedDown: ['Old'], weeks: 1, points: 0, series: [] })
     expect((await getWeek())!.topics.map((t) => t.topic)).toEqual(['New'])
     suggestTopics.mockResolvedValue([])
     await expect(findTopics()).rejects.toThrow('Type a topic of your own')
@@ -404,6 +405,66 @@ describe('whole issues to choose from', () => {
     // Nothing was sent, and there is still one draft
     expect(resend.state.sent).toEqual([])
     await expect(swapIn(id, SITE)).rejects.toThrow("isn't here any more")
+  })
+
+  describe('in series', () => {
+    const series = ['money', 'news', 'tech'].map((id) => ({ id, name: id, about: '', icon: 'coins', color: null }))
+    beforeEach(() => void (state.set = { series, choices: 3 }))
+    const order = async (drafted: boolean) => (await seriesToWrite(drafted)).map((s) => s.id)
+    const idea = (topic: string, of?: string) => ({ topic, why: 'w', market: ['m'], ...(of ? { series: of } : {}) })
+
+    it('writes one of each, the one that is due for the draft', async () => {
+      week('r0', { format: 'topic', issue: written({ series: 'money' }) })
+      week('r1', { format: 'topic', topics: [idea('T', 'tech'), idea('M', 'money'), idea('N', 'news'), idea('N2', 'news')] })
+      state.settings.set('newsletter_segment_id', 'seg')
+      writeTopicIssue.mockImplementation(async (topic: string, _known: unknown, _provider: unknown, _chosen: string[], _points: number, of?: { id: string }) => written({ headline: topic, topic, series: of?.id, savedAt: topic, writtenAt: topic }))
+      const now = new Date(state.runs.at(-1)!.periodEnd!.getTime() + 60_000)
+      const fill = () => fillChoices(SITE, now, false)
+      expect([await fill(), await fill(), await fill(), await fill()].map((f) => f.status)).toEqual(['wrote', 'wrote', 'wrote', 'enough'])
+      expect(issueOf('r1')).toMatchObject({ headline: 'N', series: 'news' })
+      expect((await listKept()).map((k) => k.series).sort()).toEqual(['money', 'tech'])
+    })
+
+    it('knows whose turn it is, beside the issues there are', async () => {
+      expect(await order(true)).toEqual(['money', 'news', 'tech'])
+      week('r0', { format: 'topic', issue: written({ series: 'money' }) })
+      // A survey went out in place of this one
+      week('r1', { format: 'survey', issue: written({ series: 'news' }) })
+      expect(await order(false)).toEqual(['news', 'tech', 'money'])
+      await addKept({ issue: written({ series: 'news' }) })
+      expect(await order(true)).toEqual(['tech', 'money', 'news'])
+      expect(await order(false)).toEqual(['news', 'tech', 'money'])
+      state.set = {}
+      expect(await order(true)).toEqual([])
+    })
+
+    it('thinks of a theme for the series that was asked for', async () => {
+      week('r1', { format: 'topic', topics: [idea('A', 'money'), idea('B', 'tech')] })
+      expect(await anotherTopic('tech')).toMatchObject({ topic: 'B' })
+      expect(suggestTopics).not.toHaveBeenCalled()
+      suggestTopics.mockResolvedValueOnce([idea('C', 'news')])
+      expect(await anotherTopic('news')).toMatchObject({ topic: 'C' })
+      expect(suggestTopics.mock.lastCall![2]).toMatchObject({ series: [{ id: 'news' }], turnedDown: ['A', 'B'] })
+      suggestTopics.mockResolvedValueOnce([])
+      await expect(anotherTopic('news')).rejects.toThrow('in news')
+    })
+
+    it('stays in its series when it is written again', async () => {
+      week('r1', { format: 'topic', issue: written({ series: 'money' }) })
+      await rewriteLatest(SITE)
+      expect(writeTopicIssue.mock.lastCall![5]).toMatchObject({ id: 'money' })
+    })
+
+    it('can move an issue to another one, or to none', async () => {
+      week('r1', { format: 'topic', issue: written({ series: 'money' }) })
+      await changeTopicSeries('tech', 's1', SITE)
+      expect(issueOf('r1')!.series).toBe('tech')
+      await expect(changeTopicSeries('news', 's1', SITE)).rejects.toThrow('changed after you opened')
+      await expect(changeTopicSeries('gone', issueOf('r1')!.savedAt, SITE)).rejects.toThrow('taken out of Email settings')
+      await changeTopicSeries(null, issueOf('r1')!.savedAt, SITE)
+      expect(issueOf('r1')!.series).toBeUndefined()
+      expect(resend.state.sent).toEqual([])
+    })
   })
 
   it('swaps with the one that waits for its week when there is no draft to change', async () => {

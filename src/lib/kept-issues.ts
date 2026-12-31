@@ -5,13 +5,15 @@ import { sendNotice } from './email'
 import { addKept, allKept, beingWritten, dropKept, getKept, holdTopic, type Kept } from './kept-store'
 import { copyEdit, dropEdit, markEdit } from './last-edit'
 import { getLLMProviderAsync } from './llm/provider-factory'
-import { NewsletterError, REPLACED_ISSUE, findTopics, followWeek, getWeek, hasList, lastSignoff, openRun, saveWeek, voice, writeTopic, type Week } from './newsletter'
+import { NewsletterError, REPLACED_ISSUE, findTopics, followWeek, getWeek, hasList, lastSignoff, openRun, saveWeek, seriesById, voice, writeTopic, type Week } from './newsletter'
 import { NEXT_ID } from './next-id'
 import { viewIssue, type NextView } from './next-issue'
 import { addNext, changeNext, readNext, type Next } from './next-store'
 import { getSavedIssue, saveIssue } from './page-store'
 import type { Synthesis } from './schema'
 import { isIssueWeek } from './send-time'
+import { inTurn, type Series } from './series'
+import { pastSeries } from './series-store'
 import { pointsOf, type TopicIdea, type TopicIssue } from './topic-issue'
 import { TopicError, suggestTopics, writeTopicIssue } from './topic-writer'
 import { getEmailDesign } from './weekly-email'
@@ -25,12 +27,14 @@ export interface KeptRow {
   id: string
   headline: string
   topic: string
+  /** The id of its series */
+  series?: string
   points: number
   writtenAt: string
 }
 
 export const listKept = async (): Promise<KeptRow[]> =>
-  (await allKept()).map(({ id, issue }) => ({ id, headline: issue.headline, topic: issue.topic, points: pointsOf(issue).length, writtenAt: issue.writtenAt }))
+  (await allKept()).map(({ id, issue }) => ({ id, headline: issue.headline, topic: issue.topic, series: issue.series, points: pointsOf(issue).length, writtenAt: issue.writtenAt }))
 
 export async function viewKept(id: string, origin: string): Promise<NextView | null> {
   const kept = await getKept(id)
@@ -113,28 +117,39 @@ async function taken(week: Week | null): Promise<string[]> {
 
 const unused = (ideas: TopicIdea[], topics: string[]) => ideas.find(({ topic }) => !topics.some((t) => same(t, topic)))
 
-/** A theme that none of the issues has yet. Thinking of one takes time, so it is asked for apart from the writing. */
-export async function anotherTopic(): Promise<TopicIdea> {
+/** Which series one more issue could be in: first any that none of the issues there is in, then the one that waited longest. The issue in the draft is about the one that is due, whatever else is there. */
+export async function seriesToWrite(drafted: boolean): Promise<Series[]> {
+  const { newsletter: { series } } = await getEmailDesign()
+  if (series.length === 0) return []
+  const [kept, next, past] = await Promise.all([allKept(), readNext(), pastSeries()])
+  // This week's own issue is the newest of the past ones
+  const there = drafted ? [next?.issue.series, ...kept.map(({ issue }) => issue.series)].flatMap((id) => id ?? []) : []
+  return inTurn(series, [...there, ...past])
+}
+
+/** A theme that none of the issues has yet, for this series if one is named. Thinking of one takes time, so it is asked for apart from the writing. */
+export async function anotherTopic(seriesId?: string | null): Promise<TopicIdea> {
   const week = await getWeek()
   const topics = await taken(week)
-  const ready = unused(week?.topics ?? [], topics)
+  const series = await seriesById(seriesId)
+  const ready = unused((week?.topics ?? []).filter((t) => !series || t.series === series.id), topics)
   if (ready) return ready
   const [known, provider, { newsletter: set }] = await Promise.all([voice(), getLLMProviderAsync(), getEmailDesign()])
   const turnedDown = [...new Set([...topics, ...(week?.topics ?? []).map(({ topic }) => topic)])]
-  const idea = unused(await suggestTopics(known, provider, { turnedDown, weeks: set.every, points: pointsPerIssue(set) }), topics)
-  if (!idea) throw new NewsletterError("Distill couldn't find another story strong enough to carry an issue. Type a topic of your own.")
+  const idea = unused(await suggestTopics(known, provider, { turnedDown, weeks: set.every, points: pointsPerIssue(set), ...(series ? { series: [series] } : {}) }), topics)
+  if (!idea) throw new NewsletterError(`Distill couldn't find another story strong enough to carry an issue${series ? ` in ${series.name}` : ''}. Type a topic of your own.`)
   return idea
 }
 
 /** Writes one more issue to choose from. chosen: the articles behind a suggestion. */
-export async function writeChoice(topic: string, chosen: string[]): Promise<void> {
+export async function writeChoice(topic: string, chosen: string[], series?: string | null): Promise<void> {
   const full = async () => (await allKept()).length >= KEPT_MAX
   const FULL = `There are ${KEPT_MAX} issues waiting already. Use or delete one first.`
   if (await full()) throw new NewsletterError(FULL)
   const letGo = await holdTopic(topic)
   const [known, provider, signoff, { newsletter: set }] = await Promise.all([voice(), getLLMProviderAsync(), lastSignoff(), getEmailDesign()])
   try {
-    const issue = await writeTopicIssue(topic, known, provider, chosen, pointsPerIssue(set))
+    const issue = await writeTopicIssue(topic, known, provider, chosen, pointsPerIssue(set), set.series.find((s) => s.id === series))
     // Kept even when others arrived meanwhile, rather than lost
     await markEdit(await addKept({ issue: { ...issue, signoff } }), null)
   } catch (error) {
@@ -172,17 +187,21 @@ export async function fillChoices(origin: string, now: Date, last: boolean): Pro
   if (await beingWritten()) return { status: 'busy', ready }
   try {
     // Thinking of topics and writing an issue don't fit in one run
-    if (!unused(week.topics, await taken(week))) {
+    const topics = await taken(week)
+    const order = await seriesToWrite(week.issue !== null)
+    // One from each series, unless nothing strong was found for the one whose turn it is
+    const idea = order.flatMap((s) => unused(week.topics.filter((t) => t.series === s.id), topics) ?? [])[0] ?? unused(week.topics, topics)
+    if (!idea) {
       await findTopics()
       return { status: 'wrote', ready }
     }
-    const { topic, market } = await anotherTopic()
+    const { topic, market, series } = idea
     const letGo = await holdTopic(topic)
     if (!letGo) return { status: 'busy', ready }
     try {
-      if (week.issue) await writeChoice(topic, market)
+      if (week.issue) await writeChoice(topic, market, series)
       else {
-        await writeTopic(topic, market, origin)
+        await writeTopic(topic, market, origin, series)
         await markEdit(week.id, null)
       }
     } finally {

@@ -27,7 +27,7 @@ vi.mock('@/lib/db', () => ({
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme', productContext: 'SECRET ROADMAP' }) }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({ generateText }) }))
 vi.mock('@/lib/product-pages', () => ({ helpPages }))
-const rhythm = vi.hoisted(() => ({ every: 1, start: '', postDays: [] as number[] }))
+const rhythm = vi.hoisted(() => ({ every: 1, start: '', postDays: [] as number[], series: [] as object[] }))
 vi.mock('@/lib/weekly-email', () => ({ publicLinks, getEmailLogo, getEmailDesign: async () => ({ look: { color: '#4f46e5', logo: true }, newsletter: { ...rhythm, socials: { linkedin: '' } } }) }))
 vi.mock('@/lib/who-to-tag', async (original) => ({ ...(await original<object>()), findTags }))
 
@@ -289,6 +289,30 @@ describe('LinkedIn post', () => {
     await expect(writeLinkedInPost('ethan', 'me', choose(1, 'run-0'))).rejects.toThrow('newer newsletter')
     await expect(writeLinkedInPost('ethan', 'me', choose(3))).rejects.toThrow('newer newsletter')
     expect(generateText).not.toHaveBeenCalled()
+  })
+
+  describe('of an issue in a series', () => {
+    afterEach(() => void (rhythm.series = []))
+    const series = { id: 'money', name: 'Finance', about: '', icon: 'coins', color: '#ffcc00' }
+    const theme = (series?: string) => {
+      const next = run('run-1')
+      Object.assign(next.overview.newsletter, { format: 'topic', issue: { headline: 'Build or buy?', intro: 'I', story: '## One\n\nA\n\n## Two\n\nB', nearby: '', moment: '', market: ['a'], sources: [], writtenAt: 'w', series } })
+      runs.splice(0, 1, next)
+    }
+    it('has the colour of its series, whatever was picked for an earlier issue', async () => {
+      await writeLinkedInPost('ethan', 'me')
+      await editLinkedInPost('ethan', 'run-1', 'me', { ...edit('Mine'), color: '#ffffff' })
+      rhythm.series = [series]
+      theme('money')
+      expect(await getLinkedInPosts('ethan')).toMatchObject({ series: 'Finance', brandColor: '#ffcc00' })
+      expect((await writeLinkedInPost('ethan', 'me')).post.image.color).toBeUndefined()
+      expect(await drawLinkedInImage('ethan', 'me')).not.toBeNull()
+      // Within the issue, the pick stays
+      await editLinkedInPost('ethan', (await getLinkedInPosts('ethan')).synthesisId!, 'me', { ...edit('Mine'), color: '#141414' })
+      expect((await writeLinkedInPost('ethan', 'me')).post.image.color).toBe('#141414')
+      theme('gone')
+      expect(await getLinkedInPosts('ethan')).toMatchObject({ series: null, brandColor: '#4f46e5' })
+    })
   })
 
   it('draws a PNG card, also when the logo is broken', async () => {

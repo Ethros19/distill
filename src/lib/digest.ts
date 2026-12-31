@@ -4,6 +4,8 @@ import { formatRevenue } from '@/lib/revenue'
 import { FONTS, SOCIALS, headlineFont, type EmailDesign } from './email-design'
 import type { ExistingWork } from './existing-work'
 import { realStep, type Newsletter, type Overview } from './overview'
+import { brightness, textOn } from './text-on'
+import type { SeriesMark } from './series'
 import type { StoryExtras, StoryPicture } from './story-pictures'
 import { blocksOf, isTopicWeek } from './topic-issue'
 
@@ -50,6 +52,8 @@ export interface NewsletterContent {
   extras?: StoryExtras[]
   /** For an issue about one story, the picture under its opening */
   picture?: StoryPicture
+  /** The kind of issue it is, over its headline */
+  series?: SeriesMark
   /** The author's own few sentences */
   take?: { title: string; text: string; name?: string; photo?: string }
   /** Where past issues are, when they are public */
@@ -94,14 +98,7 @@ export function formatDateRange(start: Date, end: Date): string {
   return `${start.toLocaleDateString('en-US', opts)} - ${end.toLocaleDateString('en-US', { ...opts, year: 'numeric' })}`
 }
 
-/** 0 for black to 1 for white */
-function brightness(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
-/** Text that can be read on a block of this colour */
-export const textOn = (hex: string) => (brightness(hex) < 0.18 ? '#ffffff' : INK)
+export { textOn }
 
 export function kit({ look }: EmailDesign) {
   const light = brightness(look.color)
@@ -147,6 +144,9 @@ export function kit({ look }: EmailDesign) {
     /** The headline of the whole email. A larger one is set in page() for wide screens. */
     h1: (text: string) => `<h1 class="title" style="${face}margin:0 0 14px;font-size:27px;line-height:1.18;letter-spacing:-0.01em;color:${INK};">${esc(text)}</h1>`,
     h2: (text: string) => `<h2 style="${face}margin:0 0 10px;font-size:21px;line-height:1.3;color:${INK};">${esc(text)}</h2>`,
+    /** The icon of the issue's series with its name, the same in every issue of it */
+    series: ({ name, icon }: SeriesMark) =>
+      `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px;"><tr>${icon ? `<td width="48" style="width:48px;padding:0 12px 0 0;"><img src="${esc(icon)}" alt="" width="48" height="48" style="display:block;width:48px;height:48px;border:0;"></td>` : ''}<td valign="middle" style="font-size:18px;line-height:1.25;font-weight:bold;color:${INK};">${esc(name)}</td></tr></table>`,
     /** A heading with the person's face beside it. Outlook shows the photo square. */
     signed: ({ title, name, photo }: { title: string; name?: string; photo?: string }) => {
       const heading = `<h2 style="${face}margin:0;font-size:21px;line-height:1.3;color:${INK};">${esc(title)}</h2>${name ? `<p style="margin:2px 0 0;font-size:14px;line-height:1.4;color:${QUIET};">${esc(name)}</p>` : ''}`
@@ -221,7 +221,7 @@ function withoutGreeting(text: string): string {
 const unsubscribe = (from: string) => `<a href="${UNSUBSCRIBE}" style="color:${QUIET};text-decoration:underline;">Unsubscribe</a> from this ${from}.`
 
 /** For anyone: takes nothing but the newsletter, links to published sources, and what the company typed in */
-export function renderNewsletter({ newsletter, label, periodStart, periodEnd, links, extras = [], take, archive, picture: topicPicture }: NewsletterContent, design: EmailDesign, brand: Brand): string {
+export function renderNewsletter({ newsletter, label, periodStart, periodEnd, links, extras = [], take, archive, picture: topicPicture, series }: NewsletterContent, design: EmailDesign, brand: Brand): string {
   const set = design.newsletter
   const k = kit(design)
   const sources = (ids: string[]) => {
@@ -244,7 +244,8 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
 
   const body = topic ? [
     k.open(
-      k.h1(topic.headline) +
+      (series ? k.series(series) : '') +
+        k.h1(topic.headline) +
         welcome +
         k.typed(`Hello ${FIRST_NAME}! ${withoutGreeting(topic.intro)}`.trim()) +
         (topicPicture ? k.picture(topicPicture) : ''),

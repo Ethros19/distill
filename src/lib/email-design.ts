@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SERIES_MAX, SeriesSchema } from './series'
 import { FORMATS } from './topic-issue'
 
 /** How the weekly emails look and what goes in them. Safe to import from client components. */
@@ -71,6 +72,8 @@ export const EmailDesignSchema = z.object({
       format: z.enum(FORMATS).default('topic'),
       /** How many whole issues Distill writes for a person to choose from, each on a topic of its own. Only for a single topic. */
       choices: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
+      /** The kinds of issue, which take turns. Empty for a company that doesn't have any. */
+      series: z.array(SeriesSchema).max(SERIES_MAX).default([]),
       stories: z.number().int().min(1).max(10).default(6),
       why: on,
       /** How the company's product helps, on the stories it answers */

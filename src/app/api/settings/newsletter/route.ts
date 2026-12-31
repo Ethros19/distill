@@ -4,14 +4,15 @@ import { getAccess } from '@/lib/auth'
 import { moveExtras } from '@/lib/extra-issues'
 import { anotherTopic, deleteKept, swapIn, writeChoice } from '@/lib/kept-issues'
 import { dropEdit, markEdit } from '@/lib/last-edit'
-import { NewsletterError, addReaders, approveDraft, changePicture, changeTopicPicture, chooseFormat, chooseList, currentWeek, cutStory, draftLatest, findTopics, loadIssue, orderStories, removeReader, renameReader, rewriteLatest, rewriteOpening, saveTake, saveTopicWords, testDraft, writeTopic } from '@/lib/newsletter'
-import { DraftAction, LoadAction, PersonName, SendAction, TakeAction, TestAction, TopicPictureAction, WordsAction, problemWith } from '@/lib/newsletter-actions'
+import { NewsletterError, addReaders, approveDraft, changePicture, changeTopicPicture, changeTopicSeries, chooseFormat, chooseList, currentWeek, cutStory, draftLatest, findTopics, loadIssue, orderStories, removeReader, renameReader, rewriteLatest, rewriteOpening, saveTake, saveTopicWords, testDraft, writeTopic } from '@/lib/newsletter'
+import { DraftAction, LoadAction, PersonName, SendAction, SeriesAction, TakeAction, TestAction, TopicPictureAction, WordsAction, problemWith } from '@/lib/newsletter-actions'
 import { NEXT_ID } from '@/lib/next-id'
 import { dropNext } from '@/lib/next-store'
 import { draftRun, isPhoto } from '@/lib/page-store'
 import { setHeadshot } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
 import { PICTURE_ID } from '@/lib/product-picture'
+import { SeriesId } from '@/lib/series'
 import { STRATEGY_MAX } from '@/lib/strategy'
 import { redraftStrategy } from '@/lib/strategy-redraft'
 import { saveStrategy } from '@/lib/strategy-settings'
@@ -24,6 +25,8 @@ const Reader = z.object({ email: z.string().trim().pipe(z.email('Check the email
 
 const Topic = z.string().trim().min(3, 'Enter a topic.').max(TOPIC_MAX)
 const Articles = z.array(z.uuid()).max(10).default([])
+/** Null for none */
+const InSeries = SeriesId.nullish()
 
 const Schema = z.discriminatedUnion('action', [
   DraftAction,
@@ -37,14 +40,15 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('opening') }),
   z.object({ action: z.literal('format'), format: z.enum(FORMATS) }),
   z.object({ action: z.literal('topics') }),
-  z.object({ action: z.literal('write'), topic: Topic, articles: Articles }),
+  z.object({ action: z.literal('write'), topic: Topic, articles: Articles, series: InSeries }),
   WordsAction,
+  SeriesAction,
   TopicPictureAction,
   LoadAction,
   z.object({ action: z.literal('drop-next') }),
   // Answers with a theme for one more issue, and saves nothing
-  z.object({ action: z.literal('another-topic') }),
-  z.object({ action: z.literal('write-choice'), topic: Topic, articles: Articles }),
+  z.object({ action: z.literal('another-topic'), series: InSeries }),
+  z.object({ action: z.literal('write-choice'), topic: Topic, articles: Articles, series: InSeries }),
   z.object({ action: z.literal('use-choice'), id: z.uuid() }),
   z.object({ action: z.literal('delete-choice'), id: z.uuid() }),
   TakeAction,
@@ -63,7 +67,7 @@ const Schema = z.discriminatedUnion('action', [
 ])
 
 /** What changes the words or pictures of the issue, and whose they are then */
-const BY_HAND = ['picture', 'order', 'cut', 'format', 'words', 'topic-picture']
+const BY_HAND = ['picture', 'order', 'cut', 'format', 'words', 'series', 'topic-picture']
 const BY_DISTILL = ['rewrite', 'opening', 'write']
 
 /** Make or refresh the draft, change its readers, or approve it */
@@ -81,7 +85,7 @@ export async function POST(request: NextRequest) {
   }
   try {
     if (body.action === 'redraft') return NextResponse.json(await redraftStrategy(body.strategy))
-    if (body.action === 'another-topic') return NextResponse.json(await anotherTopic())
+    if (body.action === 'another-topic') return NextResponse.json(await anotherTopic(body.series))
     if (body.action === 'test') return NextResponse.json({ sent: await testDraft(body.to, request.nextUrl.origin) })
     if (body.action === 'load') {
       const when = await loadIssue(body.issue, access.userId, request.nextUrl.origin)
@@ -98,10 +102,11 @@ export async function POST(request: NextRequest) {
     else if (body.action === 'take') await saveTake(body.take, request.nextUrl.origin, body.by, body.heading)
     else if (body.action === 'format') await chooseFormat(body.format, request.nextUrl.origin)
     else if (body.action === 'topics') await findTopics()
-    else if (body.action === 'write') await writeTopic(body.topic, body.articles, request.nextUrl.origin)
+    else if (body.action === 'write') await writeTopic(body.topic, body.articles, request.nextUrl.origin, body.series)
     else if (body.action === 'words') await saveTopicWords(body.words, body.was, request.nextUrl.origin)
+    else if (body.action === 'series') await changeTopicSeries(body.series, body.was, request.nextUrl.origin)
     else if (body.action === 'topic-picture') await changeTopicPicture(body.change, body.was, request.nextUrl.origin)
-    else if (body.action === 'write-choice') await writeChoice(body.topic, body.articles)
+    else if (body.action === 'write-choice') await writeChoice(body.topic, body.articles, body.series)
     else if (body.action === 'use-choice') await swapIn(body.id, request.nextUrl.origin)
     else if (body.action === 'delete-choice') await deleteKept(body.id)
     else if (body.action === 'drop-next') {

@@ -6,6 +6,7 @@ import { EDITIONS, EDITION_INFO, type Edition } from '@/lib/editions'
 import { FONTS, FONT_NAMES, SOCIALS, pointsPerIssue, type EmailDesign, type Font } from '@/lib/email-design'
 import { SEND_TIME, isIssueWeek, startChoices } from '@/lib/send-time'
 import { ScreenSwitch } from '../../components/screen-frame'
+import { SeriesSettings } from './series-settings'
 
 /** Monday first */
 const DAYS = [1, 2, 3, 4, 5, 6, 0].map((day) => ({ day, name: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day] }))
@@ -111,13 +112,13 @@ export function EmailSettings({
     setNotice('')
   }
 
-  // Redraw shortly after typing stops
+  // Redraw shortly after typing stops. A series that has no name yet can wait.
   useEffect(() => {
     const abort = new AbortController()
     const timer = setTimeout(
       async () => {
         try {
-          setPreview(await send<Preview>('/api/settings/email/preview', 'POST', { edition: tab, design }, abort.signal))
+          setPreview(await send<Preview>('/api/settings/email/preview', 'POST', { edition: tab, design: { ...design, newsletter: { ...design.newsletter, series: design.newsletter.series.filter((s) => s.name.trim()) } } }, abort.signal))
           setPreviewError('')
         } catch (e) {
           if (!abort.signal.aborted) setPreviewError(message(e))
@@ -278,7 +279,7 @@ export function EmailSettings({
                 </select>
               </Field>
               {newsletter.format === 'topic' && (
-                <Field label="Issues to choose from" hint={newsletter.choices > 1 ? 'Written on the Monday of an issue, each on its own theme. You pick the one to send and the others stay for later.' : 'You choose a topic, and Distill writes that one.'}>
+                <Field label="Issues to choose from" hint={newsletter.choices > 1 ? `Written on the Monday of an issue, each on its own theme${newsletter.series.length > 1 ? ' and from a different series' : ''}. You pick the one to send and the others stay for later.` : 'You choose a topic, and Distill writes that one.'}>
                   <select value={newsletter.choices} onChange={(e) => setNewsletter({ choices: Number(e.target.value) as 1 | 2 | 3 })} className={FIELD}>
                     <option value={1}>One, on a topic you choose</option>
                     <option value={2}>2 whole issues</option>
@@ -286,6 +287,9 @@ export function EmailSettings({
                   </select>
                 </Field>
               )}
+            </Card>
+            <Card title="Series">
+              <SeriesSettings series={newsletter.series} brand={look.color} onChange={(series) => setNewsletter({ series })} />
             </Card>
             <Card title="What a survey includes">
               <Field label="Main stories, at most">

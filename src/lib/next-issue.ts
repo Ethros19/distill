@@ -1,5 +1,5 @@
 import { FIRST_NAME, NO_NAME, UNSUBSCRIBE } from './digest'
-import { NewsletterError, REPLACED_ISSUE, signer, withPicture, withWords, type PictureChange, type Review } from './newsletter'
+import { NewsletterError, REPLACED_ISSUE, signer, withPicture, withSeries, withWords, type PictureChange, type Review } from './newsletter'
 import { changeNext, readNext, type Next } from './next-store'
 import { topicPicture, type StoryPicture } from './story-pictures'
 import type { TopicIssue, TopicWords } from './topic-issue'
@@ -27,6 +27,10 @@ export async function saveNextWords(words: TopicWords, was: string): Promise<voi
 
 export async function changeNextPicture(change: PictureChange, was: string): Promise<void> {
   await saveContent(was, await withPicture((await open(was)).issue, change))
+}
+
+export async function changeNextSeries(series: string | null, was: string): Promise<void> {
+  await saveContent(was, await withSeries((await open(was)).issue, series))
 }
 
 /** The author's own words. Empty takes them out. */

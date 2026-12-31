@@ -7,6 +7,7 @@ import type { LastEdit } from '@/lib/last-edit'
 import type { Review, StoryPictures, Week } from '@/lib/newsletter'
 import { showsAuthor } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
+import type { SeriesOption } from '@/lib/series'
 import { pointsOf, type TopicWords } from '@/lib/topic-issue'
 import { SEND_WHEN, closeSend, dayLabel, nextIssue, nextSend, type Rhythm, type Send } from '@/lib/send-time'
 import { PRIMARY, people } from './act'
@@ -27,7 +28,7 @@ import { when } from './when'
 
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 /** sends: the extra issues that went out or are scheduled */
-export function NewsletterReview({ review, rhythm, sends, pictures, week, last, next, kept, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; rhythm: Rhythm; sends: Send[]; pictures: StoryPictures | null; week: Week | null; last: LastEdit | undefined; next: Omit<Picked, 'place'> | null; /** Null where there is no choosing */ kept: KeptRow[] | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
+export function NewsletterReview({ review, rhythm, series: { all: series, due, another }, sends, pictures, week, last, next, kept, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; rhythm: Rhythm; /** due: whose turn it is. another: the one to write next beside the issues there are. */ series: { all: SeriesOption[]; due: string | null; another: string | null }; sends: Send[]; pictures: StoryPictures | null; week: Week | null; last: LastEdit | undefined; next: Omit<Picked, 'place'> | null; /** Null where there is no choosing */ kept: KeptRow[] | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
   const savedTake = review.draft?.take ?? ''
   const savedBy = review.draft?.takeBy ?? null
   const savedHeading = review.draft?.takeHeading ?? ''
@@ -149,7 +150,7 @@ export function NewsletterReview({ review, rhythm, sends, pictures, week, last, 
               near={near}
               yourEmail={yourEmail}
             >
-              {issue && words && <SaveFile words={words} topic={issue.topic} take={take} takeHeading={heading} picture={issue.picture} disabled={busy} />}
+              {issue && words && <SaveFile words={words} topic={issue.topic} series={issue.series} take={take} takeHeading={heading} picture={issue.picture} disabled={busy} />}
             </SendSteps>
           )}
           {!waiting && act.note?.bad && <Note note={act.note} at="send" />}
@@ -157,12 +158,14 @@ export function NewsletterReview({ review, rhythm, sends, pictures, week, last, 
         </div>
       </header>
 
-      {week ? <FormatPanel week={week} act={act} /> : <NextIssue headline={next?.headline ?? null} on={nextDay} act={act} />}
+      {week ? <FormatPanel week={week} series={series} due={due} act={act} /> : <NextIssue headline={next?.headline ?? null} on={nextDay} act={act} />}
 
       {kept && (
         <ChoicesPanel
-          picked={issue ? { headline: issue.headline, topic: issue.topic, points: pointsOf(issue).length, place: 'In the draft' } : week ? null : next && { ...next, place: 'Up next' }}
+          picked={issue ? { headline: issue.headline, topic: issue.topic, series: issue.series, points: pointsOf(issue).length, place: 'In the draft' } : week ? null : next && { ...next, place: 'Up next' }}
           kept={kept}
+          series={series}
+          another={another}
           held={week && week.format !== 'topic' ? 'This issue is a survey of the news. Choose Single topic above to use one of these.' : week && unsaved ? 'Save your changes to this issue before you swap it.' : null}
           act={act}
         />
@@ -173,7 +176,7 @@ export function NewsletterReview({ review, rhythm, sends, pictures, week, last, 
         {editing && (
           <div className="divide-y divide-edge rounded-xl border border-edge bg-panel">
             {issue && words ? (
-              <TopicPanel key={issue.savedAt} issue={issue} words={words} setWords={setWords} changed={wordsUnsaved} act={act}>{takePanel}</TopicPanel>
+              <TopicPanel key={issue.savedAt} issue={issue} series={series} words={words} setWords={setWords} changed={wordsUnsaved} act={act}>{takePanel}</TopicPanel>
             ) : takePanel}
             {pictures && <StoriesPanel pictures={pictures} act={act} onUpdate={makeDraft} />}
           </div>

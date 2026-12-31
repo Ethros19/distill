@@ -59,6 +59,8 @@ export function TopicBox({ topic, setTopic, busy, ready = true, button, write }:
 export interface Idea {
   key: string
   topic: string
+  /** What kind it is, over the topic */
+  tag?: ReactNode
   /** Why it is here */
   why: string
   more?: ReactNode
@@ -90,6 +92,7 @@ export function Ideas({ title, help, action, ideas, topic, pick, busy, children 
                   }}
                   className={`group block w-full px-3 pt-2.5 text-left text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${idea.more ? 'pb-0.5' : 'pb-2.5'} ${busy ? 'opacity-60' : ''}`}
                 >
+                  {idea.tag && <span className="mb-1 block">{idea.tag}</span>}
                   <span className={`block font-medium ${picked ? 'text-accent' : 'text-ink group-enabled:group-hover:text-accent'}`}>{idea.topic}</span>
                   <span title={idea.why} className="mt-0.5 line-clamp-2 text-dim">{idea.why}</span>
                 </button>

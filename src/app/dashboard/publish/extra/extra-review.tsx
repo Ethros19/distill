@@ -10,6 +10,7 @@ import { showsAuthor } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
 import { closeSend, closeUsual, sendLabel, type Rhythm, type Send } from '@/lib/send-time'
 import type { StartChoices } from '@/lib/signal-topics'
+import type { SeriesOption } from '@/lib/series'
 import type { TopicWords } from '@/lib/topic-issue'
 import { DANGER, DELETE, FIELD, SECONDARY, people } from '../act'
 import { Ask } from '../ask'
@@ -28,7 +29,7 @@ import { EXTRA_API, StartPanel } from './start-panel'
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 
 /** An issue beside the regular one, from its first words to sending it. weekly: when the current regular issue goes or went out, if it has a time. */
-export function ExtraReview({ extra, rhythm, last, choices, readers, sends, weekly, people: team, you, yourEmail, pageAuthor }: { extra: ExtraView; rhythm: Rhythm; last: LastEdit | undefined; choices: StartChoices; readers: number; sends: Send[]; weekly: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string }) {
+export function ExtraReview({ extra, series, rhythm, last, choices, readers, sends, weekly, people: team, you, yourEmail, pageAuthor }: { extra: ExtraView; series: SeriesOption[]; rhythm: Rhythm; last: LastEdit | undefined; choices: StartChoices; readers: number; sends: Send[]; weekly: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string }) {
   const { id, issue, draft, behind, out } = extra
   const { take: savedTake, takeHeading: savedHeading, takeBy: savedBy } = extra.take
   const [{ take, by, heading }, setForm] = useKept(`take:${id}:${JSON.stringify([savedTake, savedHeading, savedBy?.id])}`, { take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you), heading: savedHeading })
@@ -61,7 +62,7 @@ export function ExtraReview({ extra, rhythm, last, choices, readers, sends, week
   const makeDraft = (at: string) => act.run(at, { action: 'draft' }, 'The draft is up to date.')
   const readersLink = <Link href="/dashboard/publish#readers" className={LINK}>{people(readers)}</Link>
 
-  const saveFile = issue && words && <SaveFile words={words} topic={issue.topic} take={take} takeHeading={heading} picture={issue.picture} disabled={busy} />
+  const saveFile = issue && words && <SaveFile words={words} topic={issue.topic} series={issue.series} take={take} takeHeading={heading} picture={issue.picture} disabled={busy} />
   const deleteButton = <button type="button" onClick={() => setStep('delete')} disabled={busy} className={`${DELETE} px-4 py-2`}>Delete</button>
 
   function near(at: Date): string | null {
@@ -149,7 +150,7 @@ export function ExtraReview({ extra, rhythm, last, choices, readers, sends, week
         <div className={`grid items-start gap-6 ${out ? '' : 'lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]'}`}>
           {!out && words && (
             <div className="divide-y divide-edge rounded-xl border border-edge bg-panel">
-              <TopicPanel key={issue.savedAt} issue={issue} words={words} setWords={setWords} changed={wordsUnsaved} act={act}>
+              <TopicPanel key={issue.savedAt} issue={issue} series={series} words={words} setWords={setWords} changed={wordsUnsaved} act={act}>
                 <TakePanel
                   about="story"
                   heading={heading}

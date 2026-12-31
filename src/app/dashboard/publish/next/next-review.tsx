@@ -7,6 +7,7 @@ import type { LastEdit } from '@/lib/last-edit'
 import type { NextView } from '@/lib/next-issue'
 import type { Person } from '@/lib/people'
 import { SEND_WHEN } from '@/lib/send-time'
+import type { SeriesOption } from '@/lib/series'
 import type { TopicWords } from '@/lib/topic-issue'
 import { ScreenFrame } from '../../components/screen-frame'
 import { DANGER, DELETE, SECONDARY } from '../act'
@@ -23,7 +24,7 @@ const WEEKLY = '/api/settings/newsletter'
 const LINK = 'text-accent hover:text-ink'
 
 /** The issue that waits for its week, to read and change before it is a draft. on: the day it becomes one. */
-export function NextReview({ next, on, last, people, you, pageAuthor }: { next: NextView; on: string; last: LastEdit | undefined; people: Person[]; you: string; pageAuthor: string }) {
+export function NextReview({ next, series, on, last, people, you, pageAuthor }: { next: NextView; series: SeriesOption[]; on: string; last: LastEdit | undefined; people: Person[]; you: string; pageAuthor: string }) {
   const { issue, subject, html } = next
   const { take: savedTake, takeHeading: savedHeading, takeBy: savedBy } = next.take
   const [{ take, by, heading }, setForm] = useKept(`take:next:${JSON.stringify([savedTake, savedHeading, savedBy?.id])}`, { take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you), heading: savedHeading })
@@ -53,7 +54,7 @@ export function NextReview({ next, on, last, people, you, pageAuthor }: { next: 
         </div>
         <div className="space-y-3 lg:-mb-3 lg:max-w-sm lg:self-end">
           <div className="flex flex-wrap gap-2 lg:justify-end">
-            <SaveFile words={words} topic={issue.topic} take={take} takeHeading={heading} picture={issue.picture} disabled={busy} />
+            <SaveFile words={words} topic={issue.topic} series={issue.series} take={take} takeHeading={heading} picture={issue.picture} disabled={busy} />
             <button type="button" onClick={() => setAsking(true)} disabled={busy} aria-expanded={asking} className={`${DELETE} px-4 py-2`}>Take it out</button>
           </div>
           {asking && (
@@ -77,7 +78,7 @@ export function NextReview({ next, on, last, people, you, pageAuthor }: { next: 
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <div className="divide-y divide-edge rounded-xl border border-edge bg-panel">
-          <TopicPanel key={issue.savedAt} issue={issue} words={words} setWords={setWords} changed={wordsUnsaved} drafted={false} act={act}>
+          <TopicPanel key={issue.savedAt} issue={issue} series={series} words={words} setWords={setWords} changed={wordsUnsaved} drafted={false} act={act}>
             <TakePanel
               about="story"
               heading={heading}

@@ -2,7 +2,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import type { EmailDesign } from './email-design'
 import type { Newsletter } from './overview'
+import { ICON_NAMES, type Icon } from './graphic-icons'
 import { helpPages } from './product-pages'
+import type { SeriesMark } from './series'
 import { GraphicSchema, describeGraphic, type Graphic } from './story-graphic'
 import type { TopicIssue } from './topic-issue'
 
@@ -14,27 +16,32 @@ export const MAX_PICTURES = 3
  * gone out keeps its pictures whatever changes here. The signature stops other
  * people from making pictures of their own on this site.
  */
-const PayloadSchema = z.object({ c: z.string().regex(/^#[0-9a-f]{6}$/i), g: GraphicSchema })
+const color = z.string().regex(/^#[0-9a-f]{6}$/i)
+const PayloadSchema = z.union([z.object({ c: color, g: GraphicSchema }), z.object({ c: color, i: z.enum(ICON_NAMES) })])
 
 function sign(data: string): string | null {
   const secret = process.env.BETTER_AUTH_SECRET
   return secret ? createHmac('sha256', secret).update(`email-graphic:${data}`).digest('base64url').slice(0, 32) : null
 }
 
-export function graphicPath(g: Graphic, color: string): string | null {
-  const data = Buffer.from(JSON.stringify({ c: color, g })).toString('base64url')
+function pathTo(payload: z.infer<typeof PayloadSchema>): string | null {
+  const data = Buffer.from(JSON.stringify(payload)).toString('base64url')
   const signature = sign(data)
   return signature && `/email-graphic/${data}.${signature}.png`
 }
 
+export const graphicPath = (g: Graphic, color: string): string | null => pathTo({ c: color, g })
+/** One icon by itself, to go beside a name */
+export const iconPath = (icon: Icon, color: string): string | null => pathTo({ c: color, i: icon })
+
 /** Null for an address that Distill didn't make */
-export function readGraphicFile(file: string): { graphic: Graphic; color: string } | null {
+export function readGraphicFile(file: string): { color: string; graphic: Graphic } | { color: string; icon: Icon } | null {
   const [data, signature, type, ...rest] = file.split('.')
   const real = sign(data)
   if (!real || type !== 'png' || rest.length > 0 || signature?.length !== real.length || !timingSafeEqual(Buffer.from(signature), Buffer.from(real))) return null
   try {
-    const { c, g } = PayloadSchema.parse(JSON.parse(Buffer.from(data, 'base64url').toString()))
-    return { graphic: g, color: c }
+    const drawn = PayloadSchema.parse(JSON.parse(Buffer.from(data, 'base64url').toString()))
+    return 'g' in drawn ? { color: drawn.c, graphic: drawn.g } : { color: drawn.c, icon: drawn.i }
   } catch {
     return null
   }
@@ -58,6 +65,15 @@ export function topicPicture({ graphic, photo, photoAlt, headline }: TopicIssue,
   if (photo) return { kind: 'photo', src: `${base}/product-picture/${photo}`, alt: photoAlt || `Picture: ${headline}` }
   const path = set.pictures && graphic ? graphicPath(graphic, look.color) : null
   return path && graphic ? { kind: 'drawn', src: `${base}${path}`, alt: describeGraphic(graphic) } : undefined
+}
+
+/** What shows readers which series an issue belongs to. Undefined when it has none, or that one is no longer in the settings. */
+export function seriesMark({ series: id }: Pick<TopicIssue, 'series'>, { newsletter: { series }, look }: EmailDesign, base: string): SeriesMark | undefined {
+  const found = id && series.find((s) => s.id === id)
+  if (!found) return undefined
+  const color = found.color ?? look.color
+  const path = iconPath(found.icon, color)
+  return { name: found.name, color, ...(path ? { icon: `${base}${path}` } : {}) }
 }
 
 /** What goes with each story, in order. One that someone added comes first, then a picture of the product, then a drawing. A story has one at most. */

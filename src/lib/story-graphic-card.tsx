@@ -23,7 +23,7 @@ function Picture({ src, width, height }: { src: string; width: number; height: n
   return <img src={src} width={width} height={height} />
 }
 
-const Drawn = ({ icon, size, color, weight = 1.4 }: { icon: Icon; size: number; color: string; weight?: number }) => (
+export const Drawn = ({ icon, size, color, weight = 1.4 }: { icon: Icon; size: number; color: string; weight?: number }) => (
   <Picture src={svg(ICONS[icon], '0 0 24 24', lines(color, weight))} width={size} height={size} />
 )
 
@@ -122,5 +122,18 @@ export async function drawGraphic(g: Graphic, brand: string): Promise<ArrayBuffe
   return new ImageResponse(
     <div style={{ display: 'flex', width: '100%', height: '100%', borderRadius: 32, overflow: 'hidden', fontFamily: 'Inter', fontWeight: 500 }}>{layout(g, brand)}</div>,
     { width: WIDTH, height: HEIGHTS[g.kind], fonts: await fonts },
+  ).arrayBuffer()
+}
+
+/** Shown at 44 pixels, so this is sharp on any phone */
+const ICON_WIDTH = 132
+
+/** One icon on a block of colour, to go beside a name */
+export async function drawIcon(icon: Icon, brand: string): Promise<ArrayBuffer> {
+  return new ImageResponse(
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', borderRadius: 30, background: brand }}>
+      <Drawn icon={icon} size={82} color={textOn(brand)} weight={1.8} />
+    </div>,
+    { width: ICON_WIDTH, height: ICON_WIDTH },
   ).arrayBuffer()
 }

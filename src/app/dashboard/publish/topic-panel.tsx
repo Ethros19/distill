@@ -1,11 +1,13 @@
 import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
 import type { Week } from '@/lib/newsletter'
+import type { SeriesOption } from '@/lib/series'
 import { blocksOf, type TopicWords } from '@/lib/topic-issue'
 import { RichTextEditor } from '../components/rich-text-editor'
 import { uploadPicture } from '../components/upload-picture'
 import { FIELD, PRIMARY, SECONDARY, type Act } from './act'
 import { Note } from './note'
+import { SeriesChoice } from './series-choice'
 
 const LINK = 'py-1 text-sm disabled:opacity-50'
 /** Narrower than this looks blurred across the email */
@@ -27,8 +29,10 @@ function Part({ title, note, open = false, children }: { title: string; note?: s
 }
 
 /** The issue about one story, in the order of the email. children: the take, which comes after the story. */
-export function TopicPanel({ issue, words, setWords, changed, drafted = true, act, children }: {
+export function TopicPanel({ issue, series, words, setWords, changed, drafted = true, act, children }: {
   issue: NonNullable<Week['issue']>
+  /** Those it could belong to */
+  series: SeriesOption[]
   words: TopicWords
   setWords: (words: TopicWords) => void
   changed: boolean
@@ -75,6 +79,12 @@ export function TopicPanel({ issue, words, setWords, changed, drafted = true, ac
 
   return (
     <>
+      {series.length > 0 && (
+        <div className="space-y-2 p-5">
+          <SeriesChoice id="issue-series" series={series} value={issue.series ?? null} busy={busy || changed} onChange={(to) => run('series', { action: 'series', series: to, was: issue.savedAt }, 'Changed.')} help={changed ? 'Save your changes before you change the series.' : 'Its icon and name show above the headline, on your web page and on LinkedIn pictures.'} />
+          <Note note={act.note} at="series" />
+        </div>
+      )}
       <Part title="Opening" open>
         {box('Subject and headline', 'headline', 1, 200)}
         {box('Inbox preview', 'preview', 1, 200, 'What an inbox shows after the subject.')}

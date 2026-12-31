@@ -9,6 +9,7 @@ import { changedOnPage, listIssues } from '@/lib/issues'
 import { getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
+import { seriesOptions } from '@/lib/series'
 import { getEmailDesign } from '@/lib/weekly-email'
 import { noChoices, startChoices } from '@/lib/signal-topics'
 import { IssueNav } from '../../issue-nav'
@@ -27,7 +28,7 @@ export default async function ExtraIssuePage({ params }: { params: Promise<{ id:
   const result = await loadReview()
   if ('problem' in result) return <Problem text={result.problem} integrations={hasRole(access.role, 'accountAdmin')} />
   const { review } = result
-  const [extra, rows, page, people, { newsletter: { every, start } }] = await Promise.all([viewExtra(id, review.listId), listExtras(), getPage(), listPeople(), getEmailDesign()])
+  const [extra, rows, page, people, design] = await Promise.all([viewExtra(id, review.listId), listExtras(), getPage(), listPeople(), getEmailDesign()])
   if (!extra) notFound()
   const [stale] = extra.out ? [] : await changedOnPage([id])
   const last = (await listIssues()).find((i) => i.id === id)?.last
@@ -41,7 +42,8 @@ export default async function ExtraIssuePage({ params }: { params: Promise<{ id:
       <PageBehindNotice special={id} behind={stale ? { headline: stale.headline, changed: true, onPage: true, extra: [] } : null} isPublic={page.on} />
       <ExtraReview
         extra={extra}
-        rhythm={{ every, start }}
+        series={seriesOptions(design)}
+        rhythm={design.newsletter}
         last={last}
         choices={choices}
         readers={review.readers.filter((r) => !r.unsubscribed).length}

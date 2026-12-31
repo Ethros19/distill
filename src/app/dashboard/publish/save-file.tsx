@@ -20,7 +20,7 @@ async function fetchPicture(src: string): Promise<string> {
 const fileName = (headline: string) => `${headline.toLowerCase().replace(/['\u2019]/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '') || 'issue'}.distill.json`
 
 /** Puts the issue, as it is on the screen, in a file that can be loaded into any week or special issue */
-export function SaveFile({ words, topic, take, takeHeading, picture, disabled }: { words: TopicWords; topic: string; take: string; takeHeading: string; picture?: { src: string; alt: string }; disabled: boolean }) {
+export function SaveFile({ words, topic, series, take, takeHeading, picture, disabled }: { words: TopicWords; topic: string; series?: string; take: string; takeHeading: string; picture?: { src: string; alt: string }; disabled: boolean }) {
   const [working, setWorking] = useState(false)
   const [problem, setProblem] = useState('')
 
@@ -28,7 +28,7 @@ export function SaveFile({ words, topic, take, takeHeading, picture, disabled }:
     setWorking(true)
     setProblem('')
     try {
-      const file = await toIssueFile({ words, topic, take, takeHeading, picture }, fetchPicture)
+      const file = await toIssueFile({ words, topic, series, take, takeHeading, picture }, fetchPicture)
       const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }))
       const link = document.createElement('a')
       link.href = url
