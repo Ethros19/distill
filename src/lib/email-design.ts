@@ -47,9 +47,9 @@ export const EmailDesignSchema = z.object({
   look: z
     .object({
       color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Choose a colour').default('#4f46e5'),
-      /** For the text, and for the headlines too when they have none of their own */
+      /** For the text, and for the headlines too when theirs is null */
       font: z.enum(FONT_NAMES).default('sans'),
-      headlineFont: z.enum(FONT_NAMES).nullable().default(null),
+      headlineFont: z.enum(FONT_NAMES).nullable().default('serif'),
       background: z.enum(['warm', 'cool', 'white']).default('warm'),
       logo: on,
     })

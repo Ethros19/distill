@@ -128,7 +128,8 @@ describe('for phones first', () => {
   })
 
   it('sets the headlines and the text in the fonts that were chosen', () => {
-    expect(html()).not.toMatch(/<h[123][^>]*font-family/)
+    expect(html()).toMatch(/<h1[^>]*font-family:Georgia/)
+    expect(html({ headlineFont: null })).not.toMatch(/<h[123][^>]*font-family/)
     const mixed = html({ font: 'verdana', headlineFont: 'palatino' })
     expect(mixed).toContain('font-family:Verdana, Geneva')
     const headings = [...mixed.matchAll(/<h[123][^>]*>/g)].map(([tag]) => tag)
@@ -138,8 +139,10 @@ describe('for phones first', () => {
     expect(FONT_NAMES.every((name) => !FONTS[name].css.includes('"'))).toBe(true)
   })
 
-  it('keeps the font of a design from before there were two', () => {
-    expect(EmailDesignSchema.parse({ look: { font: 'serif' } }).look).toMatchObject({ font: 'serif', headlineFont: null })
+  it('has serif headlines and plain text unless someone chooses otherwise', () => {
+    expect(EmailDesignSchema.parse({ look: { font: 'verdana' } }).look).toMatchObject({ font: 'verdana', headlineFont: 'serif' })
+    // Unless someone wants one font for both
+    expect(EmailDesignSchema.parse({ look: { headlineFont: null } }).look).toMatchObject({ font: 'sans', headlineFont: null })
   })
 })
 
