@@ -6,6 +6,7 @@ import { getCurrentAccess } from '@/lib/current-access'
 import { listExtras } from '@/lib/extra-issues'
 import { changedOnPage, listIssues, newestIssue, pageAddress, pageBehind } from '@/lib/issues'
 import { isSettled, syncPage } from '@/lib/newsletter'
+import { NEXT_ID } from '@/lib/next-id'
 import { draftRun, getPage } from '@/lib/page-store'
 import { hasRole } from '@/lib/permissions'
 import { PageBehindNotice } from '../page-behind'
@@ -26,7 +27,7 @@ export default async function WebPagePage({ searchParams }: { searchParams: Prom
   // When Resend can't say, it may have gone out, so only what is certain is reported
   const [{ issue: asked }, page, issues, draft, specials, behind] = await Promise.all([searchParams, getPage(), listIssues(), draftRun(), changedOnPage(extras.filter((e) => e.state === 'draft').map((e) => e.id)), pageBehind(status === undefined || isSettled(status))])
   // Also when Resend can't say, because asking once too often does no harm
-  const unsent = [...(draft && !isSettled(status) ? [{ id: draft, href: '/dashboard/publish' }] : []), ...extras.filter((e) => e.state === 'draft').map(({ id }) => ({ id, href: `/dashboard/publish/extra/${id}` }))]
+  const unsent = [{ id: NEXT_ID, href: '/dashboard/publish/next' }, ...(draft && !isSettled(status) ? [{ id: draft, href: '/dashboard/publish' }] : []), ...extras.filter((e) => e.state === 'draft').map(({ id }) => ({ id, href: `/dashboard/publish/extra/${id}` }))]
 
   return (
     <div className="space-y-6">

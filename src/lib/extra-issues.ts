@@ -5,7 +5,7 @@ import { followBroadcast, matchSent } from './issues'
 import type { LLMProvider } from './llm/provider'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import {
-  NewsletterError, REPLACED_ISSUE, allWords, broadcastName, broadcastOf, call, connect, draftView, ensureSegment, find, fromFile, isSettled, lastSignoff, publishSent, sendApproved, sendTest, signer, updatePage, voice, withPicture,
+  NewsletterError, REPLACED_ISSUE, broadcastName, broadcastOf, call, connect, draftView, ensureSegment, find, fromFile, isSettled, lastSignoff, publishSent, sendApproved, sendTest, signer, updatePage, voice, withPicture, withWords,
   type Broadcast, type PictureChange, type Review,
 } from './newsletter'
 import { dropIssue, getSavedIssue, saveIssue, type SavedIssue } from './page-store'
@@ -166,8 +166,7 @@ export async function loadExtra(id: string, loaded: LoadedIssue, userId: string,
 export async function saveExtraWords(id: string, words: TopicWords, was: string, origin: string): Promise<void> {
   const { issue } = await open(id)
   if (!issue || issue.savedAt !== was) throw new NewsletterError(REPLACED_ISSUE)
-  const text = allWords(words)
-  await saveContent(id, was, { ...issue, ...words, check: issue.check.filter((c) => text.includes(c)), savedAt: new Date().toISOString() })
+  await saveContent(id, was, withWords(issue, words))
   await follow(id, origin)
 }
 

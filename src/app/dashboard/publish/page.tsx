@@ -5,8 +5,9 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
 import { listExtras, unsentExtras } from '@/lib/extra-issues'
-import { GONE, getStoryPictures, getWeek, isSettled, nextHeadline } from '@/lib/newsletter'
+import { GONE, getStoryPictures, getWeek, isSettled } from '@/lib/newsletter'
 import { pageBehind } from '@/lib/issues'
+import { readNext } from '@/lib/next-store'
 import { getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
@@ -27,7 +28,7 @@ export default async function NewsletterPage() {
   if ('problem' in result) {
     return <Problem text={result.problem} integrations={hasRole(access.role, 'accountAdmin')} />
   }
-  const [week, next, extras] = await Promise.all([getWeek(), nextHeadline(), listExtras()])
+  const [week, next, extras] = await Promise.all([getWeek(), readNext(), listExtras()])
   const { draft } = result.review
   // Once it has gone out, its pictures can't change
   const pictures = !draft || draft.status === 'draft' ? await getStoryPictures(draft?.html ?? null) : null
@@ -43,7 +44,7 @@ export default async function NewsletterPage() {
       sends={extras.flatMap(({ label, at }) => (at ? [{ name: label, at }] : []))}
       pictures={pictures}
       week={week}
-      next={next}
+      next={next?.issue.headline ?? null}
       people={people}
       you={access.userId}
       yourEmail={access.email}

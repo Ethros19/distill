@@ -49,8 +49,10 @@ vi.mock('@/lib/trend-issue', () => ({ writeTrendsIssue }))
 
 import { approveExtra, deleteExtra, draftExtra, listExtras, loadExtra, moveExtras, nameExtra, saveExtraTake, saveExtraWords, startBlank, startExtra, testExtra, unsentExtras, viewExtra, writeExtra, writeExtraTrends } from '@/lib/extra-issues'
 import { getExtra } from '@/lib/extra-store'
-import { changedOnPage, listIssues, publicIssues, publishByHand } from '@/lib/issues'
-import { chooseList } from '@/lib/newsletter'
+import { changedOnPage, draftIssue, listIssues, newestIssue, publicIssues, publishByHand } from '@/lib/issues'
+import { chooseList, fromFile } from '@/lib/newsletter'
+import { changeNextPicture, saveNextTake, saveNextWords, viewNext } from '@/lib/next-issue'
+import { dropNext, readNext, saveNext } from '@/lib/next-store'
 import { getSavedIssue } from '@/lib/page-store'
 
 const SITE = 'https://distill.example'
@@ -288,5 +290,57 @@ describe('an extra issue', () => {
   it('leaves the special issues once it went out, and stays there while it is scheduled', () => {
     const row = (state: 'draft' | 'scheduled' | 'sent') => ({ id: state, label: '', headline: '', state, at: null })
     expect(unsentExtras([row('sent'), row('scheduled'), row('draft')]).map((r) => r.id)).toEqual(['scheduled', 'draft'])
+  })
+})
+
+describe('the issue that waits for Monday', () => {
+  beforeEach(async () => saveNext(await fromFile({ ...words, topic: '', takeHeading: '', take: 'Mine', photoAlt: '' }, 'u1')))
+  const was = async () => (await readNext())!.issue.savedAt
+
+  it('can be read as the email it will be, without a draft in Resend', async () => {
+    const next = (await viewNext(SITE))!
+    expect(next).toMatchObject({ subject: 'Rates are up', take: { take: 'Mine', takeBy: { id: 'u1', name: 'Ana' } } })
+    expect(next.html).toContain('Many reasons.')
+    expect(next.html).toContain('Mine')
+    expect(resend.state.broadcasts).toHaveLength(1)
+  })
+
+  it('keeps changes to its words and its take, and sends nothing', async () => {
+    await saveNextWords({ ...words, headline: 'Changed' }, await was())
+    await saveNextTake('Another view', { id: 'u2', name: '' }, 'My view')
+    expect(await readNext()).toMatchObject({ issue: { headline: 'Changed', story: words.story }, take: 'Another view', takeHeading: 'My view', by: { id: 'u2' } })
+    await saveNextTake('', null, 'My view')
+    expect((await viewNext(SITE))!.take).toEqual({ take: '', takeHeading: '', takeBy: null })
+    expect(resend.state).toMatchObject({ sent: [], emails: [] })
+  })
+
+  it("doesn't lose what someone else saved meanwhile", async () => {
+    const old = await was()
+    hooks.beforeUpdate = () => {
+      const next = JSON.parse(store.get('newsletter_next')!)
+      store.set('newsletter_next', JSON.stringify({ ...next, take: 'Theirs' }))
+    }
+    await saveNextWords({ ...words, headline: 'First' }, old)
+    expect(await readNext()).toMatchObject({ issue: { headline: 'First' }, take: 'Theirs' })
+    await saveNext({ ...(await readNext())!, issue: { ...(await readNext())!.issue, savedAt: 'later' } })
+    await expect(saveNextWords({ ...words, headline: 'Second' }, old)).rejects.toThrow('changed after you opened')
+  })
+
+  it("isn't brought back once Monday has taken it", async () => {
+    const old = await was()
+    await dropNext()
+    await expect(saveNextWords(words, old)).rejects.toThrow("isn't waiting any more")
+    await expect(changeNextPicture('remove', old)).rejects.toThrow("isn't waiting any more")
+    await expect(saveNextTake('Mine', null, '')).rejects.toThrow("isn't waiting any more")
+    expect(await viewNext(SITE)).toBeNull()
+    expect(store.has('newsletter_next')).toBe(false)
+  })
+
+  it('can be looked at on the Web page tab, but never published from there', async () => {
+    const rows = await listIssues()
+    expect(rows).toMatchObject([{ id: 'next', headline: 'Rates are up', state: 'off' }])
+    expect(newestIssue([{ id: 'next', headline: '', date: '', state: 'off' }, { id: 'week', headline: '', date: '', state: 'live' }], null)!.id).toBe('week')
+    expect(await draftIssue('next')).toMatchObject({ headline: 'Rates are up', take: 'Mine' })
+    expect(await publicIssues()).toEqual([])
   })
 })

@@ -41,6 +41,8 @@ A single-topic issue that is still waiting when the next Monday comes moves into
 
 **Load it from a file** takes an issue that was written somewhere else. It becomes this week's draft. When this week's has already gone out, it waits, and Monday's run puts it in the new draft.
 
+You don't have to wait to read it. **Read and edit**, beside the waiting issue on the Newsletter page, opens it with a preview of the email. Its words, picture and take can be changed there until Monday's run takes it, with the changes you saved. It has no draft in Resend yet, so it can't be tested or sent before then. It also shows under **Web page**, where it can be read but not published.
+
 **Save as file**, at the top of a waiting single-topic issue, makes the same kind of file from what is on the screen, with its pictures. Use it to keep a good issue for another week, or to turn the weekly one into a special issue. A drawing is saved as a picture, and the articles behind the issue and the list of figures to check aren't kept.
 
 The file is JSON. Only `distill`, `headline` and `story` are required.
@@ -91,6 +93,7 @@ Nothing here needs a database change. The week's issue is kept in `syntheses.ove
 
 - `src/lib/topic-issue.ts`: the shape of an issue
 - `src/lib/topic-writer.ts` and `src/lib/llm/topic-prompt.ts`: suggesting, finding and writing
+- `src/lib/next-store.ts`, `src/lib/next-issue.ts`: the issue that waits for Monday
 - `src/lib/issue-file.ts`: the file
 - `src/lib/extra-store.ts` and `src/lib/extra-issues.ts`: issues beside the weekly one
 - `src/lib/signal-topics.ts` and `src/lib/trend-issue.ts`: starting from a signal or a trend report

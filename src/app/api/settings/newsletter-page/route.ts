@@ -5,11 +5,15 @@ import { draftIssue, editIssue, liveIssue, newsView, publicIssues, publishByHand
 import { renderForPasting, renderIssue, renderPage } from '@/lib/news-html'
 import { NewsletterError, matchPage } from '@/lib/newsletter'
 import { IssueEditSchema, PageSettingsSchema, applyEdit } from '@/lib/newsletter-page'
+import { NEXT_ID } from '@/lib/next-id'
 import { getPhoto, isPhoto, savePage, savePhoto } from '@/lib/page-store'
 import { getEmailDesign, saveEmailDesign } from '@/lib/weekly-email'
 
 /** The name and colour are the email's too, so they are kept there */
 const Settings = z.object({ page: PageSettingsSchema, name: EmailDesignSchema.shape.newsletter.unwrap().shape.name, color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Choose a colour') })
+
+/** Also the one that waits for Monday, which can be read but not published */
+const Readable = z.union([z.uuid(), z.literal(NEXT_ID)])
 
 const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('save'), settings: Settings }),
@@ -18,8 +22,8 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('publish'), id: z.uuid() }),
   z.object({ action: z.literal('remove'), id: z.uuid() }),
   z.object({ action: z.literal('rebuild') }),
-  z.object({ action: z.literal('copy'), id: z.uuid() }),
-  z.object({ action: z.literal('preview-issue'), id: z.uuid(), edit: IssueEditSchema.optional() }),
+  z.object({ action: z.literal('copy'), id: Readable }),
+  z.object({ action: z.literal('preview-issue'), id: Readable, edit: IssueEditSchema.optional() }),
   z.object({ action: z.literal('edit'), id: z.uuid(), edit: IssueEditSchema, was: z.string().max(40).nullable() }),
 ])
 

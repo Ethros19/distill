@@ -5,6 +5,8 @@ import type { EmailDesign } from './email-design'
 import { allExtras, asNewsletter, getExtra } from './extra-store'
 import type { NewsView } from './news-html'
 import { applyEdit, sharedTopics, topicsOf, type Headline, type IssueEdit, type PageSettings, type Picture, type PublishedIssue } from './newsletter-page'
+import { NEXT_ID } from './next-id'
+import { readNext } from './next-store'
 import { allSavedIssues, draftRun, getPage, getSavedIssue, photoVersion, saveIssue, type SavedIssue } from './page-store'
 import { storyExtras, topicPicture, type StoryExtras } from './story-pictures'
 import { isTopicWeek, type TopicIssue } from './topic-issue'
@@ -124,6 +126,11 @@ const RUN = {
 const hasNewsletter = sql`jsonb_typeof(${syntheses.overview} -> 'newsletter') = 'object'`
 
 async function getRun(id: string): Promise<Run | null> {
+  if (id === NEXT_ID) {
+    const next = await readNext()
+    const at = new Date()
+    return next && { id, periodStart: at, periodEnd: at, createdAt: new Date(next.issue.savedAt), newsletter: asNewsletter(next.issue) }
+  }
   const [run] = await db.select(RUN).from(syntheses).where(and(eq(syntheses.id, id), hasNewsletter)).limit(1)
   if (run) return run
   const extra = await getExtra(id)
@@ -296,11 +303,12 @@ export interface IssueRow {
   slug?: string
 }
 
-/** Recent newsletters, and every one on the page */
+/** Recent newsletters, the one that waits for Monday, and every one on the page */
 export async function listIssues(now = Date.now()): Promise<IssueRow[]> {
-  const [runs, saved, extras] = await Promise.all([recentRuns(), allSavedIssues(), allExtras()])
+  const [runs, saved, extras, next] = await Promise.all([recentRuns(), allSavedIssues(), allExtras(), readNext()])
   const labels = new Map(extras.map((e) => [e.id, e.label]))
   const rows = new Map<string, IssueRow>(runs.filter((r) => !r.unwritten).map((r) => [r.id, { id: r.id, headline: r.headline, date: r.createdAt.toISOString(), state: 'off' }]))
+  if (next) rows.set(NEXT_ID, { id: NEXT_ID, headline: next.issue.headline, date: next.issue.savedAt, state: 'off' })
   for (const { id, issue, createdAt } of extras) if (issue?.headline) rows.set(id, { id, headline: issue.headline, date: createdAt, state: 'off' })
   for (const [id, { page, edited, off }] of saved) {
     if (edited) rows.set(id, { id, headline: edited.headline, date: edited.at, state: 'off' })
@@ -312,7 +320,7 @@ export async function listIssues(now = Date.now()): Promise<IssueRow[]> {
 }
 
 /** The one that is being worked on, or the newest weekly one */
-export const newestIssue = (rows: IssueRow[], draft: string | null): IssueRow | undefined => rows.find((r) => r.id === draft) ?? rows.find((r) => !r.label) ?? rows[0]
+export const newestIssue = (rows: IssueRow[], draft: string | null): IssueRow | undefined => rows.find((r) => r.id === draft) ?? rows.find((r) => !r.label && r.id !== NEXT_ID) ?? rows[0]
 
 /** Newsletters written lately, newest first. unwritten: its topic hasn't been chosen, so there is nothing to read yet. */
 const recentRuns = () => db.select({ id: syntheses.id, createdAt: syntheses.createdAt, unwritten: sql<boolean>`coalesce(${syntheses.overview} #>> '{newsletter,format}' = 'topic' and ${syntheses.overview} #> '{newsletter,issue}' is null, false)`, headline: sql<string>`case when ${syntheses.overview} #>> '{newsletter,format}' = 'topic' then coalesce(${syntheses.overview} #>> '{newsletter,issue,headline}', ${syntheses.overview} #>> '{newsletter,headline}') else ${syntheses.overview} #>> '{newsletter,headline}' end` }).from(syntheses).where(hasNewsletter).orderBy(desc(syntheses.createdAt)).limit(12)
@@ -391,7 +399,8 @@ export async function rebuildPage(sent: boolean): Promise<void> {
 export async function draftIssue(id?: string): Promise<PublishedIssue | null> {
   const wanted = id ?? (await draftRun()) ?? (await recentRuns())[0]?.id
   if (!wanted) return null
-  const [run, saved, design] = await Promise.all([getRun(wanted), getSavedIssue(wanted), getEmailDesign()])
+  // What waits for Monday has its take beside it, and can't be on the page yet
+  const [run, saved, design] = await Promise.all([getRun(wanted), wanted === NEXT_ID ? readNext().then((next): SavedIssue => (next ? { take: next.take, takeHeading: next.takeHeading, by: next.by } : {})) : getSavedIssue(wanted), getEmailDesign()])
   return saved.page ?? saved.edited ?? (run ? freeze(run, design, new Date().toISOString(), saved) : null)
 }
 

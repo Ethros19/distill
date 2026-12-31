@@ -11,6 +11,7 @@ import { getEmailConfig } from './integration-config'
 import { followBroadcast, publishIssue, rebuildPage } from './issues'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import { writeNewsletter, writeOpening, type Newsletter, type NewsletterStory } from './overview'
+import { dropNext, readNext, saveNext, type Next } from './next-store'
 import { DRAFT, getPage, getSavedIssue, saveIssue, type SavedIssue } from './page-store'
 import { getPerson, renamePerson, type TakeAuthor } from './people'
 import { settings, syntheses, type Synthesis } from './schema'
@@ -36,8 +37,6 @@ import { buildLetters, getEmailDesign, type Letter } from './weekly-email'
 const SEGMENT = 'newsletter_segment_id'
 /** Resend's own word for a kind of email someone can leave. Nothing to do with what an issue is about. */
 const TOPIC = 'newsletter_topic_id'
-/** An issue that is ready before its week has started */
-const NEXT = 'newsletter_next'
 
 export const LIST_NAME = 'Distill Newsletter'
 /** Resend's limit for a broadcast's name */
@@ -601,15 +600,18 @@ export async function writeTopic(topic: string, chosen: string[], origin: string
   await followWeek(origin)
 }
 
-export const allWords = (words: TopicWords) => plainWords([words.headline, words.preview, words.intro, ...MARKDOWN_PARTS.map((part) => words[part])].join('\n\n'))
+/** The issue with someone's own words. A figure that is no longer in them needs no checking. */
+export function withWords(issue: TopicIssue, words: TopicWords): TopicIssue {
+  const text = plainWords([words.headline, words.preview, words.intro, ...MARKDOWN_PARTS.map((part) => words[part])].join('\n\n'))
+  return { ...issue, ...words, check: issue.check.filter((c) => text.includes(c)), savedAt: new Date().toISOString() }
+}
 
 /** Someone's own changes to the issue. was: the version they changed. Sends nothing. */
 export async function saveTopicWords(words: TopicWords, was: string, origin: string): Promise<void> {
   const run = await openRun()
   const issue = run.overview!.newsletter!.issue
   if (!issue || issue.savedAt !== was) throw new NewsletterError(REPLACED_ISSUE)
-  const text = allWords(words)
-  await saveWeek(run, { issue: { ...issue, ...words, check: issue.check.filter((c) => text.includes(c)), savedAt: new Date().toISOString() } }, was)
+  await saveWeek(run, { issue: withWords(issue, words) }, was)
   await followWeek(origin)
 }
 
@@ -641,29 +643,12 @@ export async function withPicture(issue: TopicIssue, change: PictureChange): Pro
   return { ...rest, ...picture, savedAt: new Date().toISOString() }
 }
 
-export interface Next {
-  issue: TopicIssue
-  take?: string
-  takeHeading?: string
-  by?: TakeAuthor
-}
-
-async function readNext(): Promise<Next | null> {
-  try {
-    return JSON.parse((await read(NEXT))[NEXT] ?? 'null')
-  } catch {
-    return null
-  }
-}
-
-const forget = async (key: string): Promise<void> => void (await db.delete(settings).where(eq(settings.key, key)))
-
 /** An issue that was written outside Distill. It goes in this week's draft, or is kept for the next one when this week's has gone out. Sends nothing. */
 export async function loadIssue(loaded: LoadedIssue, userId: string, origin: string): Promise<'now' | 'next'> {
   const next = await fromFile(loaded, userId)
   const week = await getWeek()
   if (!week) {
-    await save(NEXT, JSON.stringify(next))
+    await saveNext(next)
     return 'next'
   }
   await putIn(await openRun(), next)
@@ -679,12 +664,6 @@ export async function fromFile({ take, takeHeading, photo, photoAlt, topic, ...w
   const author = take ? await getPerson(userId) : null
   return { issue, ...(take ? { take, ...(takeHeading ? { takeHeading } : {}), ...(author?.name ? { by: { id: author.id, name: author.name, ...(author.photo ? { photo: author.photo } : {}) } } : {}) } : {}) }
 }
-
-/** Someone decided against the issue that was kept for next week */
-export const dropNext = (): Promise<void> => forget(NEXT)
-
-/** What a person has ready for the next issue. Null when that is nothing. */
-export const nextHeadline = async (): Promise<string | null> => (await readNext())?.issue.headline ?? null
 
 async function putIn(run: Synthesis, { issue, take, takeHeading, by }: Next): Promise<void> {
   await saveWeek(run, { format: 'topic', issue })
@@ -718,7 +697,12 @@ export async function startWeek(run: Synthesis): Promise<Synthesis> {
     await db.update(syntheses).set({ overview: { ...(run.overview ?? { bottomLine: '', items: [], also: [], marketRead: 0 }), newsletter } }).where(eq(syntheses.id, run.id))
   }
   await putIn(run, next)
-  if (ready) await forget(NEXT)
+  if (ready) {
+    // Someone may have saved a change while it was put in
+    const now = await readNext()
+    if (now && JSON.stringify(now) !== JSON.stringify(next)) await putIn(run, now)
+    await dropNext()
+  }
   return (await runById(run.id)) ?? run
 }
 

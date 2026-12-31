@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { IssueRow } from '@/lib/issues'
+import { NEXT_ID } from '@/lib/next-id'
 import { FIELD, PRIMARY, SECONDARY } from '../act'
 import { Ask } from '../ask'
 import { Note } from '../note'
@@ -76,6 +77,7 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
     }, '')
 
   const waiting = unsent[issue.id]
+  const forMonday = issue.id === NEXT_ID
   const groups = [
     { label: 'Not published', rows: issues.filter((i) => i.state !== 'live') },
     { label: 'Published', rows: issues.filter((i) => i.state === 'live') },
@@ -84,6 +86,7 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
     issue.state === 'live' ? (address ? <>Published {day(issue.date)}. <a href={`${address}/${issue.slug}`} target="_blank" rel="noreferrer" className={LINK}>See it on your web page</a></> : <>Published, but your web page isn&apos;t public yet. <Link href="/dashboard/publish/web-page/setup" className={LINK}>Make it public in Page setup</Link></>)
     : issue.state === 'scheduled' ? `Publishes by itself when the email goes out, ${day(issue.date)}.`
     : issue.removed ? 'Not published. Someone took it off, so sending the email won\u2019t publish it.'
+    : forMonday ? 'Ready for Monday, which puts it in a draft. You can publish it from then on, or let it publish by itself when you send the email.'
     : waiting ? 'Not published. It publishes by itself when you send the email, or you can publish it now.'
     : 'Not published.'
   const publish = () => act.run('page', { action: 'publish', id: issue.id }, address ? 'Published. That can take a minute to show.' : "Published, but your web page isn't public yet.")
@@ -99,13 +102,13 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
               <select value={issue.id} disabled={busy} onChange={(e) => choose(e.target.value)} className={`${FIELD} mt-2 block w-full max-w-2xl font-normal`}>
                 {groups.map((g) => (
                   <optgroup key={g.label} label={g.label}>
-                    {g.rows.map((i) => <option key={i.id} value={i.id}>{i.label ? `${i.label}: ` : ''}{i.headline} ({day(i.date)})</option>)}
+                    {g.rows.map((i) => <option key={i.id} value={i.id}>{i.label ? `${i.label}: ` : ''}{i.headline} ({i.id === NEXT_ID ? 'next issue' : day(i.date)})</option>)}
                   </optgroup>
                 ))}
               </select>
             </label>
             <div className="flex flex-wrap gap-2">
-              {issue.state === 'off' && <button type="button" onClick={() => (waiting ? setAsking(true) : publish())} disabled={busy} className={PRIMARY}>Publish</button>}
+              {issue.state === 'off' && !forMonday && <button type="button" onClick={() => (waiting ? setAsking(true) : publish())} disabled={busy} className={PRIMARY}>Publish</button>}
               {issue.state === 'live' ? <Link href={`/dashboard/publish/web-page/${issue.id}`} className={SECONDARY}>Edit</Link> : waiting && <Link href={waiting} className={SECONDARY}>Edit</Link>}
               <button type="button" onClick={async () => { setCopied(false); setCopied(await copy()) }} disabled={busy} title="Copies the whole issue, ready to paste into a blog on another site" className={SECONDARY}>{copied ? 'Copied' : 'Copy article'}</button>
               {issue.state !== 'off' && <button type="button" onClick={() => act.run('page', { action: 'remove', id: issue.id }, issue.state === 'scheduled' ? "It won't be published when it is sent." : 'Unpublished. That can take a minute or two to show.')} disabled={busy} className={SECONDARY}>{issue.state === 'scheduled' ? "Don't publish" : 'Unpublish'}</button>}

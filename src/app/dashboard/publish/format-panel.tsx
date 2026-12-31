@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import type { Week } from '@/lib/newsletter'
 import type { Format } from '@/lib/topic-issue'
-import { SECONDARY, type Act } from './act'
+import { PRIMARY, SECONDARY, type Act } from './act'
 import { LoadIssue } from './load-issue'
 import { Note } from './note'
 import { Ideas, Options, TopicBox, TwoColumns, WRITING } from './start-parts'
@@ -126,8 +126,9 @@ export function NextIssue({ headline, act }: { headline: string | null; act: Act
       <h4 id="next-title" className="font-medium text-ink">Next issue</h4>
       {headline ? (
         <>
-          <p className="text-ink">&ldquo;{headline}&rdquo; is ready. Monday&apos;s synthesis puts it in a draft for you to read and approve.</p>
-          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+          <p className="text-ink">&ldquo;{headline}&rdquo; is ready. Monday&apos;s synthesis puts it in a draft for you to approve. You can read and change it now.</p>
+          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-3">
+            <Link href="/dashboard/publish/next" className={PRIMARY}>Read and edit</Link>
             <LoadIssue act={act} replaces label="Load another in its place" />
             <button type="button" disabled={act.busy} onClick={() => act.run('load', { action: 'drop-next' }, 'Taken out. Monday starts without it.')} className="text-dim hover:text-sig-high disabled:opacity-50">Take it out</button>
           </div>

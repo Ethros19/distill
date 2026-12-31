@@ -18,7 +18,7 @@ export function isSendHour(now: Date): boolean {
 }
 
 /** The next weekly synthesis: Mondays at 07:00 UTC, as in vercel.json */
-function nextSynthesis(now: Date): number {
+export function nextSynthesis(now: Date): number {
   const monday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + ((8 - now.getUTCDay()) % 7), 7)
   return monday > now.getTime() ? monday : monday + 7 * 24 * HOUR_MS
 }

@@ -15,6 +15,7 @@ vi.mock('@/lib/db', () => ({
 }))
 vi.mock('@/lib/people', () => ({ authorNow }))
 vi.mock('@/lib/extra-store', () => ({ getExtra: async () => null, allExtras: async () => [], asNewsletter: vi.fn() }))
+vi.mock('@/lib/next-store', () => ({ readNext: async () => null }))
 vi.mock('@/lib/story-pictures', () => ({
   storyExtras: async () => [{ picture: { kind: 'drawn', src: '/email-graphic/x.png', alt: 'A rose' } }, { page: 'https://acme.example/how' }],
 }))
