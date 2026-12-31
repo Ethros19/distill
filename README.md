@@ -341,13 +341,14 @@ Authorization: Bearer <key>
     { "label": "Signups", "value": 3, "before": 1 },
     { "label": "AI spend", "value": 1.2, "before": 2.4, "currency": "USD" }
   ],
-  "chart": { "title": "AI spend per day", "currency": "USD", "days": [{ "day": "2026-12-29", "value": 2.4 }, { "day": "2026-12-30", "value": 1.2 }] },
+  "chart": { "title": "AI spend per day", "currency": "USD", "days": [{ "day": "2026-12-29", "value": 2.4 }, { "day": "2026-12-30", "value": 1.2 }],
+    "below": { "title": "Signups per day", "values": [1, 3] } },
   "table": { "title": "AI spend by feature", "currency": "USD", "rows": [{ "label": "Search", "note": "3 calls", "value": 0.8 }] },
   "lines": ["5 of 40 accounts signed in this week."]
 }
 ```
 
-`figures` needs one to six entries, with labels of up to 18 characters. Table labels can have 40, notes in the table 20, and lines 200. `before` is the same figure for the time just before, as long. `chart`, `table` and `lines` can be left out. The address has to be public, start with `https://` and answer within 20 seconds. Send totals only, never names: they go out by email.
+`figures` needs one to six entries, with labels of up to 18 characters. Table labels can have 40, notes in the table 20, and lines 200. `before` is the same figure for the time just before, as long. `chart` is the one graph, printed under the figures as a line. Send 30 days to show a month; from 14 days on, the paper also compares the newer half with the older. `below` is a second row of bars for the same days, with one value for each. `chart`, `table` and `lines` can be left out. The address has to be public, start with `https://` and answer within 20 seconds. Send totals only, never names: they go out by email.
 
 ## Cron Jobs
 

@@ -16,7 +16,17 @@ export const TickerSchema = z.object({
   source: label(60),
   /** before: the same figure for the time just before, as long */
   figures: z.array(z.object({ label: label(18), value: z.number(), before: z.number().nullish(), currency })).min(1).max(6),
-  chart: z.object({ title: label(60), currency, note: label(200).optional(), days: z.array(z.object({ day: z.iso.date(), value: z.number().min(0) })).min(2).max(31) }).optional(),
+  /** Drawn as a line. below: a second figure for the same days, as bars under it */
+  chart: z
+    .object({
+      title: label(60),
+      currency,
+      note: label(200).optional(),
+      days: z.array(z.object({ day: z.iso.date(), value: z.number().min(0) })).min(2).max(31),
+      below: z.object({ title: label(60), currency, values: z.array(z.number().min(0)).max(31) }).optional(),
+    })
+    .refine(({ days, below }) => !below || below.values.length === days.length, { path: ['below', 'values'], message: 'there must be one for each day' })
+    .optional(),
   table: z.object({ title: label(60), currency, rows: z.array(z.object({ label: label(40), note: label(20).optional(), value: z.number() })).max(10) }).optional(),
   lines: z.array(label(200)).max(4).default([]),
 })
@@ -57,6 +67,22 @@ export async function readTicker(address: string, key: string | null, { from, to
     throw new TickerError(`The figures from ${url.hostname} aren't in the right format${issue.path.length ? ` (${issue.path.join('.')}: ${issue.message})` : ''}.`)
   }
   return parsed.data
+}
+
+export interface Trend {
+  /** How many days each half has */
+  days: number
+  /** A day, on average */
+  before: number
+  now: number
+}
+
+/** The newest half of the days against the half before it. Null when there are too few to call it a trend. */
+export function trendOf(values: number[]): Trend | null {
+  const days = Math.floor(values.length / 2)
+  if (days < 7) return null
+  const mean = (part: number[]) => part.reduce((sum, v) => sum + v, 0) / days
+  return { days, before: mean(values.slice(-2 * days, -days)), now: mean(values.slice(-days)) }
 }
 
 /** $1.09, or 1,204 */

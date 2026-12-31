@@ -6,6 +6,7 @@ import type { LLMProvider } from '../llm/provider'
 import { getStreams } from '../stream-config'
 import { getWordingRules } from '../wording-settings'
 import { loadNews, writeNews, type News } from './news'
+import { drawLine } from './pictures'
 import { renderPaper } from './render'
 import { addTold, claimDay, finishDay, getCovered, getOptions, getSource, getTold, releaseDay, saveLast, type FiguresSource, type Saved } from './store'
 import { readTicker } from './ticker'
@@ -53,13 +54,16 @@ export async function makePaper(edition: Edition, now = new Date()): Promise<Sav
     missing.push(says)
     return without
   }
+  const arrived = got(ticker, null, 'The figures are missing today, because they did not arrive.')
   const paper = {
     name: options.name,
     edition,
     company,
     subjectOf,
     news: got<News>(news, { lead: null, second: null, stories: [], also: [] }, 'The news is missing today, because it could not be written.'),
-    ticker: got(ticker, null, 'The figures are missing today, because they did not arrive.'),
+    ticker: arrived,
+    // Without it, the graph has bars instead
+    line: arrived?.chart ? await drawLine(arrived.chart.days.map((d) => d.value)).catch(() => null) : null,
     work: got(work, null, 'The work is missing today, because Linear did not answer.'),
     missing,
   }

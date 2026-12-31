@@ -1,7 +1,7 @@
 import { esc } from '../digest'
 import type { News, Picture, Story } from './news'
 import { INK, PAPER } from './pictures'
-import { amount, type Ticker } from './ticker'
+import { amount, trendOf, type Ticker } from './ticker'
 import { coverLine, dateLine, type Edition } from './when'
 import type { ProjectDate } from './work'
 import type { WorkLine, WorkSection } from './work-lines'
@@ -17,6 +17,8 @@ export interface Paper {
   /** A stream's name, for the sections */
   subjectOf: (stream: string | null) => string
   ticker: Ticker | null
+  /** The line of its graph, drawn. An email can only show one as a picture. */
+  line?: Buffer | null
   work: { moved: WorkSection[]; waiting: WorkSection[]; dated: ProjectDate[]; undated: ProjectDate[] } | null
   /** What is missing from this one, such as figures that didn't arrive */
   missing: string[]
@@ -71,21 +73,49 @@ function tickerStrip({ figures }: Ticker): string {
   return `<tr><td class="pad" style="padding:0 28px">${table(`style="background:${INK}"`, `<tr class="tkr">${cells.join('')}</tr>`)}</td></tr>`
 }
 
-const BAR = 112
+type Graph = NonNullable<Ticker['chart']>
+const shortDate = (day: string) => new Date(day).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })
 
-function chart({ title, currency, note, days }: NonNullable<Ticker['chart']>): string {
-  const top = Math.max(...days.map((d) => d.value))
-  const peak = days.findIndex((d) => d.value === top)
-  // The highest and the newest say what they are. The rest is for the shape.
-  const named = (i: number) => top > 0 && (i === peak || i === days.length - 1)
+/** One row of a graph: its name, how it moves, and the drawing with a word on the highest point. No numbers on the rest: they are for the shape. */
+function strip(title: string, values: number[], currency: string | undefined, drawing: string): string {
+  const top = Math.max(...values)
+  const peak = values.lastIndexOf(top)
+  const n = values.length
+  // Three days wide, so the amount fits above a narrow column
+  const from = Math.max(0, Math.min(peak - 1, n - 3))
+  const wide = Math.min(3, n)
+  const gap = (span: number) => (span > 0 ? `<td colspan="${span}"></td>` : '')
+  const align = peak === from ? 'left' : peak === from + wide - 1 && wide > 1 && peak !== from + 1 ? 'right' : 'center'
+  const says = top > 0 ? `<tr>${gap(from)}<td colspan="${wide}" align="${align}" style="font:13px/1.4 ${SERIF};color:${INK};white-space:nowrap">${esc(amount(top, currency))}</td>${gap(n - from - wide)}</tr>` : ''
+  const trend = trendOf(values)
+  const words = trend ? `${amount(trend.now, currency)} a day in the last ${trend.days} days, ${amount(trend.before, currency)} in the ${trend.days} before` : ''
+  return `${table('', `<tr><td style="font:bold 17px/1.3 ${SERIF};color:${INK}">${esc(title)}</td></tr>${words ? `<tr><td style="font:italic 14px/1.4 ${SERIF};color:${SOFT}">${esc(words)}</td></tr>` : ''}`)}${table(`style="table-layout:fixed;border-bottom:1px solid ${INK};font-size:0;line-height:0"`, `${says}${drawing}`)}`
+}
+
+function bars(days: string[], values: number[], tall: number, currency?: string): string {
+  const top = Math.max(...values)
+  const cells = values.map((value, i) => {
+    const height = value > 0 ? Math.max(2, Math.round((value / top) * tall)) : 0
+    return `<td title="${esc(`${shortDate(days[i])}: ${amount(value, currency)}`)}" style="padding:0 1px">${height > 0 ? `<div style="height:${height}px;background:${INK}"></div>` : ''}</td>`
+  })
+  return `<tr valign="bottom" style="height:${tall}px">${cells.join('')}</tr>`
+}
+
+/** Under the figures, the way a share price has its trade below it: a line, and bars for the same dates. Without a drawing of the line, bars for both. */
+function graph({ title, currency, note, days, below }: Graph, line: string | null): string {
+  const dates = days.map((d) => d.day)
+  const values = days.map((d) => d.value)
   const every = Math.ceil(days.length / 5)
-  const date = (day: string) => new Date(day).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })
-  const bars = days.map(
-    ({ day, value }, i) =>
-      `<td valign="bottom" align="center" style="height:138px;padding:0 1px;border-bottom:1px solid ${INK}"><div style="font:13px/1.4 ${SERIF};color:${INK};white-space:nowrap">${named(i) ? esc(amount(value, currency)) : '&nbsp;'}</div><div title="${esc(`${date(day)}: ${amount(value, currency)}`)}" style="height:${top > 0 ? Math.round((value / top) * BAR) : 0}px;background:${INK};border-radius:3px 3px 0 0;font-size:0;line-height:0;max-width:20px"></div></td>`,
-  )
-  const labels = days.map(({ day }, i) => `<td align="center" style="font:13px/1.8 ${SERIF};color:${SOFT}">${(days.length - 1 - i) % every === 0 ? Number(day.slice(8)) : ''}</td>`)
-  return `${h(title)}${table('style="table-layout:fixed"', `<tr>${bars.join('')}</tr><tr>${labels.join('')}</tr>`)}${small(esc(`${date(days[0].day)} to ${date(days.at(-1)!.day)}.${note ? ` ${note}` : ''}`), 'margin-top:8px')}`
+  const ticks = dates.flatMap((day, i) => (i % every === 0 ? [`<td colspan="${Math.min(every, dates.length - i)}" style="font:13px/1.8 ${SERIF};color:${SOFT};white-space:nowrap">${shortDate(day)}</td>`] : []))
+  const says = (i: number) => `${amount(values[i], currency)} on ${shortDate(dates[i])}`
+  const alt = `Line graph, ${shortDate(dates[0])} to ${shortDate(dates[dates.length - 1])}. Highest: ${says(values.lastIndexOf(Math.max(...values)))}. Last: ${says(values.length - 1)}.`
+  const drawing = line ? `<tr><td colspan="${days.length}"><img src="cid:${line}" alt="${esc(alt)}" width="100%" style="display:block;width:100%;height:auto;border:0;font:italic 14px/1.4 ${SERIF};color:${SOFT}"></td></tr>` : bars(dates, values, 96, currency)
+  return [
+    strip(title, values, currency, drawing),
+    below ? `<div style="font-size:0;line-height:0;height:14px">&nbsp;</div>${strip(below.title, below.values, below.currency, bars(dates, below.values, 40, below.currency))}` : '',
+    table('style="table-layout:fixed"', `<tr>${ticks.join('')}</tr>`),
+    note ? small(esc(note), 'margin-top:4px') : '',
+  ].join('')
 }
 
 const CELL = `font:16px/1.3 ${SERIF};color:${INK};border-bottom:1px solid ${INK};vertical-align:top`
@@ -140,8 +170,8 @@ export function renderPaper(paper: Paper): Printed {
 
 /** Every word in it from an article, the AI or Linear is escaped here */
 function print(paper: Paper): Printed {
-  const { name, edition, company, news, subjectOf, ticker, work, missing } = paper
-  const pictures: Attached[] = []
+  const { name, edition, company, news, subjectOf, ticker, line, work, missing } = paper
+  const pictures: Attached[] = line && ticker?.chart ? [{ id: 'graph', png: line }] : []
   const picture = (pic: Picture | null) => {
     if (!pic) return ''
     const id = `picture-${pictures.length + 1}`
@@ -179,7 +209,7 @@ function print(paper: Paper): Printed {
     const real = blocks.filter(Boolean)
     if (real.length > 0) sections.push({ title, html: columns(real) })
   }
-  if (ticker) add('The numbers', [ticker.chart ? chart(ticker.chart) : '', `${ticker.table && ticker.table.rows.length > 0 ? figureTable(ticker.table) : ''}${ticker.lines.map((l) => p(esc(l))).join('')}`])
+  if (ticker) add('The numbers', [`${ticker.table && ticker.table.rows.length > 0 ? figureTable(ticker.table) : ''}${ticker.lines.map((l) => p(esc(l))).join('')}`])
   if (work) {
     add(company ? `At ${company}` : 'The work', work.moved.map((s) => h(s.finished ? 'Finished' : s.state) + workLines(s.lines, s.hidden)))
     add('Waiting for you', work.waiting.map((s) => h(s.state) + workLines(s.lines, s.hidden, MAX_LINES + 2)))
@@ -215,7 +245,7 @@ ${row(`<div class="mast" style="text-align:center;font:bold ${big}px/1 ${SERIF};
 ${rule(3)}
 ${row(`<div style="font:15px/1 ${SERIF};color:${INK}">${esc(date)}</div>`, '7px 28px')}
 ${rule()}
-${ticker ? tickerStrip(ticker) + row(small(esc(`${ticker.source} ${coverLine(edition)}`), 'text-align:center'), '7px 28px 0') : ''}
+${ticker ? tickerStrip(ticker) + row(small(esc(`${ticker.source} ${coverLine(edition)}`), 'text-align:center'), '7px 28px 0') + (ticker.chart ? row(graph(ticker.chart, line ? 'graph' : null), '16px 28px 12px') + rule() : '') : ''}
 ${front.join('')}
 ${second ? rule(3) + row(report(second, true)) : ''}
 ${front.length > 0 || second ? rule() : ''}
