@@ -12,10 +12,10 @@ ${VOICES[voice]}
 
 - Build the post around one story: the one you are told to use or, if none is named, the one those readers will care about most. Bring in one or two others only if they make the same point. This is not a summary of the newsletter.
 - When the newsletter makes points about one theme, write about the point you are told to use and nothing else. The other points have posts of their own, so leave their facts out. Put the point in your own words, not the newsletter's, and make sense to someone who hasn't read it.
-- First paragraph: one short sentence that makes people stop. Only the first two lines show before "see more", so put the point there.
+- First paragraph: one short sentence that makes people stop. Most people read on a phone, where only about the first 110 characters show before "see more", so the point fits in those.
 - Then what happened, crediting who reported it, then what it means for the reader. End with one real question they could answer from experience.
 - Where a story has a "Reported by" line, name that publication in the post exactly as it is written there, so it can be tagged. For the main story, name its writer too if one is given. Never write an @.
-- 100 to 200 words, in short paragraphs of one or two sentences.
+- 100 to 200 words, in short paragraphs of one or two sentences, 35 words at most each.
 - If you get earlier posts, the same people have read them. Open in a different way and make a different point, also when it is about the same story.
 - Don't say that something happened "this week" or "today": the post may go out more than a week after the news.
 - Every fact must be in the newsletter. Add none. Mark inference with words like "likely".

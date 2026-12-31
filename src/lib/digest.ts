@@ -1,7 +1,7 @@
 import { formatted } from './formatted'
 import type { LLMSignal } from '@/lib/llm/types'
 import { formatRevenue } from '@/lib/revenue'
-import { SOCIALS, type EmailDesign } from './email-design'
+import { FONTS, SOCIALS, headlineFont, type EmailDesign } from './email-design'
 import type { ExistingWork } from './existing-work'
 import { realStep, type Newsletter, type Overview } from './overview'
 import type { StoryExtras, StoryPicture } from './story-pictures'
@@ -70,11 +70,6 @@ export const FIRST_NAME = '%%FIRST_NAME%%'
 /** For a reader whose name isn't known: "Hello there!" */
 export const NO_NAME = 'there'
 
-const FONTS = {
-  sans: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
-  serif: "Georgia, 'Times New Roman', serif",
-}
-
 const MONO = "Menlo, Consolas, 'Courier New', monospace"
 
 /** The page behind the email, the sheet on it, and the panels on the sheet */
@@ -114,12 +109,15 @@ export function kit({ look }: EmailDesign) {
   const ink = light < 0.14 ? look.color : INK
   const onColor = textOn(look.color)
   const surface = SURFACES[look.background]
+  const face = look.headlineFont && look.headlineFont !== look.font ? `font-family:${headlineFont(look).css};` : ''
   const p = (html: string, style = '') => `<p style="margin:0 0 12px;font-size:16px;line-height:1.55;color:${BODY};${style}">${html}</p>`
   const block = (background: string, html: string) =>
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;border-collapse:separate;"><tr><td class="panel" bgcolor="${background}" style="padding:26px 28px 16px;background:${background};border-radius:20px;">${html}</td></tr></table>`
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;border-collapse:separate;"><tr><td class="panel" bgcolor="${background}" style="padding:22px 16px 12px;background:${background};border-radius:16px;">${html}</td></tr></table>`
   return {
     ink,
     onColor,
+    /** The headline font, where it isn't the text's */
+    face,
     surface,
     p,
     a: (url: string, label: string) => `<a href="${esc(url)}" style="color:${ink};text-decoration:underline;">${esc(label)}</a>`,
@@ -133,7 +131,7 @@ export function kit({ look }: EmailDesign) {
         base,
         pictureWidth: PICTURE_WIDTH,
         styles: {
-          heading: `margin:16px 0 8px;font-size:18px;line-height:1.35;color:${INK};`,
+          heading: `${face}margin:16px 0 8px;font-size:18px;line-height:1.35;color:${INK};`,
           p: `margin:0 0 12px;font-size:16px;line-height:1.55;color:${BODY};`,
           a: `color:${ink};text-decoration:underline;`,
           ul: 'margin:0 0 12px;padding:0 0 0 22px;',
@@ -146,12 +144,14 @@ export function kit({ look }: EmailDesign) {
           hr: 'margin:4px 0 16px;border:0;border-top:1px solid #d3cfc6;',
         },
       }),
-    h2: (text: string) => `<h2 style="margin:0 0 10px;font-size:21px;line-height:1.3;color:${INK};">${esc(text)}</h2>`,
+    /** The headline of the whole email. A larger one is set in page() for wide screens. */
+    h1: (text: string) => `<h1 class="title" style="${face}margin:0 0 14px;font-size:27px;line-height:1.18;letter-spacing:-0.01em;color:${INK};">${esc(text)}</h1>`,
+    h2: (text: string) => `<h2 style="${face}margin:0 0 10px;font-size:21px;line-height:1.3;color:${INK};">${esc(text)}</h2>`,
     /** A heading with the person's face beside it. Outlook shows the photo square. */
     signed: ({ title, name, photo }: { title: string; name?: string; photo?: string }) => {
-      const heading = `<h2 style="margin:0;font-size:21px;line-height:1.3;color:${INK};">${esc(title)}</h2>${name ? `<p style="margin:2px 0 0;font-size:14px;line-height:1.4;color:${QUIET};">${esc(name)}</p>` : ''}`
-      const face = photo ? `<td width="64" style="width:64px;padding:0 16px 14px 0;"><img src="${esc(photo)}" alt="" width="64" height="64" style="display:block;width:64px;height:64px;border:0;border-radius:50%;"></td>` : ''
-      return `<table role="presentation" cellpadding="0" cellspacing="0"><tr>${face}<td valign="middle" style="padding:0 0 ${photo ? 14 : 10}px;">${heading}</td></tr></table>`
+      const heading = `<h2 style="${face}margin:0;font-size:21px;line-height:1.3;color:${INK};">${esc(title)}</h2>${name ? `<p style="margin:2px 0 0;font-size:14px;line-height:1.4;color:${QUIET};">${esc(name)}</p>` : ''}`
+      const portrait = photo ? `<td width="64" style="width:64px;padding:0 16px 14px 0;"><img src="${esc(photo)}" alt="" width="64" height="64" style="display:block;width:64px;height:64px;border:0;border-radius:50%;"></td>` : ''
+      return `<table role="presentation" cellpadding="0" cellspacing="0"><tr>${portrait}<td valign="middle" style="padding:0 0 ${photo ? 14 : 10}px;">${heading}</td></tr></table>`
     },
     small: (html: string) => p(html, `font-size:14px;color:${QUIET};`),
     labelled: (label: string, text: string, after = '') => p(`<strong style="color:${ink};">${label}:</strong> ${esc(text)}${after}`),
@@ -162,14 +162,14 @@ export function kit({ look }: EmailDesign) {
     },
     line: `<div style="margin:4px 0 16px;border-top:1px solid #d3cfc6;font-size:0;line-height:0;">&nbsp;</div>`,
     /** Straight on the sheet, lined up with the text inside the panels */
-    open: (html: string) => `<div class="open" style="padding:12px 28px 14px;">${html}</div>`,
+    open: (html: string) => `<div class="open" style="padding:8px 16px 10px;">${html}</div>`,
     panel: (html: string) => block(surface.panel, html),
     /** The one block in the brand colour */
     bold: (html: string) => block(look.color, html),
   }
 }
 
-/** preview: what an inbox shows after the subject */
+/** Laid out for a phone, since some mail apps drop the rules for wide screens. preview: what an inbox shows after the subject */
 export function page(design: EmailDesign, brand: Brand, name: string, dates: string, body: string, footer: string, preview = ''): string {
   const { font, logo, background } = design.look
   const { page: behind, sheet } = SURFACES[background]
@@ -183,24 +183,24 @@ export function page(design: EmailDesign, brand: Brand, name: string, dates: str
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
-@media (max-width: 600px) {
-  .outer { padding: 0 !important; }
-  .top { padding: 16px 28px !important; }
-  .sheet { padding: 16px 12px 4px !important; border-radius: 0 !important; }
-  .open { padding: 8px 16px 10px !important; }
-  .panel { padding: 22px 16px 12px !important; border-radius: 16px !important; }
-  .title { font-size: 27px !important; }
-  .button { display: block !important; }
+@media (min-width: 601px) {
+  .outer { padding: 16px 12px !important; }
+  .top { padding: 12px 48px 18px !important; }
+  .sheet { padding: 24px 20px 8px !important; border-radius: 24px !important; }
+  .open { padding: 12px 28px 14px !important; }
+  .panel { padding: 26px 28px 16px !important; border-radius: 20px !important; }
+  .title { font-size: 34px !important; }
+  .button { display: inline-block !important; }
 }
 </style>
 </head>
 <body style="margin:0;padding:0;background:${behind};-webkit-text-size-adjust:100%;">
-${preview ? `<div style="display:none;max-height:0;overflow:hidden;">${esc(preview)}</div>\n` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${behind}" style="background:${behind};"><tr><td class="outer" align="center" style="padding:16px 12px;">
-<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;border-collapse:separate;font-family:${FONTS[font]};word-break:break-word;overflow-wrap:anywhere;">
-<tr><td class="top" style="padding:12px 48px 18px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
+${preview ? `<div style="display:none;max-height:0;overflow:hidden;">${esc(preview)}</div>\n` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${behind}" style="background:${behind};"><tr><td class="outer" align="center" style="padding:0;">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;border-collapse:separate;font-family:${FONTS[font].css};word-break:break-word;overflow-wrap:anywhere;">
+<tr><td class="top" style="padding:16px 28px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
 ${image}<td style="font-size:17px;line-height:1.3;font-weight:bold;color:${INK};">${esc(name)}<br><span style="font-size:14px;font-weight:normal;color:${QUIET};">${dates}</span></td>
 </tr></table></td></tr>
-<tr><td class="sheet" bgcolor="${sheet}" style="padding:24px 20px 8px;background:${sheet};border-radius:24px;">
+<tr><td class="sheet" bgcolor="${sheet}" style="padding:16px 12px 4px;background:${sheet};border-radius:0;">
 ${body}
 </td></tr>
 <tr><td align="center" style="padding:28px 28px 32px;text-align:center;">
@@ -218,7 +218,6 @@ function withoutGreeting(text: string): string {
   return rest === text ? text : rest.charAt(0).toUpperCase() + rest.slice(1)
 }
 
-export const h1 = (text: string) => `<h1 class="title" style="margin:0 0 14px;font-size:34px;line-height:1.18;letter-spacing:-0.01em;color:${INK};">${esc(text)}</h1>`
 const unsubscribe = (from: string) => `<a href="${UNSUBSCRIBE}" style="color:${QUIET};text-decoration:underline;">Unsubscribe</a> from this ${from}.`
 
 /** For anyone: takes nothing but the newsletter, links to published sources, and what the company typed in */
@@ -232,7 +231,7 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
 
   const button =
     set.buttonLabel && set.buttonUrl
-      ? `<p style="margin:0 0 14px;"><a class="button" href="${esc(set.buttonUrl)}" style="display:inline-block;padding:14px 28px;background:${k.onColor};color:${k.onColor === INK ? '#ffffff' : design.look.color};font-size:17px;line-height:1.3;font-weight:bold;text-align:center;text-decoration:none;border-radius:30px;">${esc(set.buttonLabel)}</a></p>`
+      ? `<p style="margin:0 0 14px;"><a class="button" href="${esc(set.buttonUrl)}" style="display:block;padding:14px 28px;background:${k.onColor};color:${k.onColor === INK ? '#ffffff' : design.look.color};font-size:17px;line-height:1.3;font-weight:bold;text-align:center;text-decoration:none;border-radius:30px;">${esc(set.buttonLabel)}</a></p>`
       : ''
   const closing = k.typed(set.closing, `font-size:17px;color:${k.onColor};`)
 
@@ -245,7 +244,7 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
 
   const body = topic ? [
     k.open(
-      h1(topic.headline) +
+      k.h1(topic.headline) +
         welcome +
         k.typed(`Hello ${FIRST_NAME}! ${withoutGreeting(topic.intro)}`.trim()) +
         (topicPicture ? k.picture(topicPicture) : ''),
@@ -257,7 +256,7 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
     button || closing ? k.bold(button + closing) : '',
   ].join('\n') : [
     k.open(
-      h1(newsletter.headline) +
+      k.h1(newsletter.headline) +
         welcome +
         k.p(`Hello ${FIRST_NAME}! ${esc(withoutGreeting(newsletter.intro))}`),
     ),
@@ -346,7 +345,7 @@ export function renderSignals({ periodStart, periodEnd, inputCount, overview, si
       ? []
       : [
           k.open(
-            `<h2 style="margin:14px 0 4px;font-size:26px;line-height:1.25;color:${INK};">Internal signals</h2>` +
+            `<h2 style="${k.face}margin:14px 0 4px;font-size:26px;line-height:1.25;color:${INK};">Internal signals</h2>` +
               k.small(shown.length < signals.length ? `${found}. Showing the top ${shown.length}.` : found),
           ),
           ...shown.map((signal) => {
@@ -372,7 +371,7 @@ export function renderSignals({ periodStart, periodEnd, inputCount, overview, si
 
   const body = [
     k.open(
-      h1('Weekly Signals') +
+      k.h1('Weekly Signals') +
         `<p style="margin:0 0 14px;padding:12px 16px;background:#fbe3c4;border-radius:12px;font-size:15px;line-height:1.5;color:#6b3800;">Internal only. This holds private customer information, so please don&#39;t forward it.${home ? ` <a href="${esc(home)}" style="color:#6b3800;font-weight:bold;text-decoration:underline;">Log in to Distill</a>` : ''}</p>` +
         k.typed(set.note),
     ),

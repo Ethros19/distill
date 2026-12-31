@@ -6,6 +6,7 @@ import { pageDefaults, type PageSettings } from '@/lib/newsletter-page'
 import { squarePhoto } from '../../../components/square-photo'
 import { Note, type NoteState } from '../../note'
 import { useKept } from '../../use-kept'
+import { ScreenFrame } from '../../../components/screen-frame'
 
 const FIELD = 'w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
@@ -234,7 +235,7 @@ export function PageSetup({ settings: initial, every, hasPhoto, here }: { settin
             </div>
           </div>
           {previewError && <p className="px-4 py-3 text-sm text-sig-high">{previewError}</p>}
-          <iframe title="Web page preview" sandbox="" srcDoc={html} className="block h-[75vh] w-full bg-white" />
+          <ScreenFrame title="Web page preview" html={html} height="h-[75vh]" />
         </div>
       </div>
     </div>

@@ -59,7 +59,7 @@ export function publishHelp(role: Role): HelpSection[] {
             ['Send a test', 'Sends the waiting draft to up to five addresses, and to nobody else. Save your take first, so the test has it.'],
             ['When it goes', <><strong>Approve for Tuesday</strong> is the usual way. <strong>Another time</strong> lets you pick a day and hour, and <strong>Send now</strong> sends it straight away. After Tuesday’s send time it means the Tuesday after, unless a newer draft is written first. Then only the last two show.</>],
             ['Stopping it', 'Once it is sent, you can’t undo it. Until then, you can stop an approved issue in Resend, which is the service that delivers your email.'],
-            ['How it looks', <>Name, contents, colours and social links are in <To href="/dashboard/settings/email">Email settings</To>. You can send yourself a sample from there.</>],
+            ['How it looks', <>Name, contents, colours, fonts and social links are in <To href="/dashboard/settings/email">Email settings</To>. Headlines and text can each have their own font. You can send yourself a sample from there. Previews open as on a phone, where most people read, and from a tablet up you can switch to a computer.</>],
           ]}
         />
       ),

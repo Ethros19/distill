@@ -1,5 +1,5 @@
 import type { EmailDesign } from './email-design'
-import { esc, h1, kit, page, type Brand } from './digest'
+import { esc, kit, page, type Brand } from './digest'
 import { ROLE_INFO, type Role } from './permissions'
 
 /** The email someone gets when they are added, with what their role lets them do */
@@ -80,9 +80,9 @@ export function buildInvite({ to, name, role, invitedBy, company, signals, origi
     : []
   const why = `You got this email because ${invitedBy} added you. If you didn't expect it, you can ignore it.`
 
-  const button = `<p style="margin:0 0 14px;"><a class="button" href="${esc(link)}" style="display:inline-block;padding:14px 28px;background:${k.onColor};color:${k.onColor === '#ffffff' ? design.look.color : '#ffffff'};font-size:17px;line-height:1.3;font-weight:bold;text-align:center;text-decoration:none;border-radius:30px;">Sign in to Distill</a></p>`
+  const button = `<p style="margin:0 0 14px;"><a class="button" href="${esc(link)}" style="display:block;padding:14px 28px;background:${k.onColor};color:${k.onColor === '#ffffff' ? design.look.color : '#ffffff'};font-size:17px;line-height:1.3;font-weight:bold;text-align:center;text-decoration:none;border-radius:30px;">Sign in to Distill</a></p>`
   const body = [
-    k.open(h1(title) + k.p(esc(hello)) + k.p(esc(intro))),
+    k.open(k.h1(title) + k.p(esc(hello)) + k.p(esc(intro))),
     signsIn ? k.bold(button + k.p(esc(code), `color:${k.onColor};`)) : '',
     ...groups.map((g) => k.panel(k.h2(g.title) + g.steps.map(([lead, text]) => k.p(`<strong style="color:${k.ink};">${esc(lead)}.</strong> ${esc(text)}`)).join(''))),
     notes.length > 0 ? k.open(notes.map((note) => k.p(esc(note))).join('')) : '',

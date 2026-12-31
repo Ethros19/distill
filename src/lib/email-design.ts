@@ -24,11 +24,31 @@ export const SOCIALS = [
   { key: 'tiktok', label: 'TikTok' },
 ] as const
 
+/**
+ * Only fonts that phones and computers already have: Gmail and Outlook ignore
+ * any other. A device without the first one shows the next in its list, and
+ * Android has just one plain and one serif font.
+ */
+export const FONTS = {
+  sans: { label: 'Modern', serif: false, css: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" },
+  helvetica: { label: 'Helvetica', serif: false, css: "'Helvetica Neue', Helvetica, Arial, sans-serif" },
+  avenir: { label: 'Avenir', serif: false, css: "'Avenir Next', Avenir, 'Century Gothic', 'Segoe UI', Roboto, sans-serif" },
+  trebuchet: { label: 'Trebuchet', serif: false, css: "'Trebuchet MS', 'Segoe UI', Roboto, sans-serif" },
+  verdana: { label: 'Verdana', serif: false, css: 'Verdana, Geneva, Roboto, sans-serif' },
+  serif: { label: 'Georgia', serif: true, css: "Georgia, 'Times New Roman', serif" },
+  palatino: { label: 'Palatino', serif: true, css: "Palatino, 'Palatino Linotype', 'Book Antiqua', Georgia, serif" },
+  times: { label: 'Times', serif: true, css: "'Times New Roman', Times, serif" },
+} as const
+export type Font = keyof typeof FONTS
+export const FONT_NAMES = Object.keys(FONTS) as [Font, ...Font[]]
+
 export const EmailDesignSchema = z.object({
   look: z
     .object({
       color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Choose a colour').default('#4f46e5'),
-      font: z.enum(['sans', 'serif']).default('sans'),
+      /** For the text, and for the headlines too when they have none of their own */
+      font: z.enum(FONT_NAMES).default('sans'),
+      headlineFont: z.enum(FONT_NAMES).nullable().default(null),
       background: z.enum(['warm', 'cool', 'white']).default('warm'),
       logo: on,
     })
@@ -96,6 +116,9 @@ export function readDesign(saved: string | undefined): EmailDesign {
   }
   return EmailDesignSchema.parse({})
 }
+
+/** What headlines are set in */
+export const headlineFont = ({ font, headlineFont }: Pick<EmailDesign['look'], 'font' | 'headlineFont'>) => FONTS[headlineFont ?? font]
 
 /** The points a single topic makes, one for each LinkedIn post until the next issue. 0 when it tells one story. */
 export const pointsPerIssue = ({ theme, postDays, every }: Pick<EmailDesign['newsletter'], 'theme' | 'postDays' | 'every'>): number =>

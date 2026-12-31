@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { EDITIONS, EDITION_INFO, type Edition } from '@/lib/editions'
-import { SOCIALS, pointsPerIssue, type EmailDesign } from '@/lib/email-design'
+import { FONTS, FONT_NAMES, SOCIALS, pointsPerIssue, type EmailDesign, type Font } from '@/lib/email-design'
 import { SEND_TIME, isIssueWeek, startChoices } from '@/lib/send-time'
+import { ScreenSwitch } from '../../components/screen-frame'
 
 /** Monday first */
 const DAYS = [1, 2, 3, 4, 5, 6, 0].map((day) => ({ day, name: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day] }))
@@ -21,6 +22,12 @@ const FIELD_NAMES: Record<string, string> = {
   'newsletter.buttonUrl': 'Button link',
   ...Object.fromEntries(SOCIALS.map(({ key, label }) => [`newsletter.socials.${key}`, label])),
 }
+
+const FONT_CHOICES = [false, true].map((serif) => (
+  <optgroup key={String(serif)} label={serif ? 'Classic, with serifs' : 'Clean, without serifs'}>
+    {FONT_NAMES.filter((name) => FONTS[name].serif === serif).map((name) => <option key={name} value={name}>{FONTS[name].label}</option>)}
+  </optgroup>
+))
 
 interface Preview {
   subject: string
@@ -85,7 +92,7 @@ export function EmailSettings({
   const [preview, setPreview] = useState<Preview | null>(null)
   const [previewError, setPreviewError] = useState('')
   const [to, setTo] = useState(you)
-  const [phone, setPhone] = useState(false)
+  const [phone, setPhone] = useState(true)
   const [busy, setBusy] = useState<'save' | 'test' | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -184,12 +191,6 @@ export function EmailSettings({
             <Field label="Colour">
               <input type="color" value={look.color} onChange={(e) => setLook({ color: e.target.value })} className="h-9 w-16 cursor-pointer rounded border border-edge bg-canvas p-1" />
             </Field>
-            <Field label="Font">
-              <select value={look.font} onChange={(e) => setLook({ font: e.target.value as 'sans' | 'serif' })} className={FIELD}>
-                <option value="sans">Modern (sans-serif)</option>
-                <option value="serif">Classic (serif)</option>
-              </select>
-            </Field>
             <Field label="Background">
               <select value={look.background} onChange={(e) => setLook({ background: e.target.value as EmailDesign['look']['background'] })} className={FIELD}>
                 <option value="warm">Warm</option>
@@ -198,6 +199,18 @@ export function EmailSettings({
               </select>
             </Field>
           </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Headline font">
+              <select value={look.headlineFont ?? ''} onChange={(e) => setLook({ headlineFont: (e.target.value || null) as Font | null })} className={FIELD}>
+                <option value="">Same as the text</option>
+                {FONT_CHOICES}
+              </select>
+            </Field>
+            <Field label="Text font">
+              <select value={look.font} onChange={(e) => setLook({ font: e.target.value as Font })} className={FIELD}>{FONT_CHOICES}</select>
+            </Field>
+          </div>
+          <p className="text-xs text-muted">Also used on your web page. Mail apps only show fonts that a phone or computer already has. iPhones, Macs and most Windows computers have these or a close match. Android shows its own clean or classic font instead.</p>
           <Check label="Show your logo" checked={look.logo} onChange={(next) => setLook({ logo: next })} />
           {logo !== 'ready' && (
             <p className="text-xs text-muted">
@@ -374,23 +387,12 @@ export function EmailSettings({
 
         <div className="overflow-hidden rounded-xl border border-edge bg-panel">
           <div className="space-y-0.5 border-b border-edge px-4 py-3 text-xs text-muted">
-            <div className="float-right ml-3 flex rounded-lg border border-edge p-0.5">
-              {([false, true] as const).map((p) => (
-                <button
-                  key={String(p)}
-                  aria-pressed={phone === p}
-                  onClick={() => setPhone(p)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium ${phone === p ? 'bg-accent text-white' : 'text-dim hover:text-ink'}`}
-                >
-                  {p ? 'Phone' : 'Computer'}
-                </button>
-              ))}
-            </div>
+            <div className="float-right ml-3"><ScreenSwitch phone={phone} setPhone={setPhone} /></div>
             <p className="text-sm font-medium text-ink">{preview?.subject ?? 'Loading preview\u2026'}</p>
             {preview && <p>From {preview.fromName ?? 'Distill'}. {preview.sample ? 'This is sample content until your first synthesis.' : 'Shown with your latest content.'}</p>}
             {previewError && <p role="alert" className="text-sig-high">{previewError}</p>}
           </div>
-          <iframe title="Email preview" sandbox="" srcDoc={preview?.html ?? ''} className={`mx-auto block h-[70vh] w-full bg-white ${phone ? 'max-w-[375px] border-x border-edge' : ''}`} />
+          <iframe title="Email preview" sandbox="" srcDoc={preview?.html ?? ''} className={`mx-auto block h-[70vh] w-full bg-white ${phone ? 'max-w-[390px] sm:border-x sm:border-edge' : ''}`} />
         </div>
       </div>
     </div>

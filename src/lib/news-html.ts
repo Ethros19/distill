@@ -1,5 +1,5 @@
 import { NO_NAME, SURFACES, esc, textOn } from './digest'
-import type { EmailDesign } from './email-design'
+import { FONTS, headlineFont, type EmailDesign } from './email-design'
 import { formatted } from './formatted'
 import { fullName, pageDefaults, sharedTopics, takeTitle, topicsOf, type PageSettings, type PublishedIssue, type PublishedTopic, type Source } from './newsletter-page'
 import { blocksOf, type Block } from './topic-issue'
@@ -83,8 +83,7 @@ article,.message{max-width:740px;margin:auto;padding:clamp(32px,5vw,60px) 18px}a
 function shell(view: NewsView, { title, description, path = '', head = '', index = true }: { title: string; description: string; path?: string; head?: string; index?: boolean }, body: string): string {
   const { look, base, company, page, logo } = view
   const { page: bg, sheet } = SURFACES[look.background]
-  const serif = look.font === 'serif'
-  const text = serif ? "Georgia,'Times New Roman',serif" : "system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+  const titles = headlineFont(look)
   const url = `${base}${path}`
   const brand = `${logo ? `<img src="${esc(`${base}/${logo}`)}" alt="">` : ''}<span>${esc(company || view.name)}</span>`
   return `<!DOCTYPE html>
@@ -96,7 +95,7 @@ function shell(view: NewsView, { title, description, path = '', head = '', index
 <meta name="description" content="${esc(description)}">
 ${index ? `<link rel="canonical" href="${esc(url)}">` : '<meta name="robots" content="noindex">'}
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(url)}">
-${head}<style>:root{color-scheme:light;--bg:${bg};--card:${sheet === bg ? '#f3f3f3' : sheet};--ink:#141414;--soft:#4a4a45;--line:rgba(0,0,0,.16);--mark:${look.color};--markink:${textOn(look.color)};--text:${text};--head:${text};--weight:${serif ? 700 : 800};--track:${serif ? '-.01em' : '-.03em'}}
+${head}<style>:root{color-scheme:light;--bg:${bg};--card:${sheet === bg ? '#f3f3f3' : sheet};--ink:#141414;--soft:#4a4a45;--line:rgba(0,0,0,.16);--mark:${look.color};--markink:${textOn(look.color)};--text:${FONTS[look.font].css};--head:${titles.css};--weight:${titles.serif ? 700 : 800};--track:${titles.serif ? '-.01em' : '-.03em'}}
 ${CSS}</style>
 </head>
 <body>

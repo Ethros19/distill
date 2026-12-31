@@ -8,6 +8,7 @@ import type { NextView } from '@/lib/next-issue'
 import type { Person } from '@/lib/people'
 import { SEND_WHEN } from '@/lib/send-time'
 import type { TopicWords } from '@/lib/topic-issue'
+import { ScreenFrame } from '../../components/screen-frame'
 import { DANGER, DELETE, SECONDARY } from '../act'
 import { Ask } from '../ask'
 import { LastEdited } from '../last-edited'
@@ -108,7 +109,7 @@ export function NextReview({ next, on, last, people, you, pageAuthor }: { next: 
             <p className="text-dim">{wordsUnsaved || takeUnsaved ? 'Preview, without the changes you haven\u2019t saved' : 'Preview'}</p>
             <Link href="/dashboard/settings/email" className={LINK}>Change how it looks</Link>
           </div>
-          <iframe title="Next issue preview" sandbox="" srcDoc={html} className="block h-[75vh] w-full bg-white lg:h-[calc(100vh-15.5rem)] lg:min-h-96" />
+          <ScreenFrame title="Next issue preview" html={html} height="h-[75vh] lg:h-[calc(100vh-18.5rem)] lg:min-h-96" />
         </section>
       </div>
     </div>

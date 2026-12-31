@@ -10,6 +10,7 @@ import { Ask } from '../ask'
 import { LastEdited } from '../last-edited'
 import { Note } from '../note'
 import { post, useAct } from '../use-act'
+import { ScreenFrame } from '../../components/screen-frame'
 
 const API = '/api/settings/newsletter-page'
 const LINK = 'text-accent hover:text-ink'
@@ -144,7 +145,7 @@ export function IssueView({ issues, first, unsent, unwritten, address }: { issue
           {note?.bad && <Note note={note} at="copy" />}
         </div>
         {shown?.problem && <p role="alert" className="px-5 py-4 text-sm text-sig-high">{shown.problem}</p>}
-        <iframe title="The issue on your web page" aria-busy={shown?.id !== issue.id} sandbox="" srcDoc={shown?.html ?? ''} className={`block h-[80vh] w-full bg-white transition-opacity motion-reduce:transition-none ${shown?.id === issue.id ? '' : 'opacity-40'}`} />
+        <ScreenFrame title="The issue on your web page" busy={shown?.id !== issue.id} html={shown?.html ?? ''} height={`h-[80vh] transition-opacity motion-reduce:transition-none ${shown?.id === issue.id ? '' : 'opacity-40'}`} />
       </section>
     </div>
   )

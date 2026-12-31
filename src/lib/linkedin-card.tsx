@@ -31,7 +31,7 @@ export async function drawCard({ figure, line, credit, color, companyName, logo 
             {figure && <div style={{ display: 'flex', fontSize: figureSize(figure), lineHeight: 1.05, letterSpacing: '-0.04em', marginBottom: 40 }}>{figure}</div>}
             <div style={{ display: 'flex', fontSize: lineSize(line, !figure), lineHeight: 1.2, letterSpacing: '-0.02em' }}>{line}</div>
           </div>
-          <div style={{ display: 'flex', fontSize: 34, opacity: 0.85 }}>{credit ? `Source: ${credit}` : ''}</div>
+          <div style={{ display: 'flex', fontSize: 42, opacity: 0.85 }}>{credit ? `Source: ${credit}` : ''}</div>
         </div>
         {(logo || companyName) && (
           <div style={{ height: 170, display: 'flex', alignItems: 'center', padding: '0 90px', borderTop: '2px solid #e8e8e8', color: '#141414', fontSize: 44 }}>
