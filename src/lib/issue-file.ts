@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { TAKE_MAX } from './newsletter-page'
-import { TOPIC_MAX, TopicWordsSchema } from './topic-issue'
+import { MARKDOWN_PARTS, TOPIC_MAX, TopicWordsSchema, type TopicWords } from './topic-issue'
 
 /** An issue written outside Distill. Safe to import from client components. */
 
@@ -19,6 +19,29 @@ export const IssueFileSchema = TopicWordsSchema.extend({
   pictures: z.record(z.string().regex(/^[\w-]{1,60}$/), z.string().max(3_000_000).regex(PICTURE, 'Pictures have to be PNG or JPEG.')).default({}),
 })
 export type IssueFile = z.infer<typeof IssueFileSchema>
+
+/** A picture that was added in Distill */
+const OWN_PICTURE = /\(\/product-picture\/([0-9a-f]{32})\)/g
+
+/** The same file from an issue in Distill, so it can be loaded again another week. fetchPicture: gives a picture as a data: address. */
+export async function toIssueFile(issue: { words: TopicWords; topic: string; take: string; takeHeading: string; picture?: { src: string; alt: string } }, fetchPicture: (src: string) => Promise<string>): Promise<IssueFile> {
+  const { words, topic, take, takeHeading, picture } = issue
+  const names = new Map<string, string>()
+  const carry = (text: string) =>
+    text.replace(OWN_PICTURE, (_, id: string) => {
+      const src = `/product-picture/${id}`
+      if (!names.has(src)) names.set(src, `picture-${names.size + 1}`)
+      return `(picture:${names.get(src)})`
+    })
+  const parts = Object.fromEntries(MARKDOWN_PARTS.map((part) => [part, carry(words[part])]))
+  const own = carry(take)
+  if (picture) names.set(picture.src, names.get(picture.src) ?? 'cover')
+  const pictures: Record<string, string> = {}
+  for (const [src, name] of names) pictures[name] = await fetchPicture(src)
+  const file = IssueFileSchema.safeParse({ distill: 'issue', ...words, ...parts, topic, take: own, takeHeading: own ? takeHeading : '', ...(picture ? { picture: { name: names.get(picture.src)!, alt: picture.alt.slice(0, 300) } } : {}), pictures })
+  if (!file.success) throw new Error(file.error.issues[0].message)
+  return file.data
+}
 
 /** What the browser sends once the pictures are saved */
 export const LoadedIssueSchema = TopicWordsSchema.extend({

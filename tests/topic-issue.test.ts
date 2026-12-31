@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/db', () => ({ db: {} }))
 import { EmailDesignSchema } from '@/lib/email-design'
 import { FIRST_NAME, renderNewsletter, type NewsletterContent } from '@/lib/digest'
-import { IssueFileSchema, LoadedIssueSchema } from '@/lib/issue-file'
+import { IssueFileSchema, LoadedIssueSchema, toIssueFile } from '@/lib/issue-file'
 import { renderForPasting, renderIssue, renderPage, type NewsView } from '@/lib/news-html'
 import { IssueEditSchema, PageSettingsSchema, applyEdit, type PublishedIssue } from '@/lib/newsletter-page'
 import { TopicWordsSchema, blocksOf, needsTopic, plainWords, type TopicIssue } from '@/lib/topic-issue'
@@ -135,5 +135,24 @@ describe('the web page', () => {
     expect(applyEdit(published, IssueEditSchema.parse({ ...edit({}), topic: undefined, items: [{ from: 0, title: 't', what: 'w', why: '', help: '', helpPage: '', sources: [], picture: false }] })).topic).toEqual(published.topic)
     expect(IssueEditSchema.safeParse({ ...edit({}), topic: undefined }).success).toBe(false)
     expect(IssueEditSchema.safeParse({ ...edit({}), topic: { ...edit({}).topic, story: '' } }).success).toBe(false)
+  })
+})
+
+describe('saving an issue as a file', () => {
+  const words = { headline: 'H', preview: 'P', intro: 'I', story: `## S\n\n![Room](/product-picture/${'a'.repeat(32)}) and [a link](https://news.example/a)`, nearby: '', moment: `![Again](/product-picture/${'a'.repeat(32)})`, links: '', signoff: 'Bye' }
+  const png = 'data:image/png;base64,AAAA'
+
+  it('gives a file that can be loaded, with each picture in it once', async () => {
+    const asked: string[] = []
+    const file = await toIssueFile({ words, topic: 'T', take: `Mine ![B](/product-picture/${'b'.repeat(32)})`, takeHeading: 'My take', picture: { src: '/email-graphic/x.png', alt: 'A chart' } }, async (src) => (asked.push(src), png))
+    expect(IssueFileSchema.parse(JSON.parse(JSON.stringify(file)))).toEqual(file)
+    expect(asked).toEqual([`/product-picture/${'a'.repeat(32)}`, `/product-picture/${'b'.repeat(32)}`, '/email-graphic/x.png'])
+    expect(file).toMatchObject({ topic: 'T', story: '## S\n\n![Room](picture:picture-1) and [a link](https://news.example/a)', moment: '![Again](picture:picture-1)', take: 'Mine ![B](picture:picture-2)', takeHeading: 'My take', picture: { name: 'cover', alt: 'A chart' }, pictures: { 'picture-1': png, 'picture-2': png, cover: png } })
+  })
+
+  it('says what is missing, and never leaves a picture out quietly', async () => {
+    const issue = { words, topic: '', take: '', takeHeading: '' }
+    await expect(toIssueFile({ ...issue, words: { ...words, story: '' } }, async () => png)).rejects.toThrow('The story is empty')
+    await expect(toIssueFile(issue, async () => { throw new Error('gone') })).rejects.toThrow('gone')
   })
 })

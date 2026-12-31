@@ -14,6 +14,7 @@ import { DANGER, DELETE, FIELD, SECONDARY, people } from '../act'
 import { Ask } from '../ask'
 import { Note } from '../note'
 import { Preview } from '../preview'
+import { SaveFile } from '../save-file'
 import { SendSteps, type Step } from '../send-steps'
 import { TakePanel } from '../take-panel'
 import { TopicPanel, wordsOf } from '../topic-panel'
@@ -58,6 +59,7 @@ export function ExtraReview({ extra, choices, readers, sends, weekly, people: te
   const makeDraft = (at: string) => act.run(at, { action: 'draft' }, 'The draft is up to date.')
   const readersLink = <Link href="/dashboard/publish#readers" className={LINK}>{people(readers)}</Link>
 
+  const saveFile = issue && words && <SaveFile words={words} topic={issue.topic} take={take} takeHeading={heading} picture={issue.picture} disabled={busy} />
   const deleteButton = <button type="button" onClick={() => setStep('delete')} disabled={busy} className={`${DELETE} px-4 py-2`}>Delete</button>
 
   function near(at: Date): string | null {
@@ -98,11 +100,11 @@ export function ExtraReview({ extra, choices, readers, sends, weekly, people: te
           {waiting && !draft.ownList && <p className="mt-2 text-sm text-sig-high">In Resend, this draft is set to go to a different list. <Link href="/dashboard/publish#readers" className="underline">Choose the list again</Link> to fix that.</p>}
           {waiting && draft.html === null && <p className="mt-2 text-sm text-dim">Its content can&apos;t be shown here. Open it in Resend to read and send it.</p>}
         </div>
-        <div className="space-y-3 lg:-mb-3 lg:max-w-md lg:self-end">
-          {waiting && <SendSteps step={step} setStep={setStep} act={act} version={draft.version} readers={readers} canSend={ready && draft.ownList && readers > 0} canTest={ready} near={near} yourEmail={yourEmail}>{deleteButton}</SendSteps>}
-          {!waiting && !out && step !== 'delete' && <div className="flex lg:justify-end">{deleteButton}</div>}
+        <div className="space-y-3 lg:-mb-3 lg:max-w-2xl lg:self-end">
+          {waiting && <SendSteps step={step} setStep={setStep} act={act} version={draft.version} readers={readers} canSend={ready && draft.ownList && readers > 0} canTest={ready} near={near} yourEmail={yourEmail}>{saveFile}{deleteButton}</SendSteps>}
+          {!waiting && !out && step !== 'delete' && <div className="flex flex-wrap gap-2 lg:justify-end">{extra.written && saveFile}{deleteButton}</div>}
           {!out && step === 'delete' && (
-            <Ask question="Delete this issue, with its words and your take? You can't undo it.">
+            <div className="lg:max-w-sm"><Ask question="Delete this issue, with its words and your take? You can't undo it.">
               <button
                 type="button"
                 onClick={async () => {
@@ -114,7 +116,7 @@ export function ExtraReview({ extra, choices, readers, sends, weekly, people: te
                 {busy && doing === 'delete' ? 'Deleting\u2026' : 'Delete it'}
               </button>
               <button type="button" onClick={() => setStep(null)} disabled={busy} className={SECONDARY}>Cancel</button>
-            </Ask>
+            </Ask></div>
           )}
           <Note note={note} at="delete" />
           {waiting && unsaved && <p className="text-sm text-ink lg:text-right">{nameUnsaved ? 'Save the title first.' : takeUnsaved ? 'Save your personal take first.' : 'Save your changes to the issue first.'}</p>}

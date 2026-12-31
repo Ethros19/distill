@@ -11,6 +11,7 @@ import { PRIMARY, people } from './act'
 import { FormatPanel, NextIssue } from './format-panel'
 import { Note } from './note'
 import { Preview } from './preview'
+import { SaveFile } from './save-file'
 import { SendSteps, type Step } from './send-steps'
 import { StoriesPanel } from './stories-panel'
 import { ReadersPanel } from './readers-panel'
@@ -140,7 +141,9 @@ export function NewsletterReview({ review, sends, pictures, week, next, people: 
               testBehind={pictures?.stale ? ' It goes without your latest changes to the stories, until you update the draft.' : undefined}
               near={near}
               yourEmail={yourEmail}
-            />
+            >
+              {issue && words && <SaveFile words={words} topic={issue.topic} take={take} takeHeading={heading} picture={issue.picture} disabled={busy} />}
+            </SendSteps>
           )}
           {!waiting && act.note?.bad && <Note note={act.note} at="send" />}
           {waiting && !choosing && unsaved && <p className="text-sm text-ink lg:text-right">{takeUnsaved ? 'Save your personal take first.' : 'Save your changes to the issue first.'}</p>}

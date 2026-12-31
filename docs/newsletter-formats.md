@@ -41,6 +41,8 @@ A single-topic issue that is still waiting when the next Monday comes moves into
 
 **Load it from a file** takes an issue that was written somewhere else. It becomes this week's draft. When this week's has already gone out, it waits, and Monday's run puts it in the new draft.
 
+**Save as file**, at the top of a waiting single-topic issue, makes the same kind of file from what is on the screen, with its pictures. Use it to keep a good issue for another week, or to turn the weekly one into a special issue. A drawing is saved as a picture, and the articles behind the issue and the list of figures to check aren't kept.
+
 The file is JSON. Only `distill`, `headline` and `story` are required.
 
 ```json
