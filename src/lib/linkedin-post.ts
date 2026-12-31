@@ -50,7 +50,7 @@ const PostSchema = z.object({
   sources: z.array(z.object({ url: z.string(), label: z.string() })),
   /** The publications and writers behind those stories. Null for a post written before Distill looked for them. */
   tags: z.array(z.object({ name: z.string(), kind: z.enum(['page', 'person']), url: z.string(), found: z.boolean(), at: z.string().optional() })).nullable().default(null),
-  /** It tells readers that the whole issue is in the first comment */
+  /** It tells readers that the whole article is in the first comment */
   linked: z.boolean().optional(),
 })
 export type Post = z.infer<typeof PostSchema>
@@ -150,7 +150,7 @@ async function linkTo({ runId, newsletter }: { runId: string; newsletter: Number
   if (!issue) return { comment: null, from: null }
   const points = isTopicWeek(newsletter) ? newsletter.items.length : 0
   return {
-    comment: `${points > 1 ? `This is one of ${points} points in \u201c${issue.headline}\u201d. Read them all:` : `From \u201c${issue.headline}\u201d. Read the whole issue:`}\n${home}/${issue.slug}\n\nGet the next one by email:\n${home}`,
+    comment: `${points > 1 ? `This is one of ${points} points in \u201c${issue.headline}\u201d. Read them all:` : `From \u201c${issue.headline}\u201d. Read the whole article:`}\n${home}/${issue.slug}\n\nGet the next one by email:\n${home}`,
     from: Date.parse(issue.at) > Date.now() ? issue.at : null,
   }
 }

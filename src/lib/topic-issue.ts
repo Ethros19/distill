@@ -114,6 +114,28 @@ export function blocksOf(markdownText: string): Block[] {
   return blocks.map(({ title, lines }) => ({ title, text: lines.join('\n').trim() })).filter(({ title, text }) => title || text)
 }
 
+/** Where a part is on the web page, for links to it. n: its place among the headed parts, from 0. */
+/**
+ * Where each part is in an issue, from its heading. Not from its place: a part
+ * may be moved or taken out after the email was made, and a link must never
+ * open another one.
+ */
+export function partIds(parts: { title: string }[]): string[] {
+  const seen = new Map<string, number>()
+  return parts.map(({ title }) => {
+    const words = title.normalize('NFKC').toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')
+    const id = ['story', [...words].slice(0, 60).join('')].filter(Boolean).join('-')
+    const n = (seen.get(id) ?? 0) + 1
+    seen.set(id, n)
+    return n === 1 ? id : `${id}--${n}`
+  })
+}
+export const TAKE_ID = 'take'
+export const ALSO_ID = 'also'
+
+/** What an issue can be linked at: each heading in its story, then those of the one closer to home */
+export const headedParts = ({ story, nearby }: Pick<TopicWords, 'story' | 'nearby'>): Block[] => [...blocksOf(story), ...blocksOf(nearby)].filter(({ title }) => title)
+
 /** A bracket or a space in an address would end the link early */
 export const bracketed = (url: string) => url.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20')
 

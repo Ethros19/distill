@@ -71,7 +71,7 @@ vi.mock('@/lib/db', async () => {
 vi.mock('@/lib/integration-config', () => ({ getEmailConfig: async () => ({ apiKey: 're_test', from: 'news@acme.example' }) }))
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }), publicAbout: () => 'Acme' }))
 vi.mock('@/lib/issues', () => ({ publishIssue: vi.fn(), followBroadcast: vi.fn(), rebuildPage: vi.fn() }))
-vi.mock('@/lib/page-store', () => ({ DRAFT: 'newsletter_draft', getPage: async () => ({ covers: '' }), getSavedIssue: async (id: string) => state.saved.get(id) ?? {}, saveIssue: async (id: string, next: object) => {
+vi.mock('@/lib/page-store', () => ({ DRAFT: 'newsletter_draft', forgetPage: async () => {}, getPage: async () => ({ covers: '' }), getSavedIssue: async (id: string) => state.saved.get(id) ?? {}, saveIssue: async (id: string, next: object) => {
   if (state.failTake) throw new Error('down')
   state.saved.set(id, next)
 } }))
@@ -85,6 +85,7 @@ vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => '' }))
 vi.mock('@/lib/product-picture', () => ({ readPicture }))
 vi.mock('@/lib/topic-writer', () => ({ TopicError: class TopicError extends Error {}, writeTopicIssue, suggestTopics, draw, loadArticles: async (_days: number, { ids }: { ids: string[] }) => ids.map((id) => ({ id, title: `Title ${id}`, label: 'a.example', url: 'https://a.example' })) }))
 vi.mock('@/lib/weekly-email', () => ({
+  pageOf: async () => null,
   getEmailDesign: async () => ({ look: { color: '#4f46e5' }, newsletter: { every: 1, start: '', stories: 6, pictures: true, choices: 1, series: [], format: 'topic', ...state.set } }),
   // As the real one: none while the topic hasn't been chosen
   buildLetters: async ({ id, overview }: Run) => {
@@ -351,6 +352,21 @@ describe('a new week', () => {
     expect(state.saved.get('r2')).toMatchObject({ take: 'My view', takeHeading: 'My take: look' })
   })
 
+  it('takes the page with it, so the same issue is never there twice', async () => {
+    const take = state.saved.get('r1')!
+    const page = { slug: 'unsent', headline: 'Unsent', at: '2026-12-29T07:00:00Z' }
+    state.saved.set('r1', { ...take, page })
+    await startWeek(week('r2', { format: 'topic' }))
+    expect(state.saved.get('r2')).toMatchObject({ take: 'My view', page })
+    expect(state.saved.get('r1')).not.toHaveProperty('page.slug')
+  })
+
+  it('leaves behind a page that only waits for its email', async () => {
+    state.saved.set('r1', { ...state.saved.get('r1')!, page: { slug: 'unsent', at: '2026-12-29T07:00:00Z', scheduled: true } })
+    await startWeek(week('r2', { format: 'topic' }))
+    expect(state.saved.get('r2')).not.toHaveProperty('page.slug')
+  })
+
   it('starts empty when it was sent, or when Resend cannot say', async () => {
     resend.state.restricted = true
     expect((await startWeek(week('r2', { format: 'topic' }))).overview!.newsletter!.issue).toBeUndefined()
@@ -532,7 +548,7 @@ describe('whole issues to choose from', () => {
     state.saved.set('r1', { page: { headline: 'First', editedAt: 'x' } })
     await expect(swapIn(id, SITE)).rejects.toThrow('already on your web page')
     expect([issueOf('r1')!.headline, await headlines()]).toEqual(['First', ['B']])
-    const web = { edited: { headline: 'First, corrected' }, off: true }
+    const web = { edited: { headline: 'First, corrected' }, off: true, slug: 'first' }
     state.saved.set('r1', web)
     await swapIn(id, SITE)
     expect(state.saved.get('r1')).not.toHaveProperty('edited')

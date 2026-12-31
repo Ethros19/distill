@@ -29,7 +29,7 @@ import { EXTRA_API, StartPanel } from './start-panel'
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 
 /** An issue beside the regular one, from its first words to sending it. weekly: when the current regular issue goes or went out, if it has a time. */
-export function ExtraReview({ extra, series, rhythm, last, choices, readers, sends, weekly, people: team, you, yourEmail, pageAuthor }: { extra: ExtraView; series: SeriesOption[]; rhythm: Rhythm; last: LastEdit | undefined; choices: StartChoices; readers: number; sends: Send[]; weekly: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string }) {
+export function ExtraReview({ extra, post: blogPost, series, rhythm, last, choices, readers, sends, weekly, people: team, you, yourEmail, pageAuthor }: { extra: ExtraView; /** The blog post that goes with it */ post: string | null; series: SeriesOption[]; rhythm: Rhythm; last: LastEdit | undefined; choices: StartChoices; readers: number; sends: Send[]; weekly: string | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string }) {
   const { id, issue, draft, behind, out } = extra
   const { take: savedTake, takeHeading: savedHeading, takeBy: savedBy } = extra.take
   const [{ take, by, heading }, setForm] = useKept(`take:${id}:${JSON.stringify([savedTake, savedHeading, savedBy?.id])}`, { take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you), heading: savedHeading })
@@ -55,7 +55,7 @@ export function ExtraReview({ extra, series, rhythm, last, choices, readers, sen
   const wordsUnsaved = issue !== null && JSON.stringify(words) !== JSON.stringify(wordsOf(issue))
   const takeUnsaved = take.trim() !== savedTake.trim() || (savedTake !== '' && heading.trim() !== savedHeading.trim()) || (savedTake !== '' && by !== (savedBy?.id ?? ''))
   const author = team.find((p) => p.id === savedBy?.id)
-  const takeStale = Boolean(savedTake && draft?.html && author && !showsAuthor(draft.html, author))
+  const takeStale = Boolean(savedTake && draft?.html && !draft.address && author && !showsAuthor(draft.html, author))
   const nameUnsaved = label.trim() !== extra.label
   const unsaved = takeUnsaved || wordsUnsaved || nameUnsaved
   const ready = waiting && !unsaved && !behind && draft.html !== null
@@ -89,7 +89,7 @@ export function ExtraReview({ extra, series, rhythm, last, choices, readers, sen
             {out && (
               <>
                 <span className="font-medium text-ink">{draft?.status === 'scheduled' ? 'Scheduled.' : draft?.status === 'queued' ? 'Sending.' : 'Sent.'}</span>{' '}
-                {draft?.status === 'scheduled' && draft.scheduledAt ? `Goes out ${when(draft.scheduledAt)}. To stop it, open it in Resend.` : ''}
+                {draft?.status === 'scheduled' && draft.scheduledAt ? `${draft.address ? 'The blog post and the email go' : 'Goes'} out ${when(draft.scheduledAt)}. To stop ${draft.address ? 'both, cancel the email in Resend, then reload this page' : 'it, open it in Resend'}.` : ''}
                 {draft?.sentAt ? `Went out ${when(draft.sentAt)}.` : ''}
               </>
             )}
@@ -105,7 +105,7 @@ export function ExtraReview({ extra, series, rhythm, last, choices, readers, sen
           {waiting && draft.html === null && <p className="mt-2 text-sm text-dim">Its content can&apos;t be shown here. Open it in Resend to read and send it.</p>}
         </div>
         <div className="space-y-3 lg:-mb-3 lg:max-w-2xl lg:self-end">
-          {waiting && <SendSteps step={step} setStep={setStep} act={act} version={draft.version} readers={readers} canSend={ready && draft.ownList && readers > 0} canTest={ready} near={near} yourEmail={yourEmail}>{saveFile}{deleteButton}</SendSteps>}
+          {waiting && <SendSteps step={step} setStep={setStep} act={act} version={draft.version} readers={readers} canSend={ready && draft.ownList && readers > 0} canTest={ready} post={draft.address !== null} near={near} yourEmail={yourEmail}>{saveFile}{deleteButton}</SendSteps>}
           {!waiting && !out && step !== 'delete' && <div className="flex flex-wrap gap-2 lg:justify-end">{extra.written && saveFile}{deleteButton}</div>}
           {!out && step === 'delete' && (
             <div className="lg:max-w-sm"><Ask question="Delete this issue, with its words and your take? You can't undo it.">
@@ -177,7 +177,7 @@ export function ExtraReview({ extra, series, rhythm, last, choices, readers, sen
               </TopicPanel>
             </div>
           )}
-          <Preview draft={draft} empty="Your draft will show here once it has a subject and a story." refresh="This replaces the draft with your latest email settings. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
+          <Preview draft={draft} post={blogPost} empty="Your draft will show here once it has a subject and a story." refresh="This replaces the draft with your latest email settings. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
         </div>
       )}
     </div>

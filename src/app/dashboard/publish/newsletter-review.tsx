@@ -28,7 +28,7 @@ import { when } from './when'
 
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 /** sends: the extra issues that went out or are scheduled */
-export function NewsletterReview({ review, rhythm, series: { all: series, due, another }, sends, pictures, week, last, next, kept, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; rhythm: Rhythm; /** due: whose turn it is. another: the one to write next beside the issues there are. */ series: { all: SeriesOption[]; due: string | null; another: string | null }; sends: Send[]; pictures: StoryPictures | null; week: Week | null; last: LastEdit | undefined; next: Omit<Picked, 'place'> | null; /** Null where there is no choosing */ kept: KeptRow[] | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
+export function NewsletterReview({ review, rhythm, series: { all: series, due, another }, sends, post: blogPost, pictures, week, last, next, kept, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; rhythm: Rhythm; /** due: whose turn it is. another: the one to write next beside the issues there are. */ series: { all: SeriesOption[]; due: string | null; another: string | null }; sends: Send[]; /** The blog post that goes with it */ post: string | null; pictures: StoryPictures | null; week: Week | null; last: LastEdit | undefined; next: Omit<Picked, 'place'> | null; /** Null where there is no choosing */ kept: KeptRow[] | null; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
   const savedTake = review.draft?.take ?? ''
   const savedBy = review.draft?.takeBy ?? null
   const savedHeading = review.draft?.takeHeading ?? ''
@@ -52,9 +52,12 @@ export function NewsletterReview({ review, rhythm, series: { all: series, due, a
   const wordsUnsaved = issue !== null && JSON.stringify(words) !== JSON.stringify(wordsOf(issue))
   const takeUnsaved = take.trim() !== savedTake.trim() || (savedTake !== '' && heading.trim() !== savedHeading.trim()) || (savedTake !== '' && by !== (savedBy?.id ?? ''))
   const author = team.find((p) => p.id === savedBy?.id)
-  const takeStale = Boolean(savedTake && draft?.html && author && !showsAuthor(draft.html, author))
+  // An email that leads to the page shows no name or photo
+  const takeStale = Boolean(savedTake && draft?.html && !draft.address && author && !showsAuthor(draft.html, author))
   const unsaved = takeUnsaved || wordsUnsaved
-  const canSend = waiting && !unsaved && !choosing && !week?.behind && draft.html !== null && draft.ownList && readers > 0
+  // The blog post always has the latest stories, so its email has to list the same ones
+  const behind = week?.behind || (pictures?.stale && draft?.address != null)
+  const canSend = waiting && !unsaved && !choosing && !behind && draft.html !== null && draft.ownList && readers > 0
 
   const act = useAct(
     (body) => post('/api/settings/newsletter', body),
@@ -116,14 +119,14 @@ export function NewsletterReview({ review, rhythm, series: { all: series, due, a
             {draft && !waiting && (
               <>
                 <span className="font-medium text-ink">{draft.status === 'scheduled' ? 'Scheduled.' : draft.status === 'canceled' ? 'Cancelled.' : draft.status === 'queued' ? 'Sending.' : 'Sent.'}</span>{' '}
-                {draft.status === 'scheduled' && draft.scheduledAt ? `Goes out ${when(draft.scheduledAt)}. To stop it, open it in Resend. ` : ''}
+                {draft.status === 'scheduled' && draft.scheduledAt ? `${draft.address ? 'The blog post and the email go' : 'Goes'} out ${when(draft.scheduledAt)}. To stop ${draft.address ? 'both, cancel the email in Resend, then reload this page' : 'it, open it in Resend'}. ` : ''}
                 {draft.sentAt ? `Went out ${when(draft.sentAt)}. ` : ''}
                 The next draft is made on {nextDay}.
               </>
             )}
           </p>
           {!choosing && (draft || issue) && <p className="mt-3"><LastEdited last={last} /></p>}
-          {waiting && !choosing && week?.behind && (
+          {waiting && !choosing && behind && (
             <p className="mt-2 text-sm text-ink">
               The draft doesn&apos;t have your latest changes yet. <button onClick={() => makeDraft('preview')} disabled={busy} className={LINK}>Update the draft</button>
             </p>
@@ -143,8 +146,9 @@ export function NewsletterReview({ review, rhythm, series: { all: series, due, a
               version={draft.version}
               readers={readers}
               canSend={canSend}
-              canTest={!unsaved && !week?.behind && draft.html !== null}
+              canTest={!unsaved && !behind && draft.html !== null}
               slot={slot}
+              post={draft.address !== null}
               behind={pictures?.stale ? ' It goes without your latest changes to the stories.' : undefined}
               testBehind={pictures?.stale ? ' It goes without your latest changes to the stories, until you update the draft.' : undefined}
               near={near}
@@ -182,7 +186,7 @@ export function NewsletterReview({ review, rhythm, series: { all: series, due, a
           </div>
         )}
 
-        <Preview draft={draft} empty="Your draft will show here." refresh="This replaces the draft with the latest news and email settings. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
+        <Preview draft={draft} post={choosing ? null : blogPost} empty="Your draft will show here." refresh="This replaces the draft with the latest news and email settings. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
       </div>
 
       <ReadersPanel review={review} act={act} defaultOpen={readersOpen} />

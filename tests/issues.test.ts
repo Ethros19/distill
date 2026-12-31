@@ -50,7 +50,7 @@ describe('publishing an issue', () => {
     state.saved.set('r', { take: 'Mine' })
     await publishIssue('r')
     const [issue] = await publicIssues()
-    expect(issue).toMatchObject({ slug: '2026-12-24-roses', take: 'Mine', read: { count: 1 } })
+    expect(issue).toMatchObject({ slug: 'roses', take: 'Mine', read: { count: 1 } })
     expect(issue.items.map((i) => i.title)).toEqual(['One', 'Two'])
     expect(issue.items[0].sources).toEqual([{ url: 'https://news.example/a', label: 'news.example' }])
     expect(issue.items[1]).toMatchObject({ help: 'We help', helpPage: 'https://acme.example/how' })
@@ -68,7 +68,7 @@ describe('publishing an issue', () => {
   it('keeps the day it was written when it is added by hand', async () => {
     Object.assign(state.run as object, { createdAt: new Date('2026-12-14T07:00:00Z') })
     await publishByHand('r')
-    expect((await publicIssues())[0]).toMatchObject({ at: '2026-12-14T07:00:00.000Z', slug: '2026-12-14-roses' })
+    expect((await publicIssues())[0]).toMatchObject({ at: '2026-12-14T07:00:00.000Z', slug: 'roses' })
   })
 
   it('stays where readers can see it when its email is scheduled, or cancelled again', async () => {
@@ -77,17 +77,17 @@ describe('publishing an issue', () => {
     Object.assign((state.run as { newsletter: object }).newsletter, { headline: 'Tulips' })
     await publishIssue('r', '2026-12-29T14:00:00.000Z', true)
     // With the words that were approved
-    expect((await publicIssues())[0]).toMatchObject({ headline: 'Tulips', at: '2026-12-14T07:00:00.000Z', slug: '2026-12-14-roses' })
+    expect((await publicIssues())[0]).toMatchObject({ headline: 'Tulips', at: '2026-12-14T07:00:00.000Z', slug: 'roses' })
     await followBroadcast('r', cast('scheduled', '2026-12-29T14:00:00Z'))
     await followBroadcast('r', cast('canceled'))
     expect(await live()).toEqual(['Tulips'])
   })
 
   it('gives two issues with the same day and headline an address each', async () => {
-    state.saved.set('other', { page: { slug: '2026-12-24-roses', at: '2026-12-24T09:00:00.000Z' } })
+    state.saved.set('other', { page: { slug: 'roses', at: '2026-12-24T09:00:00.000Z' } })
     await publishIssue('r')
     await publishIssue('r')
-    expect((state.saved.get('r') as { page: { slug: string } }).page.slug).toBe('2026-12-24-roses-2')
+    expect((state.saved.get('r') as { page: { slug: string } }).page.slug).toBe('roses-2')
   })
 
   it('does nothing without a newsletter', async () => {
@@ -100,9 +100,13 @@ describe('publishing an issue', () => {
     state.saved.set('r', { take: 'Mine' })
     await publishIssue('r', '2026-12-20T09:00:00.000Z')
     await publishIssue('r')
-    expect((await publicIssues())[0]).toMatchObject({ slug: '2026-12-20-roses', take: 'Mine' })
+    expect((await publicIssues())[0]).toMatchObject({ slug: 'roses', take: 'Mine' })
     await unpublishIssue('r', true)
-    expect([await live(), state.saved.get('r')]).toEqual([[], { take: 'Mine', off: true }])
+    expect([await live(), state.saved.get('r')]).toEqual([[], { take: 'Mine', off: true, slug: 'roses' }])
+    // Links to it work again when it comes back, whatever it is called by then
+    Object.assign((state.run as { newsletter: object }).newsletter, { headline: 'Tulips' })
+    await publishIssue('r')
+    expect((await publicIssues())[0]).toMatchObject({ slug: 'roses', headline: 'Tulips' })
   })
 
   it('keeps who the take is from, with their newest photo, and never their id', async () => {
@@ -114,7 +118,7 @@ describe('publishing an issue', () => {
     expect(issue.takeBy).toEqual({ name: 'Bo', photo: 'new' })
     expect(JSON.stringify(issue)).not.toContain('user-1')
     await unpublishIssue('r', true)
-    expect(state.saved.get('r')).toEqual({ take: 'Mine', by, off: true })
+    expect(state.saved.get('r')).toEqual({ take: 'Mine', by, off: true, slug: 'roses' })
   })
 })
 
@@ -132,7 +136,7 @@ describe('correcting an issue', () => {
     const result = await editIssue('r', edit(), null)
     const [issue] = await publicIssues()
     expect(result).toEqual({ editedAt: issue.editedAt })
-    expect(issue).toMatchObject({ slug: '2026-12-20-roses', at: '2026-12-20T09:00:00.000Z', headline: 'Tulips', correction: 'It was tulips.', read: { count: 1, headlines: [{ title: 'A line' }] } })
+    expect(issue).toMatchObject({ slug: 'roses', at: '2026-12-20T09:00:00.000Z', headline: 'Tulips', correction: 'It was tulips.', read: { count: 1, headlines: [{ title: 'A line' }] } })
     expect(issue).not.toHaveProperty('take')
     expect(issue.items).toEqual([
       { title: 'Two', what: 'Fixed', help: 'We help', helpPage: 'https://acme.example/new', sources: [{ url: 'https://other.example/b', label: 'other.example' }] },
@@ -191,7 +195,7 @@ describe('a page that is behind the newsletter', () => {
     expect(await pageBehind(false)).toMatchObject({ changed: true, onPage: true, extra: [] })
     await rebuildPage(false)
     expect(await pageBehind(false)).toBeNull()
-    expect((await publicIssues())[0]).toMatchObject({ slug: '2026-12-20-roses', at: '2026-12-20T09:00:00.000Z' })
+    expect((await publicIssues())[0]).toMatchObject({ slug: 'roses', at: '2026-12-20T09:00:00.000Z' })
   })
 
   it('keeps what readers were sent, and what was corrected by hand', async () => {
@@ -214,7 +218,7 @@ describe('a page that is behind the newsletter', () => {
     expect(await pageBehind(true)).toEqual({ headline: 'Roses', changed: false, onPage: true, extra: [{ id: 'later', headline: 'Later' }] })
     await rebuildPage(true)
     expect(await live()).toEqual(['Roses'])
-    expect(state.saved.get('later')).toEqual({ edited: later })
+    expect(state.saved.get('later')).toEqual({ edited: later, slug: 'later' })
     expect(await pageBehind(true)).toBeNull()
     // Sent one day after all, it goes back on as it was corrected
     await followBroadcast('later', cast('sent', '2026-12-24 08:00:00.000+00'))

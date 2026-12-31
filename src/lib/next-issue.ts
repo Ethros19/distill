@@ -1,6 +1,7 @@
 import { FIRST_NAME, NO_NAME, UNSUBSCRIBE } from './digest'
 import { NewsletterError, REPLACED_ISSUE, signer, withPicture, withSeries, withWords, type PictureChange, type Review } from './newsletter'
 import { changeNext, readNext, type Next } from './next-store'
+import { previewPost } from './post-preview'
 import { topicPicture, type StoryPicture } from './story-pictures'
 import type { TopicIssue, TopicWords } from './topic-issue'
 import { buildNextLetter, getEmailDesign } from './weekly-email'
@@ -43,6 +44,8 @@ export interface NextView {
   issue: TopicIssue & { picture?: StoryPicture }
   take: Pick<NonNullable<Review['draft']>, 'take' | 'takeHeading' | 'takeBy'>
   subject: string
+  /** Its blog post, when there will be one */
+  post: string | null
   /** The email as it would look now */
   html: string
 }
@@ -54,12 +57,13 @@ export async function viewNext(origin: string): Promise<NextView | null> {
 
 /** An issue that isn't a draft yet, and the email it would make */
 export async function viewIssue(next: Next, origin: string): Promise<NextView> {
-  const [design, letter] = await Promise.all([getEmailDesign(), buildNextLetter(next, origin)])
+  const [design, letter, post] = await Promise.all([getEmailDesign(), buildNextLetter(next, origin), previewPost(next, origin)])
   const picture = topicPicture(next.issue, design, '')
   return {
     issue: { ...next.issue, ...(picture ? { picture } : {}) },
     take: { take: next.take ?? '', takeHeading: next.takeHeading ?? '', takeBy: next.by ? { id: next.by.id, name: next.by.name } : null },
     subject: letter.subject,
+    post,
     html: letter.html.replaceAll(FIRST_NAME, NO_NAME).replaceAll(UNSUBSCRIBE, '#'),
   }
 }

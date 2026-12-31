@@ -3,14 +3,14 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ScreenFrame } from '../../../components/screen-frame'
 import { DANGER, DELETE, PRIMARY, SECONDARY } from '../../act'
 import { Ask } from '../../ask'
 import { Note } from '../../note'
+import { PostAndEmail } from '../../post-and-email'
 import { post, useAct } from '../../use-act'
 
 /** One of the issues to choose from, to read. It can be changed once it is picked. place: where it goes then. */
-export function KeptView({ id, subject, topic, html, place, survey }: { id: string; subject: string; topic: string; html: string; place: 'draft' | 'next'; survey: boolean }) {
+export function KeptView({ id, subject, topic, post: blogPost, html, place, survey }: { id: string; subject: string; topic: string; post: string | null; html: string; place: 'draft' | 'next'; survey: boolean }) {
   const router = useRouter()
   const [asking, setAsking] = useState(false)
   const act = useAct((body) => post('/api/settings/newsletter', body), () => {}, false)
@@ -62,7 +62,7 @@ export function KeptView({ id, subject, topic, html, place, survey }: { id: stri
         </div>
       </header>
       <section aria-label="Preview" className="max-w-4xl overflow-hidden rounded-xl border border-edge bg-panel">
-        <ScreenFrame title="Preview of this issue" html={html} height="h-[80vh]" />
+        <PostAndEmail post={blogPost} email={html} height="h-[80vh]" />
       </section>
     </div>
   )

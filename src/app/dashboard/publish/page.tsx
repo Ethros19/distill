@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
 import { listExtras, unsentExtras } from '@/lib/extra-issues'
@@ -15,6 +15,7 @@ import { inTurn, seriesOptions } from '@/lib/series'
 import { pastSeries } from '@/lib/series-store'
 import { getEmailDesign } from '@/lib/weekly-email'
 import { listPeople } from '@/lib/people'
+import { previewPost } from '@/lib/post-preview'
 import { hasRole } from '@/lib/permissions'
 import { OPEN_COOKIE, parseOpen } from '../sources/lib/open-sections'
 import { NewsletterReview } from './newsletter-review'
@@ -42,6 +43,10 @@ export default async function NewsletterPage() {
   const [issues, current] = await Promise.all([listIssues(), draftRun()])
   const due = inTurn(series, past)[0]?.id ?? null
   const [another] = await seriesToWrite(true)
+  const asked = await headers()
+  // Only for the preview's pictures, when Distill's own address isn't set
+  const origin = `${asked.get('x-forwarded-proto') ?? 'http'}://${asked.get('host')}`
+  const post = await previewPost(draft ? current : week?.id, origin, isSettled(draft?.status))
   const behind = await pageBehind(isSettled(draft?.status ?? GONE))
 
   return (
@@ -53,6 +58,7 @@ export default async function NewsletterPage() {
       rhythm={{ every, start }}
       series={{ all: seriesOptions(design), due, another: another?.id ?? null }}
       sends={extras.flatMap(({ label, at }) => (at ? [{ name: label, at }] : []))}
+      post={post}
       pictures={pictures}
       week={week}
       last={issues.find((i) => i.id === (current ?? week?.id))?.last}

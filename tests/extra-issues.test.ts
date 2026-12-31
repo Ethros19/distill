@@ -49,7 +49,9 @@ vi.mock('@/lib/trend-issue', () => ({ writeTrendsIssue }))
 
 import { approveExtra, deleteExtra, draftExtra, listExtras, loadExtra, moveExtras, nameExtra, saveExtraTake, saveExtraWords, startBlank, startExtra, testExtra, unsentExtras, viewExtra, writeExtra, writeExtraTrends } from '@/lib/extra-issues'
 import { getExtra } from '@/lib/extra-store'
-import { changedOnPage, draftIssue, listIssues, newestIssue, publicIssues, publishByHand, unpublishIssue } from '@/lib/issues'
+import { catchUp } from '@/lib/catch-up'
+import { changedOnPage, comingIssue, draftIssue, listIssues, newestIssue, newsView, publicIssues, publishByHand, unpublishIssue } from '@/lib/issues'
+import { renderIssue } from '@/lib/news-html'
 import { deletePage } from '@/lib/delete-page'
 import { chooseList, fromFile } from '@/lib/newsletter'
 import { changeNextPicture, saveNextTake, saveNextWords, viewNext } from '@/lib/next-issue'
@@ -383,5 +385,103 @@ describe('deleting a web page', () => {
     expect((await listIssues()).find((i) => i.id === id)!.deleted).toBeUndefined()
     await deletePage('no-such-issue')
     expect(store.has('issue_no-such-issue')).toBe(false)
+  })
+})
+
+describe('when the web page is on', () => {
+  const HOME = 'https://acme.example/news'
+  const turn = (on: boolean) => store.set('newsletter_page', JSON.stringify({ on, address: HOME }))
+  const html = () => String(resend.state.broadcasts.at(-1)!.html)
+  const AT = '2030-01-01T09:00:00Z'
+  beforeEach(() => turn(true))
+
+  it('sends an email that leads to the issue, at the address and the places it will have', async () => {
+    const id = await written()
+    expect(html()).toContain(`href="${HOME}/rates-are-up"`)
+    expect(html()).toContain('Read it on acme.example')
+    expect(html()).not.toContain('Many reasons.')
+    const seen = await view(id)
+    expect(seen).toMatchObject({ behind: false, draft: { address: `${HOME}/rates-are-up` } })
+    await approveExtra(id, seen.draft!.version, AT)
+    const [page] = await publicIssues(Date.parse(AT))
+    expect(page).toMatchObject({ slug: 'rates-are-up', at: new Date(AT).toISOString() })
+    const shown = renderIssue(await newsView(SITE), page)
+    const places = [...html().matchAll(/rates-are-up#([a-z0-9-]+)"/g)].map(([, place]) => place)
+    expect(places).toEqual(['story-why'])
+    for (const place of places) expect(shown).toContain(`id="${place}"`)
+  })
+
+  it('follows a new headline, and gives a second issue with the same one its own address', async () => {
+    const first = await written()
+    await publishByHand(first)
+    const second = await written('Another')
+    expect(html()).toContain(`${HOME}/rates-are-up-2"`)
+    await saveExtraWords(second, { ...words, headline: 'Join' }, (await getExtra(second))!.issue!.savedAt, SITE)
+    // Where the sign-up form is
+    expect(html()).toContain(`${HOME}/join-2"`)
+  })
+
+  it.each([
+    ['the page was switched off', async () => turn(false)],
+    ['the issue was taken off it', async (id: string) => unpublishIssue(id, true)],
+  ])('is not sent once %s, until its draft holds the whole issue', async (_why, change) => {
+    const id = await written()
+    const seen = await view(id)
+    await change(id)
+    expect((await view(id)).behind).toBe(true)
+    await expect(approveExtra(id, seen.draft!.version, AT)).rejects.toThrow('before your latest changes')
+    expect(resend.state.sent).toEqual([])
+    await draftExtra(id, SITE)
+    expect(html()).toContain('Many reasons.')
+    const now = await view(id)
+    expect(now).toMatchObject({ behind: false, draft: { address: null } })
+    await approveExtra(id, now.draft!.version, AT)
+    expect(resend.state.sent).toHaveLength(1)
+  })
+
+  it('holds the whole issue when that was chosen', async () => {
+    store.set('email_design', JSON.stringify({ newsletter: { email: 'whole' } }))
+    await written()
+    expect(html()).toContain('Many reasons.')
+  })
+
+  it('has its page as soon as someone follows the link, also when it was sent from Resend', async () => {
+    const id = await written()
+    expect([await catchUp('rates-are-up'), await publicIssues()]).toEqual([false, []])
+    Object.assign(resend.state.broadcasts.at(-1)!, { status: 'sent', sent_at: '2026-12-24 08:00:00.000+00' })
+    const before = resend.state.calls.length
+    expect(await catchUp('something-else')).toBe(false)
+    expect(resend.state.calls).toHaveLength(before)
+    // Resend was asked a moment ago, and isn't again for everyone who opens the address
+    expect([await catchUp('rates-are-up'), resend.state.calls.length]).toEqual([false, before])
+    vi.useFakeTimers({ now: Date.now() + 20_000, toFake: ['Date'] })
+    expect(await catchUp('rates-are-up')).toBe(true)
+    vi.useRealTimers()
+    expect((await getSavedIssue(id)).page).toMatchObject({ slug: 'rates-are-up' })
+  })
+
+  it('never asks Resend about one that was taken off', async () => {
+    const id = await written()
+    await unpublishIssue(id, true)
+    const before = resend.state.calls.length
+    expect([await catchUp('rates-are-up'), resend.state.calls.length]).toEqual([false, before])
+  })
+
+  it('has an address of its own when another article takes its place', async () => {
+    const id = await written()
+    await publishByHand(id)
+    await unpublishIssue(id, true)
+    expect((await getSavedIssue(id)).slug).toBe('rates-are-up')
+    await loadExtra(id, { ...words, headline: 'Venues close', topic: '', takeHeading: '', take: 'Mine', photoAlt: '' }, 'u1', SITE)
+    expect(await getSavedIssue(id)).toMatchObject({ off: true, take: 'Mine' })
+    await publishByHand(id)
+    expect((await publicIssues())[0]).toMatchObject({ slug: 'venues-close' })
+  })
+
+  it('shows the issue as it will be on the page, before it is there', async () => {
+    const id = await written()
+    expect(await comingIssue(id)).toMatchObject({ slug: 'rates-are-up', headline: 'Rates are up' })
+    await unpublishIssue(id, true)
+    expect(await comingIssue(id)).toBeNull()
   })
 })

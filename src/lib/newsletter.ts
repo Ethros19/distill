@@ -19,7 +19,7 @@ import { inTurn, type Series } from './series'
 import { pastSeries } from './series-store'
 import { NEXT_ID } from './next-id'
 import { dropNext, readNext, saveNext, type Next } from './next-store'
-import { DRAFT, getPage, getSavedIssue, saveIssue, type SavedIssue } from './page-store'
+import { DRAFT, forgetPage, getPage, getSavedIssue, saveIssue, type SavedIssue } from './page-store'
 import { getPerson, renamePerson, type TakeAuthor } from './people'
 import { settings, syntheses, type Synthesis } from './schema'
 import { getStreams } from './stream-config'
@@ -32,7 +32,7 @@ import { MARKDOWN_PARTS, isTopicWeek, needsTopic, plainWords, type Format, type 
 import type { LoadedIssue } from './issue-file'
 import { TopicError, draw, loadArticles, suggestTopics, writeTopicIssue, type Voice } from './topic-writer'
 import { getWordingRules } from './wording-settings'
-import { buildLetters, getEmailDesign, type Letter } from './weekly-email'
+import { buildLetters, getEmailDesign, pageOf, type Letter } from './weekly-email'
 
 /**
  * The newsletter goes out as a Resend broadcast. Distill only ever makes a
@@ -59,10 +59,19 @@ interface Draft {
   stories?: number[]
   /** Which format it has, and which version of an issue about one story. Missing on a draft from before there was a choice. */
   version?: string
+  /** The page its email leads to, when it doesn't hold the whole issue */
+  address?: string | null
 }
 
 const contentVersion = (newsletter: Newsletter | null | undefined) =>
   isTopicWeek(newsletter) ? `topic:${newsletter.issue.savedAt}` : needsTopic(newsletter) ? 'topic' : 'survey'
+
+/** Also where the email leads, since that changes with the headline and the page's settings */
+async function versionOfRun(run: Synthesis | undefined): Promise<string> {
+  const newsletter = run?.overview?.newsletter
+  const address = newsletter && !needsTopic(newsletter) ? await pageOf(run!.id, newsletter) : null
+  return [contentVersion(newsletter), address].filter(Boolean).join(' ')
+}
 
 async function read(...keys: string[]): Promise<Record<string, string | undefined>> {
   const rows = await db.select({ key: settings.key, value: settings.value }).from(settings).where(inArray(settings.key, keys))
@@ -247,16 +256,17 @@ async function saveDraft(run: Synthesis, letter: Letter): Promise<{ readers: num
 
   const { newsletter: set } = await getEmailDesign()
   const stories = shownIds(run.overview?.newsletter?.items ?? [], set.stories)
-  const version = contentVersion(run.overview?.newsletter)
+  const version = await versionOfRun(run)
+  const { address } = letter
   const draft = await currentDraft()
   const existing = draft?.synthesisId === run.id ? await find(() => resend.broadcasts.get(draft.broadcastId)) : null
   if (existing && existing.status !== 'draft') throw new NewsletterError("This newsletter has already been sent or scheduled.")
   if (existing) {
     await call(() => resend.broadcasts.update(existing.id, content))
-    await save(DRAFT, JSON.stringify({ broadcastId: existing.id, synthesisId: run.id, stories, version } satisfies Draft))
+    await save(DRAFT, JSON.stringify({ broadcastId: existing.id, synthesisId: run.id, stories, version, address } satisfies Draft))
   } else {
     const made = await call(() => resend.broadcasts.create({ ...content, name: broadcastName(letter) }))
-    await save(DRAFT, JSON.stringify({ broadcastId: made.id, synthesisId: run.id, stories, version } satisfies Draft))
+    await save(DRAFT, JSON.stringify({ broadcastId: made.id, synthesisId: run.id, stories, version, address } satisfies Draft))
   }
   return { readers: contacts.filter((c) => !c.unsubscribed).length }
 }
@@ -410,7 +420,8 @@ export async function getStoryPictures(draftHtml: string | null): Promise<StoryP
   return {
     on: design.newsletter.pictures,
     stories: extras.map(({ picture }, i) => ({ id: ids[i], title: newsletter.items[i].title, picture: picture ?? null, spare: Boolean(newsletter.items[i].graphic) && picture?.kind !== 'drawn' })),
-    stale: draftHtml !== null && (picturesIn(draftHtml) !== extras.flatMap(({ picture }) => picture?.src ?? []).join(' ') || !sameStories(draftHtml)),
+    // An email that leads to the page has none of its pictures
+    stale: draftHtml !== null && ((!draft?.address && picturesIn(draftHtml) !== extras.flatMap(({ picture }) => picture?.src ?? []).join(' ')) || !sameStories(draftHtml)),
     cut,
     opening: openingOf(newsletter),
   }
@@ -610,6 +621,7 @@ export async function writeTopic(topic: string, chosen: string[], origin: string
     if (await wentOut(run)) throw new NewsletterError(SETTLED)
     // What a person wrote about something else still stands
     await saveWeek(run, { format: 'topic', issue: { ...issue, moment: before?.moment ?? '', signoff } }, before?.savedAt ?? null)
+    await forgetPage(run.id)
   } catch (error) {
     if (error instanceof TopicError) throw new NewsletterError(error.message)
     throw error
@@ -682,7 +694,9 @@ export async function loadIssue(loaded: LoadedIssue, userId: string, origin: str
     await saveNext(next)
     return 'next'
   }
-  await putIn(await openRun(), next)
+  const run = await openRun()
+  await putIn(run, next)
+  await forgetPage(run.id)
   await followWeek(origin)
   return 'now'
 }
@@ -701,6 +715,14 @@ async function putIn(run: Synthesis, { issue, take, takeHeading, by }: Next): Pr
   if (take) await saveIssue(run.id, { ...(await getSavedIssue(run.id)), take, takeHeading, by })
 }
 
+/** The same issue under another week: what was decided about its page, and the page itself when readers can see it */
+async function movePage(from: string, to: string, { take, takeHeading, by, page, edited, off, deleted, slug }: SavedIssue): Promise<void> {
+  const seen = page && !page.scheduled ? page : undefined
+  if (!seen && !edited && !off && !slug) return
+  await saveIssue(to, { ...(await getSavedIssue(to)), page: seen, edited, off, deleted, slug })
+  await saveIssue(from, { take, takeHeading, by })
+}
+
 /**
  * After the weekly run: an issue that is ready goes into the new week, and so
  * does one from last week that nobody has sent, so neither is lost. The new
@@ -709,6 +731,7 @@ async function putIn(run: Synthesis, { issue, take, takeHeading, by }: Next): Pr
 export async function startWeek(run: Synthesis): Promise<Synthesis> {
   let next = await readNext()
   let from = NEXT_ID
+  let moved: SavedIssue | null = null
   const ready = next !== null
   if (!next) {
     const draft = await readDraft()
@@ -717,9 +740,11 @@ export async function startWeek(run: Synthesis): Promise<Synthesis> {
     // When Resend can't say, it may have gone out, and nobody should get it twice
     if (last && isTopicWeek(newsletter) && !(await wentOut(last).catch(() => true))) {
       const { issue } = newsletter
-      const { take, takeHeading, by } = await getSavedIssue(last.id)
+      const saved = await getSavedIssue(last.id)
+      const { take, takeHeading, by } = saved
       next = { issue, take, takeHeading, by }
       from = last.id
+      moved = saved
     }
   }
   if (!next) return run
@@ -731,6 +756,8 @@ export async function startWeek(run: Synthesis): Promise<Synthesis> {
   }
   await putIn(run, next)
   await copyEdit(from, run.id)
+  // Its post goes with it, or the page would have the same issue twice
+  if (moved) await movePage(from, run.id, moved)
   if (ready) {
     // Someone may have saved a change while it was put in
     const now = await readNext()
@@ -800,7 +827,7 @@ export async function getWeek(): Promise<Week | null> {
     topics: topics.map((t) => ({ ...t, articles: t.market.flatMap((id) => articles.get(id) ?? []) })),
     issue: issue ? { ...issue, ...(picture ? { picture } : {}) } : null,
     // One of another week is brought up to date from the stories instead
-    behind: marked?.broadcastId !== undefined && marked.synthesisId === run.id && (marked.version ?? 'survey') !== contentVersion(newsletter),
+    behind: marked?.broadcastId !== undefined && marked.synthesisId === run.id && (marked.version ?? 'survey') !== (await versionOfRun(run)),
   }
 }
 
@@ -857,6 +884,8 @@ export interface Review {
     takeHeading: string
     /** Who it is from. Null for the author named on the web page. */
     takeBy: { id: string; name: string } | null
+    /** The page it leads to. Null when it holds the whole issue. */
+    address: string | null
   } | null
 }
 
@@ -883,12 +912,25 @@ export async function syncPage(): Promise<string | null> {
   if (!draft) return null
   const { resend } = await connect()
   const broadcast = await find(() => resend.broadcasts.get(draft.broadcastId))
-  if (broadcast) await followBroadcast(draft.synthesisId, broadcast)
+  await followEmail(draft.synthesisId, broadcast)
   return broadcast?.status ?? GONE
+}
+
+/** Resend lets someone delete an email that is scheduled. Before its time nobody got it, so its page doesn't go up either. */
+async function followEmail(id: string, broadcast: Broadcast | null): Promise<void> {
+  if (broadcast) return followBroadcast(id, broadcast)
+  const { page } = await getSavedIssue(id)
+  if (page?.scheduled && Date.parse(page.at) > Date.now()) await followBroadcast(id, { status: 'canceled', scheduled_at: null, sent_at: null })
 }
 
 /** Sent, on its way or scheduled: its content is settled */
 export const isSettled = (status: string | null | undefined) => status != null && status !== 'draft' && status !== 'canceled'
+
+/** The current issue, and the page that its email leads to, if any */
+export async function draftAddress(): Promise<{ id: string; address: string } | null> {
+  const draft = await currentDraft()
+  return draft?.address ? { id: draft.synthesisId, address: draft.address } : null
+}
 
 /** Makes the web page match the newsletter as it is now */
 export async function matchPage(): Promise<void> {
@@ -899,7 +941,7 @@ export async function matchPage(): Promise<void> {
 /** As someone without a name would see it */
 export const asRead = (html: string) => html.replace(UNSUBSCRIBE_TAG, '#').replace(FIRST_NAME_TAG, (_, fallback) => fallback ?? '')
 
-export function draftView(broadcast: Broadcast, listId: string | null, { take = '', takeHeading = '', by }: SavedIssue): NonNullable<Review['draft']> {
+export function draftView(broadcast: Broadcast, listId: string | null, { take = '', takeHeading = '', by }: SavedIssue, address: string | null = null): NonNullable<Review['draft']> {
   return {
     id: broadcast.id,
     subject: broadcast.subject ?? '',
@@ -913,6 +955,7 @@ export function draftView(broadcast: Broadcast, listId: string | null, { take = 
     take,
     takeHeading,
     takeBy: by ? { id: by.id, name: by.name } : null,
+    address,
   }
 }
 
@@ -925,14 +968,14 @@ export async function getReview(): Promise<Review> {
     listId ? listContacts(resend, listId) : [],
     draft ? find(() => resend.broadcasts.get(draft.broadcastId)) : null,
   ])
-  if (draft && broadcast) await updatePage(() => followBroadcast(draft.synthesisId, broadcast))
+  if (draft?.broadcastId) await updatePage(() => followEmail(draft.synthesisId, broadcast))
   return {
     lists: segments.data.map(({ id, name }) => ({ id, name })),
     listId,
     readers: contacts
       .map((c) => ({ email: c.email, firstName: c.first_name ?? '', lastName: c.last_name ?? '', unsubscribed: c.unsubscribed }))
       .sort((a, b) => a.email.localeCompare(b.email)),
-    draft: draft && broadcast && draftView(broadcast, listId, await getSavedIssue(draft.synthesisId)),
+    draft: draft && broadcast && draftView(broadcast, listId, await getSavedIssue(draft.synthesisId), draft.address),
   }
 }
 
@@ -980,17 +1023,23 @@ export async function approveDraft(version: string, at?: string): Promise<void> 
   const { resend } = await connect()
   const draft = await currentDraft()
   const broadcast = draft && (await find(() => resend.broadcasts.get(draft.broadcastId)))
-  const behind = async () => (draft?.version ?? 'survey') !== contentVersion(draft ? (await runById(draft.synthesisId))?.overview?.newsletter : null)
-  await sendApproved(resend, broadcast, version, behind, at)
-  await publishSent(draft!.synthesisId, at)
+  const behind = async () => {
+    const run = draft ? await runById(draft.synthesisId) : undefined
+    if ((draft?.version ?? 'survey') !== (await versionOfRun(run))) return true
+    // The page always has the latest stories, so an email that lists others would lead to the wrong ones
+    if (!draft?.address || !draft.stories || run?.overview?.newsletter?.format === 'topic') return false
+    return draft.stories.join() !== shownIds(run?.overview?.newsletter?.items ?? [], (await getEmailDesign()).newsletter.stories).join()
+  }
+  await sendApproved(resend, broadcast, version, behind, { id: draft?.synthesisId ?? '', leads: Boolean(draft?.address), at })
 }
 
+const TAKEN = 'This newsletter has already been sent or scheduled.'
 const CHANGED = 'The newsletter changed after you opened this page. Reload, read it again, then send it.'
 
-/** The checks every issue has to pass, and then the send. behind: the draft is from before the latest changes. */
-export async function sendApproved(resend: Resend, broadcast: Broadcast | null, version: string, behind: () => Promise<boolean>, at?: string): Promise<void> {
+/** The checks every issue has to pass, then its web page and the send. behind: the draft is from before the latest changes. leads: the email needs the page to be there. */
+export async function sendApproved(resend: Resend, broadcast: Broadcast | null, version: string, behind: () => Promise<boolean>, { id, leads, at }: { id: string; leads: boolean; at?: string }): Promise<void> {
   if (!broadcast) throw new NewsletterError('There is no newsletter waiting. Create a draft first.')
-  if (broadcast.status !== 'draft') throw new NewsletterError('This newsletter has already been sent or scheduled.')
+  if (broadcast.status !== 'draft') throw new NewsletterError(TAKEN)
   if (!broadcast.html || versionOf(broadcast) !== version) throw new NewsletterError(CHANGED)
   const segmentId = (await read(SEGMENT))[SEGMENT]
   if (await behind()) throw new NewsletterError("This draft is from before your latest changes. Update the draft, read it again, then send it.")
@@ -1000,12 +1049,36 @@ export async function sendApproved(resend: Resend, broadcast: Broadcast | null, 
   // Reading a long list takes a while, and someone may have saved a change meanwhile
   const now = await find(() => resend.broadcasts.get(broadcast.id))
   if (!now || now.status !== 'draft' || versionOf(now) !== version || (await behind())) throw new NewsletterError(CHANGED)
-  await call(() => resend.broadcasts.send(broadcast.id, at ? { scheduledAt: at } : undefined))
+  // First the page, so that nobody gets an email that leads nowhere
+  const before = await getSavedIssue(id)
+  if (!(await publishFor(id, at)) && leads) {
+    await updatePage(() => saveIssue(id, before))
+    throw new NewsletterError("The web page couldn't be made, so the email wasn't sent. Try again.")
+  }
+  try {
+    await call(() => resend.broadcasts.send(broadcast.id, at ? { scheduledAt: at } : undefined))
+  } catch (error) {
+    const after = await find(() => resend.broadcasts.get(broadcast.id)).catch(() => null)
+    // Without an answer it may have been sent, and then its page has to be there. The next look at Resend settles it.
+    if (after?.status === 'draft') await updatePage(() => saveIssue(id, before))
+    const status: string | undefined = after?.status
+    if (!isSettled(status)) throw error
+    // Someone else scheduled it a moment earlier, for another time
+    if (after && status === 'scheduled' && (!at || Math.abs(Date.parse(after.scheduled_at ?? at) - Date.parse(at)) > 60_000)) {
+      await updatePage(() => followBroadcast(id, after))
+      throw new NewsletterError(TAKEN)
+    }
+  }
+  // Someone who opened the review page a moment ago made it follow an email that was still a draft
+  if (!(await getSavedIssue(id).catch(() => null))?.page) await publishFor(id, at)
 }
 
-/** Its web page, once the email is on its way */
-export const publishSent = (id: string, at?: string): Promise<void> =>
-  updatePage(async () => {
+/** Its web page, from the moment the email goes out. It counts as scheduled until then, so it comes off again when the email doesn't go. False when it isn't there. */
+async function publishFor(id: string, at?: string): Promise<boolean> {
+  let there = false
+  await updatePage(async () => {
     const { off } = await getSavedIssue(id)
-    if (!off) await publishIssue(id, at ? new Date(at).toISOString() : undefined, Boolean(at))
+    there = !off && (await publishIssue(id, (at ? new Date(at) : new Date()).toISOString(), true))
   })
+  return there
+}

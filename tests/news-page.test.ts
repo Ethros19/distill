@@ -1,8 +1,10 @@
+import { readdirSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/db', () => ({ db: {} }))
 import { EmailDesignSchema } from '@/lib/email-design'
-import { pickHeadlines, slugFor } from '@/lib/issues'
+import { pickHeadlines } from '@/lib/issues'
+import { RESERVED, slugFor } from '@/lib/issue-address'
 import { renderArchive, renderForPasting, renderIssue, renderPage, renderSitemap, type NewsView } from '@/lib/news-html'
 import { IssueEditSchema, PageSettingsSchema, applyEdit, readPage, takeTitle, type PublishedIssue } from '@/lib/newsletter-page'
 
@@ -37,6 +39,15 @@ describe('the front page', () => {
     expect(html).toContain('<strong>Roses are up</strong>')
   })
 
+  it('leads with the latest issue, and asks people to sign up after it', () => {
+    const html = renderPage(view(), [issue(), issue({ slug: 'older' })])
+    const places = ['Latest issue', 'Get the next one by email', 'Past issues'].map((text) => html.indexOf(text))
+    expect(places.every((at, i) => at > (places[i - 1] ?? 0))).toBe(true)
+    // With nothing to read yet, signing up is all there is
+    expect(renderPage(view(), [])).toContain('type="email"')
+    expect([html, renderPage(view(), [])].map((page) => page.match(/type="email"/g)?.length)).toEqual([1, 1])
+  })
+
   it('says how often the email comes, until they write their own line', () => {
     expect(renderPage(view(), [issue()])).toContain('One email a week.')
     expect(renderPage({ ...view(), every: 2 }, [issue()])).toContain('One email every two weeks.')
@@ -57,10 +68,10 @@ describe('the front page', () => {
     })
     const html = renderPage(view(), [latest])
     const at = 'https://acme.example/news/2026-12-23-roses'
-    for (const part of [`<a href="${at}#story-1">Roses are up</a>`, `<a href="${at}#story-2">Hedges need trimming</a>`, `<a href="${at}#story-2"><mark>Hedges trimming costs climb</mark></a>`, `<a href="${at}#also"><strong>Compost prices doubled</strong></a>`, `<a href="${at}"><strong>Something unlike the rest</strong></a>`]) expect(html).toContain(part)
+    for (const part of [`<a href="${at}#story-roses-are-up">Roses are up</a>`, `<a href="${at}#story-hedges-need-trimming">Hedges need trimming</a>`, `<a href="${at}#story-hedges-need-trimming"><mark>Hedges trimming costs climb</mark></a>`, `<a href="${at}#also"><strong>Compost prices doubled</strong></a>`, `<a href="${at}"><strong>Something unlike the rest</strong></a>`]) expect(html).toContain(part)
     expect(html).not.toMatch(/<a [^>]*>Tulips are down/)
     const page = renderIssue(view(), latest)
-    for (const id of ['story-1', 'story-2', 'also']) expect(page).toContain(`id="${id}"`)
+    for (const id of ['story-roses-are-up', 'story-hedges-need-trimming', 'also']) expect(page).toContain(`id="${id}"`)
   })
 
   it('works before there is an issue', () => {
@@ -96,7 +107,7 @@ describe('many issues', () => {
     const html = renderArchive(view(), many(20))
     expect(rows(html.replaceAll(/<h3><a [^>]*>/g, '<h3>'))).toBe(20)
     expect([...html.matchAll(/<h2>([^<]+)</g)].map((m) => m[1])).toEqual(['December 2026', 'November 2026', 'October 2026', 'September 2026', 'August 2026'])
-    expect(html).toContain('<a href="https://acme.example/news/issue-19#story-1">Roses are up</a>')
+    expect(html).toContain('<a href="https://acme.example/news/issue-19#story-roses-are-up">Roses are up</a>')
     expect(html).toContain('rel="canonical" href="https://acme.example/news/issues"')
     expect(renderArchive(view(), [])).toContain('There are no issues yet.')
   })
@@ -217,9 +228,14 @@ describe('the list of what was read', () => {
 })
 
 it('makes a readable address', () => {
-  expect(slugFor('2026-12-23T09:00:00Z', "Rising costs, AI quotes & what's café")).toBe('2026-12-23-rising-costs-ai-quotes-whats-cafe')
-  expect(slugFor('2026-12-23T09:00:00Z', 'word '.repeat(40)).length).toBeLessThanOrEqual(71)
-  expect(slugFor('2026-12-23T09:00:00Z', '日本')).toBe('2026-12-23')
+  expect(slugFor("Rising costs, AI quotes & what's café")).toBe('rising-costs-ai-quotes-whats-cafe')
+  expect(slugFor('word '.repeat(40)).length).toBeLessThanOrEqual(60)
+  expect(slugFor('日本')).toBe('issue')
+})
+
+it('never gives an issue the address of another page', () => {
+  const pages = readdirSync('src/app/news', { withFileTypes: true }).filter((f) => f.isDirectory() && !/[[.]/.test(f.name)).map((f) => f.name)
+  expect(pages.filter((name) => !RESERVED.includes(name))).toEqual([])
 })
 
 describe('an extra issue', () => {

@@ -11,7 +11,7 @@ vi.mock('@/lib/db', () => ({
   },
 }))
 vi.mock('@/lib/product-pages', () => ({ helpPages: async () => [] }))
-vi.mock('@/lib/weekly-email', () => ({ buildLetters: vi.fn(), getEmailDesign: async () => ({ newsletter: { pictures: true, help: true, stories: state.shown, also: false }, look: { color: '#4338ca' } }) }))
+vi.mock('@/lib/weekly-email', () => ({ buildLetters: vi.fn(), pageOf: async () => null, getEmailDesign: async () => ({ newsletter: { pictures: true, help: true, stories: state.shown, also: false }, look: { color: '#4338ca' } }) }))
 
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({ generateText: state.generateText }) }))
 vi.mock('@/lib/strategy-settings', () => ({ getStrategy: async () => 'Be direct' }))

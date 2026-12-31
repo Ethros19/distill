@@ -19,7 +19,7 @@ export default async function LinkedInPage() {
     <Section
       titleId="linkedin-post"
       title="LinkedIn posts"
-      help="Written from the latest newsletter, one for each day you post until the next issue. Distill never posts them: you copy each into LinkedIn."
+      help="Written from the latest issue, one for each day you post until the next. When your web page is on, each leads readers to the blog post. Distill never posts them: you copy each into LinkedIn."
     >
       <LinkedInPlan key={linkedIn.synthesisId} {...linkedIn} asCompany />
     </Section>

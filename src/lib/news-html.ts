@@ -2,7 +2,7 @@ import { NO_NAME, SURFACES, esc, textOn } from './digest'
 import { FONTS, headlineFont, type EmailDesign } from './email-design'
 import { formatted } from './formatted'
 import { fullName, pageDefaults, sharedTopics, takeTitle, topicsOf, type PageSettings, type PublishedIssue, type PublishedTopic, type Source } from './newsletter-page'
-import { blocksOf, type Block } from './topic-issue'
+import { ALSO_ID, TAKE_ID, blocksOf, headedParts, partIds, type Block } from './topic-issue'
 
 /**
  * The newsletter's public pages. Each is one file with its styles inside and
@@ -116,9 +116,6 @@ function signUp({ base, page, every }: NewsView): string {
 <p class="small">${esc(page.note || defaults.note)}${page.privacyUrl ? ` ${a(page.privacyUrl, 'Privacy')}` : ''}</p>`
 }
 
-const storyId = (n: number) => `story-${n + 1}`
-const ALSO = 'also'
-
 /** Which kind of issue it is: its icon and name */
 const seriesOf = ({ base }: NewsView, { series }: PublishedIssue, tag = 'p') => (series ? `<${tag} class="series">${series.icon ? `<img src="${esc(`${base}${series.icon}`)}" alt="" width="44" height="44">` : ''}${esc(series.name)}</${tag}>` : '')
 
@@ -126,16 +123,18 @@ const seriesOf = ({ base }: NewsView, { series }: PublishedIssue, tag = 'p') => 
 const dated = ({ at, label }: PublishedIssue) => `${date(at)}${label ? `, ${esc(label)}` : ''}`
 
 /** The headed parts of an issue: its stories, or the blocks of its one story */
-const partsOf = ({ items, topic }: PublishedIssue): { title: string; text: string }[] =>
-  topic ? blocksOf(topic.story).filter((b) => b.title) : items.map((i) => ({ title: i.title, text: i.what }))
+function partsOf({ items, topic }: PublishedIssue): { id: string; title: string; text: string }[] {
+  const parts = topic ? headedParts(topic) : items.map((i) => ({ title: i.title, text: i.what }))
+  const ids = partIds(parts)
+  return parts.map((part, n) => ({ ...part, id: ids[n] }))
+}
 
 /** Where in the issue the story under this headline is. Empty when no story is clearly the one, so the link opens the issue at its top. */
 function placeOf(title: string, issue: PublishedIssue): string {
   // It is all one story
   if (issue.topic) return ''
-  const { items, also } = issue
   const about = topicsOf(title)
-  const places = [...items.map((i, n) => ({ id: storyId(n), text: `${i.title} ${i.what}` })), ...also.map(({ text }) => ({ id: ALSO, text }))]
+  const places = [...partsOf(issue).map(({ id, title, text }) => ({ id, text: `${title} ${text}` })), ...issue.also.map(({ text }) => ({ id: ALSO_ID, text }))]
   const [best] = places.map(({ id, text }) => ({ id, shared: sharedTopics(about, topicsOf(text)) })).sort((x, y) => y.shared - x.shared)
   return best && best.shared >= 2 ? `#${best.id}` : ''
 }
@@ -166,7 +165,7 @@ const RECENT = 6
 const hasArchive = (issues: PublishedIssue[]) => issues.length > RECENT + 1
 const archiveLink = ({ base }: NewsView) => `<a class="go" href="${esc(`${base}/issues`)}">All issues</a>`
 
-/** The front page: what it is, the newest issue, who makes it, and past issues */
+/** The front page: what it is, the newest issue, the form to get the next one, past issues, and who makes it */
 export function renderPage(view: NewsView, issues: PublishedIssue[]): string {
   const { page, base, name, photo, every } = view
   const defaults = pageDefaults(page, every)
@@ -177,14 +176,16 @@ export function renderPage(view: NewsView, issues: PublishedIssue[]): string {
   const list = regular ? readList(view, regular, regular === latest) : ''
   const who = page.author ? `<p><strong>${esc([page.author, page.role].filter(Boolean).join(', '))}.</strong>${page.bio ? ` ${esc(page.bio)}` : ''}</p>` : page.bio ? typed(page.bio) : ''
   const body = [
-    `<section class="w hero${list ? '' : ' one'}"><div><h1>${esc(name)}</h1><p class="lead">${esc(intro)}</p>${signUp(view)}</div>${list}</section>`,
+    // Until there is something to read, signing up is all there is to do
+    `<section class="w hero one"><div><h1>${esc(name)}</h1><p class="lead">${esc(intro)}</p>${latest ? '' : signUp(view)}</div></section>`,
     latest
-      ? `<section class="latest"><div class="w"><div>${seriesOf(view, latest)}<p class="date">${latest.label ? esc(latest.label) : 'Latest issue'}, ${date(latest.at)}</p><h2>${esc(latest.headline)}</h2><p class="under">${esc(latest.intro)}</p><a class="btn" href="${esc(`${base}/${latest.slug}`)}">Read this issue</a></div><ul>${partsOf(latest).map((i, n) => `<li>${a(`${base}/${latest.slug}#${storyId(n)}`, i.title)}</li>`).join('')}</ul></div></section>`
+      ? `<section class="latest"><div class="w"><div>${seriesOf(view, latest)}<p class="date">${latest.label ? esc(latest.label) : 'Latest issue'}, ${date(latest.at)}</p><h2>${esc(latest.headline)}</h2><p class="under">${esc(latest.intro)}</p><a class="btn" href="${esc(`${base}/${latest.slug}`)}">Read this issue</a></div><ul>${partsOf(latest).map((i) => `<li>${a(`${base}/${latest.slug}#${i.id}`, i.title)}</li>`).join('')}</ul></div></section>`
       : '',
-    `<section class="w how${photo ? '' : ' one'}">${photo ? `<img src="${esc(`${base}/${photo}`)}" alt="${esc(page.author)}" width="200" height="200">` : ''}<div><h2>Who picks the stories</h2>${who}${typed(page.how || defaults.how)}</div></section>`,
+    latest ? `<section class="w hero${list ? '' : ' one'}"><div><h2>Get the next one by email</h2>${signUp(view)}</div>${list}</section>` : '',
     past.length > 0
       ? `<section class="w past"><h2>Past issues</h2>${past.slice(0, RECENT).map((i) => `<a href="${esc(`${base}/${i.slug}`)}"><span>${dated(i)}${seriesOf(view, i, 'b')}</span><h3>${esc(i.headline)}</h3></a>`).join('')}${hasArchive(issues) ? archiveLink(view) : ''}</section>`
       : '',
+    `<section class="w how${photo ? '' : ' one'}">${photo ? `<img src="${esc(`${base}/${photo}`)}" alt="${esc(page.author)}" width="200" height="200">` : ''}<div><h2>Who picks the stories</h2>${who}${typed(page.how || defaults.how)}</div></section>`,
   ].join('\n')
   return shell(view, { title: name, description: intro }, body)
 }
@@ -200,7 +201,7 @@ export function renderArchive(view: NewsView, issues: PublishedIssue[]): string 
   const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
   const row = (issue: PublishedIssue) => {
     const { slug, at, label, headline } = issue
-    return `<li class="issue"><span>${day(at)}${label ? `, ${esc(label)}` : ''}${seriesOf(view, issue, 'b')}</span><div><h3>${a(`${base}/${slug}`, headline)}</h3><ul>${partsOf(issue).map((i, n) => `<li>${a(`${base}/${slug}#${storyId(n)}`, i.title)}</li>`).join('')}</ul></div></li>`
+    return `<li class="issue"><span>${day(at)}${label ? `, ${esc(label)}` : ''}${seriesOf(view, issue, 'b')}</span><div><h3>${a(`${base}/${slug}`, headline)}</h3><ul>${partsOf(issue).map((i) => `<li>${a(`${base}/${slug}#${i.id}`, i.title)}</li>`).join('')}</ul></div></li>`
   }
   const body = `<section class="w archive"><p class="date">${a(base, name)}</p><h1>All issues</h1>
 ${issues.length === 0 ? '<p class="lead">There are no issues yet.</p>' : [...months].map(([month, list]) => `<div class="month"><h2>${month}</h2><ul>${list.map(row).join('')}</ul></div>`).join('\n')}
@@ -240,14 +241,16 @@ const topicImage = (base: string, { picture }: PublishedTopic, attributes = '') 
 /** One story in blocks, with the take after it and the rest after that, as in the email */
 function topicBody({ base }: NewsView, topic: PublishedTopic, take: string): string {
   const block = ({ title, text }: Block, id = '') =>
-    `<section class="story prose"${id ? ` id="${id}"` : ''}>${title ? `<h2>${esc(title)}</h2>` : ''}${formatted(text, { heading: 'h3', firstName: NO_NAME, base })}</section>`
-  let part = 0
+    `<section class="story prose"${id ? ` id="${esc(id)}"` : ''}>${title ? `<h2>${esc(title)}</h2>` : ''}${formatted(text, { heading: 'h3', firstName: NO_NAME, base })}</section>`
+  const ids = partIds(headedParts(topic))
+  const linked = (b: Block) => block(b, b.title && ids.shift())
   return [
     topic.picture ? `<div class="story-picture">${topicImage(base, topic)}</div>` : '',
-    // Numbered as in partsOf, which other pages link to
-    ...blocksOf(topic.story).map((b) => block(b, b.title && storyId(part++))),
+    // In the order of headedParts, which other pages and the email link to
+    ...blocksOf(topic.story).map(linked),
     take,
-    ...[topic.nearby, topic.moment, topic.links, topic.signoff].flatMap((text) => blocksOf(text).map((b) => block(b))),
+    ...blocksOf(topic.nearby).map(linked),
+    ...[topic.moment, topic.links, topic.signoff].flatMap((text) => blocksOf(text).map((b) => block(b))),
   ].join('\n')
 }
 
@@ -259,8 +262,10 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, issues: Publi
   const by = page.author
     ? `<div class="by">${photo ? `<img src="${esc(`${base}/${photo}`)}" alt="" width="44" height="44">` : ''}<span><strong>${esc(page.author)}</strong>${page.role ? `<br>${esc(page.role)}` : ''}</span></div>`
     : ''
-  const take = issue.take ? `<aside class="take">${takeHead(view, issue)}${formatted(issue.take, { heading: 'h4', firstName: NO_NAME, base })}</aside>` : ''
-  const stories = issue.items.map((i, n) => `<section class="story" id="${storyId(n)}">${storyParts(view, i)}</section>`)
+  // The email links here too, and the site around it may have a header that stays in view
+  const take = issue.take ? `<aside class="take" id="${TAKE_ID}" style="scroll-margin-top:96px">${takeHead(view, issue)}${formatted(issue.take, { heading: 'h4', firstName: NO_NAME, base })}</aside>` : ''
+  const ids = partIds(issue.items)
+  const stories = issue.items.map((i, n) => `<section class="story" id="${esc(ids[n])}">${storyParts(view, i)}</section>`)
   const article = {
     '@context': 'https://schema.org',
     '@type': 'Article',
@@ -275,7 +280,7 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, issues: Publi
   }
   const body = `<article>${seriesOf(view, issue)}<p class="date">${issue.label ? `${esc(issue.label)}, ${date(issue.at)}` : `${a(base, name)}, ${dated(issue)}`}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}${correctionNote(issue)}
 ${issue.topic ? topicBody(view, issue.topic, take) : [take, ...stories].join('\n')}
-${issue.also.length > 0 ? `<section class="story" id="${ALSO}"><h2>Also worth knowing</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
+${issue.also.length > 0 ? `<section class="story" id="${ALSO_ID}"><h2>Also worth knowing</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
 <div class="end"><h2>Get the next one by email</h2>${signUp(view)}</div>
 ${others.length > 0 ? `<nav class="more" aria-label="More issues"><h2>More issues</h2><ul>${others.map((o) => `<li>${a(`${base}/${o.slug}`, o.headline)}</li>`).join('')}</ul>${hasArchive(issues) ? archiveLink(view) : ''}</nav>` : ''}</article>`
   return shell(

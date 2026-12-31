@@ -7,7 +7,7 @@ import { Note } from './note'
 export type Step = 'approve' | 'send' | 'schedule' | 'test' | 'refresh' | 'delete'
 
 /** The ways to send a draft that is waiting, each with its own last question */
-export function SendSteps({ step, setStep, act, version, readers, canSend, canTest, slot = null, behind, testBehind, near, yourEmail, children }: {
+export function SendSteps({ step, setStep, act, version, readers, canSend, canTest, slot = null, post = false, behind, testBehind, near, yourEmail, children }: {
   step: Step | null
   setStep: (step: Step | null) => void
   act: Act
@@ -17,6 +17,8 @@ export function SendSteps({ step, setStep, act, version, readers, canSend, canTe
   canTest: boolean
   /** The usual time, when there is one to approve it for */
   slot?: Date | null
+  /** Its blog post goes up at the same moment */
+  post?: boolean
   /** Said when the draft goes without the latest changes */
   behind?: string
   testBehind?: string
@@ -31,6 +33,7 @@ export function SendSteps({ step, setStep, act, version, readers, canSend, canTe
   const [at, setAt] = useState('')
   const [now, setNow] = useState<Date | null>(null)
   const cancel = <button onClick={() => setStep(null)} disabled={busy} className={SECONDARY}>Cancel</button>
+  const what = post ? 'Publish the blog post and send the email to' : 'Send this newsletter to'
   const warn = (time: Date | null) => {
     const text = time && !Number.isNaN(time.getTime()) ? near(time) : null
     return text && <p role="status" className="mt-2 rounded-lg bg-sig-high/10 px-3 py-2">{text}</p>
@@ -57,13 +60,13 @@ export function SendSteps({ step, setStep, act, version, readers, canSend, canTe
         </div>
       )}
       {step === 'approve' && slot && (
-        <Ask question={<>Send this newsletter to {people(readers)} on {sendLabel(slot)}?{behind}{warn(slot)}</>}>
+        <Ask question={<>{what} {people(readers)} on {sendLabel(slot)}?{behind}{warn(slot)}</>}>
           <button onClick={() => act.run('send', { action: 'send', version, at: slot.toISOString() }, 'Approved.')} disabled={busy || !canSend} className={PRIMARY}>{busy && doing === 'send' ? 'Approving\u2026' : 'Approve'}</button>
           {cancel}
         </Ask>
       )}
       {step === 'send' && (
-        <Ask question={<>Send this newsletter to {people(readers)} now? You can&apos;t undo it.{behind}{warn(now)}</>}>
+        <Ask question={<>{what} {people(readers)} now? You can&apos;t undo it.{behind}{warn(now)}</>}>
           <button onClick={() => act.run('send', { action: 'send', version }, 'Sent.')} disabled={busy || !canSend} className={PRIMARY}>{busy && doing === 'send' ? 'Sending\u2026' : `Send to ${people(readers)}`}</button>
           {cancel}
         </Ask>
@@ -90,7 +93,7 @@ export function SendSteps({ step, setStep, act, version, readers, canSend, canTe
             <label className="block">
               Send a test to
               <input value={testTo} onChange={(e) => setTestTo(e.target.value)} className={`${FIELD} mt-1 block w-full`} />
-              <span className="mt-1 block text-xs text-dim">Only these addresses get it, up to 5. Separate them with commas.{testBehind}</span>
+              <span className="mt-1 block text-xs text-dim">Only these addresses get it, up to 5. Separate them with commas.{post && ' Links to the blog post work once that is published.'}{testBehind}</span>
             </label>
           }
         >

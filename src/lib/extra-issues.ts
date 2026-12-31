@@ -1,22 +1,22 @@
 import { createHash } from 'node:crypto'
-import { allExtras, addExtra, changeExtra, dropExtra, getExtra, type ExtraIssue } from './extra-store'
+import { allExtras, addExtra, asNewsletter, changeExtra, dropExtra, getExtra, type ExtraIssue } from './extra-store'
 import type { LoadedIssue } from './issue-file'
 import { dropEdit } from './last-edit'
 import { followBroadcast, matchSent } from './issues'
 import type { LLMProvider } from './llm/provider'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import {
-  NewsletterError, REPLACED_ISSUE, broadcastName, broadcastOf, call, connect, draftView, ensureSegment, find, fromFile, isSettled, lastSignoff, publishSent, sendApproved, sendTest, signer, updatePage, voice, withPicture, withSeries, withWords,
+  NewsletterError, REPLACED_ISSUE, broadcastName, broadcastOf, call, connect, draftView, ensureSegment, find, fromFile, isSettled, lastSignoff, sendApproved, sendTest, signer, updatePage, voice, withPicture, withSeries, withWords,
   type Broadcast, type PictureChange, type Review,
 } from './newsletter'
-import { dropIssue, getSavedIssue, saveIssue, type SavedIssue } from './page-store'
+import { dropIssue, forgetPage, getSavedIssue, saveIssue, type SavedIssue } from './page-store'
 import { quarterLabel, type Quarter } from './quarter'
 import { topicPicture, type StoryPicture } from './story-pictures'
 import type { TopicIssue, TopicWords } from './topic-issue'
 import { TopicError, writeTopicIssue, type Voice } from './topic-writer'
 import { writeTrendsIssue } from './trend-issue'
 import { getReport } from './trends'
-import { buildExtraLetter, getEmailDesign } from './weekly-email'
+import { buildExtraLetter, getEmailDesign, pageOf } from './weekly-email'
 
 /**
  * Issues beside the weekly one. They go to the same list, with the same steps:
@@ -28,8 +28,10 @@ const SETTLED = "This issue has already been sent or scheduled, so it can't be c
 const UNWRITTEN = 'Write a subject line and a story first.'
 
 /** Everything readers would notice, so a draft from before a change can be told apart */
-const versionFor = ({ label, issue }: ExtraIssue, { take, takeHeading, by }: SavedIssue) =>
-  createHash('sha256').update(JSON.stringify([label, issue?.savedAt, take, takeHeading, by?.id])).digest('hex')
+async function versionFor({ id, label, issue }: ExtraIssue, { take, takeHeading, by }: SavedIssue): Promise<string> {
+  const address = isWritten(issue) ? await pageOf(id, asNewsletter(issue)) : null
+  return createHash('sha256').update(JSON.stringify([label, issue?.savedAt, take, takeHeading, by?.id, ...(address ? [address] : [])])).digest('hex')
+}
 
 const isWritten = (issue: TopicIssue | null): issue is TopicIssue => Boolean(issue?.headline && issue.story)
 
@@ -82,14 +84,15 @@ export async function draftExtra(id: string, origin: string): Promise<void> {
   if (isOut(extra, existing)) throw new NewsletterError(SETTLED)
   const letter = await buildExtraLetter(extra, extra.issue, origin)
   const content = await broadcastOf(letter, connection, await ensureSegment(resend))
-  const version = versionFor(extra, saved)
+  const version = await versionFor(extra, saved)
+  const { address } = letter
   // Resend doesn't change one that was cancelled
   if (existing?.status === 'draft') {
     await call(() => resend.broadcasts.update(existing.id, content))
-    await changeExtra(id, (now) => ({ ...now, version, approvedAt: undefined, goesAt: undefined }))
+    await changeExtra(id, (now) => ({ ...now, version, address, approvedAt: undefined, goesAt: undefined }))
   } else {
     const made = await call(() => resend.broadcasts.create({ ...content, name: broadcastName(letter) }))
-    await changeExtra(id, (now) => ({ ...now, broadcastId: made.id, version, approvedAt: undefined, goesAt: undefined }))
+    await changeExtra(id, (now) => ({ ...now, broadcastId: made.id, version, address, approvedAt: undefined, goesAt: undefined }))
   }
 }
 
@@ -147,6 +150,7 @@ async function writeInto(id: string, origin: string, write: (known: Voice, provi
     // Writing takes a few minutes, and it may have gone out meanwhile
     await open(id)
     await saveContent(id, before?.savedAt ?? null, { ...issue, series: before?.series, moment: before?.moment ?? '', signoff })
+    await forgetPage(id)
   } catch (error) {
     if (error instanceof TopicError) throw new NewsletterError(error.message)
     throw error
@@ -159,6 +163,7 @@ export async function loadExtra(id: string, loaded: LoadedIssue, userId: string,
   const { issue: before } = await open(id)
   const { issue, take, takeHeading, by } = await fromFile(loaded, userId)
   await saveContent(id, before?.savedAt ?? null, issue)
+  await forgetPage(id)
   if (take) await saveIssue(id, { ...(await getSavedIssue(id)), take, takeHeading, by })
   await tryDraft(id, origin)
 }
@@ -208,12 +213,11 @@ export async function approveExtra(id: string, version: string, at?: string): Pr
   const { resend } = await connect()
   const behind = async () => {
     const [now, saved] = await Promise.all([getExtra(id), getSavedIssue(id)])
-    return !now || now.version !== versionFor(now, saved)
+    return !now || now.version !== (await versionFor(now, saved))
   }
-  await sendApproved(resend, await broadcastFor(extra), version, behind, at)
+  await sendApproved(resend, await broadcastFor(extra), version, behind, { id, leads: Boolean(extra.address), at })
   // It is on its way, whatever happens to the record of it
   await updatePage(() => changeExtra(id, (now) => ({ ...now, approvedAt: new Date().toISOString(), goesAt: at })))
-  await publishSent(id, at)
 }
 
 /** Deletes one that hasn't been sent, with its take and its draft in Resend */
@@ -315,8 +319,8 @@ export async function viewExtra(id: string, listId: string | null): Promise<Extr
     label,
     issue: issue && { ...issue, ...(picture ? { picture } : {}) },
     written: isWritten(issue),
-    draft: broadcast && draftView(broadcast, listId, saved),
-    behind: broadcast?.status !== 'draft' || extra.version !== versionFor(extra, saved),
+    draft: broadcast && draftView(broadcast, listId, saved, extra.address),
+    behind: broadcast?.status !== 'draft' || extra.version !== (await versionFor(extra, saved)),
     out: isOut(extra, broadcast),
     take: { take: saved.take ?? '', takeHeading: saved.takeHeading ?? '', takeBy: saved.by ? { id: saved.by.id, name: saved.by.name } : null },
   }

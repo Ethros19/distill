@@ -118,6 +118,15 @@ describe('renderSignals', () => {
 })
 
 describe('renderNewsletter', () => {
+  it('leads to the web page with a line for each story, and leaves the stories there', () => {
+    const address = 'https://acme.example/news/prices'
+    const html = renderNewsletter({ ...newsletter, address }, design(), brand)
+    for (const text of [`href="${address}"`, `href="${address}#story-prices-go-up"`, `href="${address}#story-second-story"`, `href="${address}#also"`, 'Prices go up', 'Second story']) expect(html).toContain(text)
+    for (const text of ['It happened.', 'You may pay more.', 'A small fact.', 'news.example']) expect(html).not.toContain(text)
+    // Without a page it has everything
+    expect(renderNewsletter({ ...newsletter, address: null }, design(), brand)).toContain('It happened.')
+  })
+
   it('shows a face beside a personal take, and nothing in its place without one', () => {
     const take = { title: "Bo's take", text: 'Mine.', name: 'Bo <Li>' }
     const html = renderNewsletter({ ...newsletter, take: { ...take, photo: 'https://d.example/headshot/x' } }, design(), brand)
