@@ -7,8 +7,8 @@ const PAGES = [
   { href: '/dashboard/publish', label: 'Newsletter' },
   { href: '/dashboard/publish/linkedin', label: 'LinkedIn' },
   { href: '/dashboard/publish/web-page', label: 'Web page' },
-  { href: '/dashboard/publish/tone', label: 'Tone' },
   { href: '/dashboard/publish/paper', label: 'Daily paper' },
+  { href: '/dashboard/publish/tone', label: 'Tone' },
 ]
 
 /** The pages inside Publish */
