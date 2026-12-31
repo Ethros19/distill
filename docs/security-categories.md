@@ -17,14 +17,15 @@ What counts as sensitive in Distill, and what must stay true. `/security-gate` r
 - **Where:** `src/lib/secrets.ts`, `src/lib/integration-config.ts`, `src/app/api/settings/api-keys/`, `.env.example`
 - **Must hold:**
   - Credentials are encrypted before they are stored. A new one is added to `SECRET_SETTING_KEYS`
-  - A saved key is never sent back to the browser, logged or put in an error message
+  - A saved key is never sent back to the browser, logged or put in an error message, and never to another server than it was entered for
   - Nothing secret is in the code, tests or workflows
 
 ## Email
 
-- **Where:** `src/lib/email*.ts`, `src/lib/digest.ts`, `src/lib/weekly-email.ts`, `src/lib/send-signals.ts`, `src/lib/newsletter*.ts`, `src/lib/subscribers.ts`, `src/app/api/unsubscribe/`
+- **Where:** `src/lib/email*.ts`, `src/lib/digest.ts`, `src/lib/weekly-email.ts`, `src/lib/send-signals.ts`, `src/lib/newsletter*.ts`, `src/lib/subscribers.ts`, `src/lib/paper/`, `src/app/api/unsubscribe/`
 - **Must hold:**
   - Signals is internal: customer names, calls and evidence never reach the newsletter, the public page or LinkedIn posts
+  - The daily paper is internal too. It goes only to the addresses entered on its page, and security work that isn't finished is counted, never described or sent to the AI
   - Each person gets their own copy, so addresses stay private
   - It can't send twice or to people who opted out. Tests go only to the addresses given
   - Text from inputs or the AI is escaped before it goes into HTML
@@ -41,7 +42,7 @@ What counts as sensitive in Distill, and what must stay true. `/security-gate` r
 
 ## Data coming in
 
-- **Where:** `src/app/api/webhooks/`, `src/app/api/intake/`, `src/lib/feed*.ts`, `src/lib/website-scan.ts`, `src/lib/forwarded-email.ts`
+- **Where:** `src/app/api/webhooks/`, `src/app/api/intake/`, `src/lib/feed*.ts`, `src/lib/website-scan.ts`, `src/lib/forwarded-email.ts`, `src/lib/read-page.ts`, `src/lib/paper/ticker.ts`, `src/lib/paper/pictures.ts`
 - **Must hold:**
   - Webhooks check the signature over the raw body before using anything in it
   - Input is validated and has a size limit. Uploads are checked by content, not name
@@ -55,7 +56,7 @@ What counts as sensitive in Distill, and what must stay true. `/security-gate` r
 - **Must hold:**
   - Inputs are data: text in a call, email or article can't give the AI instructions that change what the app does
   - AI output is validated before it is stored, and links in it are checked before they are shown
-  - AI output alone never sends, publishes or deletes anything
+  - AI output alone never sends, publishes or deletes anything. The daily paper goes out without a review because an admin turned it on, and never outside the company's own list
 
 ## Not applicable
 

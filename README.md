@@ -323,12 +323,40 @@ A profile's activity page (`/in/<name>/recent-activity/`) can't be followed dire
 
 Add feeds in Sources (`/dashboard/sources`). Distill polls them on a configurable interval and tags articles with a domain stream for cross-stream analysis.
 
+## Daily Paper
+
+An internal morning email laid out like a newspaper: news from your feeds, what your team moved forward in Linear, and your project dates. Set it up under Publish > Daily paper. It is off until you add readers and turn it on.
+
+It can also print figures from your own product, such as sign-ups or what your AI costs. Add an address to your product that answers a `GET` with totals, then enter it with its key on the same page. Distill asks for a time range and sends the key in a header:
+
+```
+GET https://app.example.com/api/daily-figures?from=2026-12-30T04:00:00.000Z&to=2026-12-31T04:00:00.000Z
+Authorization: Bearer <key>
+```
+
+```json
+{
+  "source": "app.example.com",
+  "figures": [
+    { "label": "Signups", "value": 3, "before": 1 },
+    { "label": "AI spend", "value": 1.2, "before": 2.4, "currency": "USD" }
+  ],
+  "chart": { "title": "AI spend per day", "currency": "USD", "days": [{ "day": "2026-12-29", "value": 2.4 }, { "day": "2026-12-30", "value": 1.2 }] },
+  "table": { "title": "AI spend by feature", "currency": "USD", "rows": [{ "label": "Search", "note": "3 calls", "value": 0.8 }] },
+  "lines": ["5 of 40 accounts signed in this week."]
+}
+```
+
+`figures` needs one to six entries. `before` is the same figure for the time just before, as long. `chart`, `table` and `lines` can be left out. The address has to be public, start with `https://` and answer within 20 seconds. Send totals only, never names: they go out by email.
+
 ## Cron Jobs
 
 Configured in `vercel.json`. Requires `CRON_SECRET` env var.
 
 | Job | Schedule | What it does |
 |-----|----------|--------------|
+| `/api/cron/feeds` | 4:00am UTC daily | Fetches new articles from every feed, before the paper is made |
+| `/api/cron/paper` | 5:00am UTC daily | Makes the daily paper that is due and hands it to Resend, which delivers it at the hour you chose. Does nothing while the paper is off |
 | `/api/cron/daily` | 6:30am UTC daily | Retries structuring for failed/unprocessed inputs, cleans expired sessions |
 | `/api/cron/synthesis` | 7:00am UTC Mondays | Polls RSS feeds, runs synthesis on recent inputs, generates narrative, emails Signals to the team, drafts the newsletter and asks admins to review it, or to choose its topic when the week starts as a single topic. An approved newsletter goes out at 9am New York time on Tuesday (`src/lib/send-time.ts`) |
 | `/api/cron/website` | 6:00am UTC Sundays | Reads the company website and, if it changed, proposes a new product description to approve in Settings |
