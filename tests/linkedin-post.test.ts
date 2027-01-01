@@ -27,7 +27,7 @@ vi.mock('@/lib/db', () => ({
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme', productContext: 'SECRET ROADMAP' }) }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({ generateText }) }))
 vi.mock('@/lib/product-pages', () => ({ helpPages }))
-const rhythm = vi.hoisted(() => ({ every: 1, start: '', postDays: [] as number[], series: [] as object[] }))
+const rhythm = vi.hoisted(() => ({ every: 1, start: '', postDays: [] as number[], series: [] as object[], theme: false, points: null as number | null }))
 vi.mock('@/lib/weekly-email', () => ({ publicLinks, getEmailLogo, getEmailDesign: async () => ({ look: { color: '#4f46e5', logo: true }, newsletter: { ...rhythm, socials: { linkedin: '' } } }) }))
 vi.mock('@/lib/who-to-tag', async (original) => ({ ...(await original<object>()), findTags }))
 
@@ -230,7 +230,7 @@ describe('LinkedIn post', () => {
 
   describe('three a week, for an issue every 2 weeks', () => {
     beforeEach(() => void Object.assign(rhythm, { every: 2, start: '2027-01-04', postDays: [2, 3, 4] }))
-    afterEach(() => void Object.assign(rhythm, { every: 1, start: '', postDays: [] }))
+    afterEach(() => void Object.assign(rhythm, { every: 1, start: '', postDays: [], theme: false, points: null }))
     const answer = (story: number, text: string) => generateText.mockResolvedValueOnce(JSON.stringify({ stories: [story], paragraphs: [text], image }))
     const written = async () => (await getLinkedInPosts('ethan')).plan.map(({ posts }) => posts.me?.text ?? null)
 
@@ -268,6 +268,24 @@ describe('LinkedIn post', () => {
       // Two points for six days: each is told from another side
       issue.story = '## One\n\nA\n\n## Two\n\nB'
       expect((await getLinkedInPosts('ethan')).plan.map((p) => p.suggested)).toEqual([1, 2, 1, 2, 1, 2])
+    })
+
+    it('has as many posts as someone chose points, with no day for those after the last one', async () => {
+      const days = async () => (await getLinkedInPosts('ethan')).plan.map(({ date }) => date?.slice(8, 10) ?? null)
+      Object.assign(rhythm, { theme: true, points: 4 })
+      // A survey has no points
+      expect(await days()).toHaveLength(6)
+      const theme = run('run-1')
+      Object.assign(theme.overview.newsletter, { format: 'topic', issue: { headline: 'H', intro: '', story: '## One\n\nA\n\n## Two\n\nB', nearby: '', moment: '', market: ['a'], sources: [], writtenAt: 'w' } })
+      runs.splice(0, 1, theme)
+      expect(await days()).toEqual(['05', '06', '07', '12'])
+      rhythm.points = 8
+      expect(await days()).toEqual(['05', '06', '07', '12', '13', '14', null, null])
+      // Fewer never hide one that was written
+      answer(1, 'Third')
+      await writeLinkedInPost('ethan', 'me', undefined, 2)
+      rhythm.points = 1
+      expect(await written()).toEqual([null, null, 'Third'])
     })
 
     it('can be put in another order, and each post moves with its point', async () => {

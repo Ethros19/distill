@@ -186,10 +186,11 @@ function pointsFor(titles: string[], order: string[], posts: number): number[] {
   return kept.map((point, n) => point || left.shift() || chosen[n] || (n % titles.length) + 1)
 }
 
-/** How many posts there are, with the day for each. Those that were written stay when there are fewer days. */
-function daysOf(at: Date, newsletter: EmailDesign['newsletter'], saved: Saved | null): (Date | null)[] {
+/** How many posts there are, with the day for each, or null for more than there are days. Those that were written stay when there are fewer. */
+function daysOf({ at, newsletter: written }: Latest, newsletter: EmailDesign['newsletter'], saved: Saved | null): (Date | null)[] {
   const dates = postDates(at, newsletter.postDays, newsletter)
-  return Array.from({ length: Math.max(1, dates.length, slotsOf(saved).length) }, (_, n) => dates[n] ?? null)
+  const posts = isTopicWeek(written) && newsletter.theme && newsletter.points ? newsletter.points : dates.length
+  return Array.from({ length: Math.max(1, posts, slotsOf(saved).length) }, (_, n) => dates[n] ?? null)
 }
 
 /** Someone can add, move or rename points after a post was written, so it is found by its point's name. 0 when that name is gone. */
@@ -236,7 +237,7 @@ export async function getLinkedInPosts(userId: string): Promise<LinkedInPosts> {
   const series = run && seriesOf(run.newsletter, design.newsletter.series)
   const stories = run ? storiesOf(run.newsletter) : []
   const suggested = current?.suggested
-  const days = run ? daysOf(run.at, design.newsletter, current) : [null]
+  const days = run ? daysOf(run, design.newsletter, current) : [null]
   const slots = slotsOf(current)
   const points = isTopicWeek(run?.newsletter)
   const takes = points ? pointsFor(stories.map((s) => s.title), current?.order ?? [], days.length) : []
@@ -325,7 +326,7 @@ export async function moveLinkedInPost(userId: string, synthesisId: string, from
   const [run, saved, { newsletter }] = await Promise.all([latest(), readSaved(userId), getEmailDesign()])
   if (!run || run.id !== synthesisId || !isTopicWeek(run.newsletter)) throw new LinkedInPostError('A newer newsletter has been written. Reload the page and try again.')
   const current = saved?.synthesisId === run.id ? saved : null
-  const count = daysOf(run.at, newsletter, current).length
+  const count = daysOf(run, newsletter, current).length
   if (from >= count || to >= count) throw new LinkedInPostError('Reload the page and try again.')
   const titles = storiesOf(run.newsletter).map((s) => s.title)
   const all = pointsFor(titles, current?.order ?? [], count).map((point, n) => ({ title: titles[point - 1], posts: slotsOf(current)[n] ?? {} }))

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { EDITIONS, EDITION_INFO, type Edition } from '@/lib/editions'
-import { FONTS, FONT_NAMES, SOCIALS, pointsPerIssue, type EmailDesign, type Font } from '@/lib/email-design'
+import { FONTS, FONT_NAMES, POINTS_MAX, SOCIALS, pointsPerIssue, type EmailDesign, type Font } from '@/lib/email-design'
 import { SEND_TIME, isIssueWeek, startChoices } from '@/lib/send-time'
 import { ScreenSwitch } from '../../components/screen-frame'
 import { SeriesSettings } from './series-settings'
@@ -47,6 +47,14 @@ async function send<T>(url: string, method: string, body: unknown, signal?: Abor
   return data
 }
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.')
+
+/** What the number of points means for LinkedIn */
+function pointsHint({ points, postDays, every }: EmailDesign['newsletter']): string {
+  const kept = 'The number of posts changes at once, and the number of points from the next article Distill writes.'
+  if (!points) return `Follows the days you post on LinkedIn, under Timing. ${kept}`
+  const extra = Math.max(0, points - postDays.length * every)
+  return `Each article also gets ${points === 1 ? '1 LinkedIn post' : `${points} LinkedIn posts`}.${extra > 0 ? ` You post on fewer days than that, so ${extra} ${extra === 1 ? 'has' : 'have'} no set day. Add days under Timing to change that.` : ''} ${kept}`
+}
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -281,7 +289,7 @@ export function EmailSettings({
                     )
                   })}
                 </div>
-                <p className="mt-1 text-xs text-muted">{newsletter.postDays.length === 0 ? 'One post for each newsletter, on any day.' : `${newsletter.postDays.length} a week, so ${newsletter.postDays.length * newsletter.every} for each newsletter.`} Distill writes them when you ask, and you post them yourself.</p>
+                <p className="mt-1 text-xs text-muted">{newsletter.postDays.length === 0 ? (newsletter.theme && newsletter.points ? 'No set days, so post whenever you like.' : 'One post for each newsletter, on any day.') : `${newsletter.postDays.length} a week, so ${newsletter.postDays.length * newsletter.every}${newsletter.theme && newsletter.points ? ' days' : ''} for each newsletter.`} Distill writes them when you ask, and you post them yourself.</p>
               </fieldset>
             </Card>
             <Card title="Format">
@@ -291,15 +299,23 @@ export function EmailSettings({
                   <option value="survey">A survey of the news</option>
                 </select>
               </Field>
-              <Field label="An article is" hint={newsletter.theme ? 'Each LinkedIn post takes one of the points. How many there are follows the days you post, under Timing.' : 'One person or company, and what happened to them.'}>
+              <Field label="An article is" hint={newsletter.theme ? 'Each point is a section of the article, and a LinkedIn post.' : 'One person or company, and what happened to them.'}>
                 <select value={newsletter.theme ? 'theme' : 'story'} onChange={(e) => setNewsletter({ theme: e.target.value === 'theme' })} className={FIELD}>
                   <option value="story">One real story</option>
-                  <option value="theme">One theme, in {pointsPerIssue({ ...newsletter, theme: true })} points</option>
+                  <option value="theme">One theme, in points</option>
                 </select>
               </Field>
-              <Field label="The email has" hint={newsletter.email === 'short' ? 'It opens the article, lists its points and leads to it on your web page. While that is off, the email has the whole article.' : 'Readers get everything in the email. If your web page is on, the article is there too.'}>
+              {newsletter.theme && (
+                <Field label="Points in each article" hint={pointsHint(newsletter)}>
+                  <select value={newsletter.points ?? ''} onChange={(e) => setNewsletter({ points: Number(e.target.value) || null })} className={FIELD}>
+                    <option value="">One for each LinkedIn day ({pointsPerIssue({ ...newsletter, points: null })})</option>
+                    {Array.from({ length: POINTS_MAX }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+                  </select>
+                </Field>
+              )}
+              <Field label="The email has" hint={newsletter.email === 'short' ? 'It opens the article, lists its points and leads to it on your web page. What comes after the story is in the email too, with its pictures. While that is off, the email has the whole article.' : 'Readers get everything in the email. If your web page is on, the article is there too.'}>
                 <select value={newsletter.email} onChange={(e) => setNewsletter({ email: e.target.value as EmailDesign['newsletter']['email'] })} className={FIELD}>
-                  <option value="short">The opening, and a link to the article</option>
+                  <option value="short">The opening, and links to the story</option>
                   <option value="whole">The whole article</option>
                 </select>
               </Field>

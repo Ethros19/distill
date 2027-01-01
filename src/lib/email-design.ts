@@ -43,6 +43,9 @@ export const FONTS = {
 export type Font = keyof typeof FONTS
 export const FONT_NAMES = Object.keys(FONTS) as [Font, ...Font[]]
 
+/** The most points an article can be asked to make */
+export const POINTS_MAX = 10
+
 export const EmailDesignSchema = z.object({
   look: z
     .object({
@@ -72,13 +75,15 @@ export const EmailDesignSchema = z.object({
       postDays: z.array(z.number().int().min(0).max(6)).max(7).default([2, 3, 4]).transform((days) => [...new Set(days)].sort()),
       /** A single topic makes one theme's points, one for each LinkedIn post, in place of telling one story */
       theme: z.boolean().default(false),
+      /** How many points a theme makes, which is also how many LinkedIn posts it gets. null: one for each day to post. */
+      points: z.number().int().min(1).max(POINTS_MAX).nullable().default(null),
       /** What each issue starts as: one story in depth, or several in short. It can be changed for any issue. */
       format: z.enum(FORMATS).default('topic'),
       /** How many whole issues Distill writes for a person to choose from, each on a topic of its own. Only for a single topic. */
       choices: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
       /** The kinds of issue, which take turns. Empty for a company that doesn't have any. */
       series: z.array(SeriesSchema).max(SERIES_MAX).default([]),
-      /** short: the opening and a line for each point, leading to the issue on the web page. While that page is off, every email holds the whole issue. */
+      /** short: the opening and a line for each point, leading to the issue on the web page, then what comes after the story. While that page is off, every email holds the whole issue. */
       email: z.enum(['short', 'whole']).default('short'),
       stories: z.number().int().min(1).max(10).default(6),
       why: on,
@@ -131,7 +136,12 @@ export function readDesign(saved: string | undefined): EmailDesign {
 /** What headlines are set in */
 export const headlineFont = ({ font, headlineFont }: Pick<EmailDesign['look'], 'font' | 'headlineFont'>) => FONTS[headlineFont ?? font]
 
-/** The points a single topic makes, one for each LinkedIn post until the next issue. 0 when it tells one story. */
-export const pointsPerIssue = ({ theme, postDays, every }: Pick<EmailDesign['newsletter'], 'theme' | 'postDays' | 'every'>): number =>
-  // Fewer don't make a theme, and more don't fit in an email
-  theme ? Math.min(8, Math.max(3, postDays.length * every)) : 0
+type Rhythm = Pick<EmailDesign['newsletter'], 'theme' | 'points' | 'postDays' | 'every'>
+
+/** The points a single topic makes, as someone chose or else one for each day to post on LinkedIn. 0 when it tells one story. */
+export const pointsPerIssue = ({ theme, points, postDays, every }: Rhythm): number =>
+  // Without a choice: fewer hardly make a theme, and more are a lot to read
+  theme ? (points ?? Math.min(8, Math.max(3, postDays.length * every))) : 0
+
+/** The LinkedIn posts for an article: one for each point when someone chose how many, or else one for each day to post */
+export const postsPerIssue = ({ theme, points, postDays, every }: Rhythm): number => (theme && points) || postDays.length * every

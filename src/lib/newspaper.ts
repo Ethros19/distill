@@ -68,10 +68,13 @@ export function paperKit({ look, newsletter: { pictureInk } }: EmailDesign, bran
   const marked = (html: string) => markFirst(html, company, marker)
   const bar = (html: string) => `<h2 style="margin:10px 0 18px;padding:11px 8px;background:${INK};color:${PAPER};text-align:center;font:bold 21px/1.2 ${SERIF};">${html}</h2>`
   /** The first letter large, as on a front page. A screen that reads aloud, or a name to mark, needs the word whole. A list or picture right after would run into it. */
-  const opened = (html: string) =>
-    html.replace(/^(<p [^>]*>)(\p{L})(?=([^<]*))/u, (all, tag: string, first: string, rest: string) =>
-      (company && (first + rest).startsWith(esc(company))) || /^<p (?:(?!<\/p>)[\s\S])*<\/p>(?!<p |$)/.test(html) ? all : `${tag}<span style="float:left;font:bold 58px/46px ${SERIF};padding:5px 7px 0 0;">${first}</span>`,
-    )
+  const opened = (html: string) => {
+    const [, tag, first, rest] = /^(<p [^>]*>)(\p{L})([^<]*)/u.exec(html) ?? []
+    if (!tag || (company && (first + rest).startsWith(esc(company))) || /^<p (?:(?!<\/p>)[\s\S])*<\/p>(?!<p |$)/.test(html)) return html
+    const after = html.slice(tag.length + first.length)
+    // The next paragraph starts under the letter, also when this one is a single line
+    return `${tag}<span style="float:left;font:bold 58px/46px ${SERIF};padding:5px 7px 0 0;">${first}</span>${after.replace('</p><p style="', '</p><p style="clear:both;')}`
+  }
   const text = `font:16px/1.55 ${SANS};color:${INK};`
   const p = (html: string, style = '') => `<p style="margin:0 0 12px;${text}${style}">${html}</p>`
   const typed = (words: string, style = '') => paragraphs(words).map((part) => p(lines(part), style)).join('')

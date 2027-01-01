@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { leadArticle } from '@/lib/article-store'
 import { listArticles, viewArticle } from '@/lib/articles'
 import { getCurrentAccess } from '@/lib/current-access'
+import { postsPerIssue } from '@/lib/email-design'
 import { changedOnPage, listIssues, pageAddress } from '@/lib/issues'
 import { isSettled, syncPage, topicIdeas } from '@/lib/newsletter'
 import { moveOldIssues } from '@/lib/old-issues'
@@ -63,7 +64,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
         address={address}
         leads={lead?.id === id}
         series={seriesOptions(design)}
-        posts={design.newsletter.postDays.length * design.newsletter.every}
+        posts={postsPerIssue(design.newsletter)}
         choices={choices}
         ideas={ideas}
         people={people}
