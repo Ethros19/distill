@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
     // Their addresses until January 2027
     return [
       { source: '/dashboard/people', destination: '/dashboard/users', permanent: true },
+      { source: '/dashboard/settings/email', destination: '/dashboard/settings/publish', permanent: true },
       { source: '/dashboard/settings/newsletter', destination: '/dashboard/publish/newsletter', permanent: true },
       { source: '/dashboard/publish/extra/:id', destination: '/dashboard/publish/web-page/:id', permanent: true },
       { source: '/dashboard/publish/extra', destination: '/dashboard/publish/web-page', permanent: true },

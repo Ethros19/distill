@@ -135,7 +135,7 @@ export function EmailReview({ review, lead, published, pageOn, off, articles, se
           </section>
           {picker}
         </div>
-        <Preview draft={draft} empty="The email will show here once its draft is made." refresh="This replaces the draft with the article and your email settings as they are now. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
+        <Preview draft={draft} empty="The email will show here once its draft is made." refresh="This replaces the draft with the article and your settings as they are now. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
       </div>
 
       {readersPanel}

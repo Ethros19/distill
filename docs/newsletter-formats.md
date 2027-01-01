@@ -20,13 +20,13 @@ An article can lead one newsletter. Once its email is scheduled or sent, only it
 
 To stop a scheduled email, cancel it in Resend, then open the newsletter in Distill. That also takes off an article that was to go up with it. A daily check does the same.
 
-While the web page is off, or when someone took the article off it, the email holds the whole article. To send the whole article every time, choose that under **Email settings > The email has**.
+While the web page is off, or when someone took the article off it, the email holds the whole article. To send the whole article every time, choose that under **Publish settings > The email has**.
 
 Send it from Distill, not from Resend. From Resend, the article goes up once the first reader follows the link, or with the next daily check.
 
 ### A survey in place of an article
 
-A newsletter can also tell several stories in short, without an article. Choose **Send a survey of the news instead** under Newsletter. **Email settings > Each newsletter starts as** says which one a new newsletter begins with.
+A newsletter can also tell several stories in short, without an article. Choose **Send a survey of the news instead** under Newsletter. **Publish settings > Each newsletter starts as** says which one a new newsletter begins with.
 
 | | Article | Survey |
 |---|---|---|
@@ -39,7 +39,7 @@ The survey is written for every newsletter either way, so it can still be chosen
 
 ## When it goes out
 
-**Email settings > Timing** says how often there is an issue: every week, or every 2 weeks. The weekly synthesis still runs each Monday and emails Signals to the team. In a week without an issue it leaves the newsletter alone, and the next issue covers that week's news too. The first issue after you change the timing covers one week.
+**Publish settings > Timing** says how often there is an issue: every week, or every 2 weeks. The weekly synthesis still runs each Monday and emails Signals to the team. In a week without an issue it leaves the newsletter alone, and the next issue covers that week's news too. The first issue after you change the timing covers one week.
 
 If the synthesis fails in a week with an issue, Distill writes no new articles that week. You can still write and send one yourself.
 
@@ -61,7 +61,7 @@ An empty part is left out of the email and the web page.
 
 ### One theme in points
 
-**Email settings > An article is** chooses between one real story and one theme in points. A theme has as many points as there are LinkedIn posts for a newsletter, from 3 to 8. Each point is a `##` heading that makes a claim, with a few sentences from an article behind it. The first LinkedIn post takes the first point, the second takes the second, and so on. With fewer points than posts they start again from the first.
+**Publish settings > An article is** chooses between one real story and one theme in points. A theme has one point for each day you post on LinkedIn until the next newsletter, from 3 to 8. To aim for another number, choose 1 to 10 under **Points in each article**: the article also gets that many LinkedIn posts, and those after the last posting day have no set day. Each point is a `##` heading that makes a claim, with a few sentences from an article behind it. The first LinkedIn post takes the first point, the second takes the second, and so on. With fewer points than posts they start again from the first.
 
 A post belongs to its point's heading. When you change that heading after the post was written, the post stays and the page says so.
 
@@ -80,7 +80,7 @@ A post belongs to its point's heading. When you change that heading after the po
 
 ## Series
 
-A company can have up to four kinds of article that take turns, such as Finance, News and Technology. Each has a name, an icon, a line on what belongs in it and, if you like, a colour of its own. Set them under **Email settings > Series**.
+A company can have up to four kinds of article that take turns, such as Finance, News and Technology. Each has a name, an icon, a line on what belongs in it and, if you like, a colour of its own. Set them under **Publish settings > Series**.
 
 - **Readers see** the icon and name above the headline in the email, on the web page and in its list of issues, and at the top of the pictures for LinkedIn. The LinkedIn pictures are in the series' colour unless someone picks another.
 - **Distill suggests** two ideas for each series, starting with the one whose turn it is: one that has never been used, then the one that waited longest. An idea that doesn't clearly fit its series is left out.
@@ -93,7 +93,7 @@ When the web page is on, each LinkedIn post says in one sentence that the whole 
 
 ## Articles that Distill writes by itself
 
-**Email settings > Articles Distill writes** makes Distill write two or three in each round, each on a theme of its own and from a different series, if there are any. They are written after the weekly run in a week with a newsletter, one every 10 minutes, and the people who can publish get an email when they are ready.
+**Publish settings > Articles Distill writes** makes Distill write two or three in each round, each on a theme of its own and from a different series, if there are any. They are written after the weekly run in a week with a newsletter, one every 10 minutes, and the people who can publish get an email when they are ready.
 
 They wait as drafts at the top of **Web page**. Publish the ones you like, and the others stay until you use or delete them. The first one leads the next newsletter, unless an article that someone chose is still waiting to, or this week's has gone out already.
 

@@ -225,7 +225,7 @@ export interface LinkedInPosts {
   /** What the cards are in, unless someone picks another: the series' own colour, or the company's */
   brandColor: string
   companyName: string | null
-  /** The company's page, when it is in the email settings */
+  /** The company's page, when it is in Publish settings */
   companyPage: string | null
 }
 

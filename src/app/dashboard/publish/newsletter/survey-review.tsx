@@ -138,7 +138,7 @@ export function SurveyReview({ review, rhythm, sends, pictures, week, last, arti
             {pictures && <StoriesPanel pictures={pictures} act={act} onUpdate={makeDraft} />}
           </div>
         )}
-        <Preview draft={draft} empty="Your draft will show here." refresh="This replaces the draft with the latest news and email settings. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
+        <Preview draft={draft} empty="Your draft will show here." refresh="This replaces the draft with the latest news and settings. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
       </div>
 
       <div className="max-w-3xl">

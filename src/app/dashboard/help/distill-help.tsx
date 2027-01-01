@@ -94,7 +94,7 @@ export function distillHelp(role: Role): HelpSection[] {
             rows={[
               [<To key="pc" href="/dashboard/product-context">Product Context</To>, 'What you make, who it is for, and what is available (✓) or planned (✗). Distill checks your website for changes and suggests updates. List documents you already have there too, so Distill links to them instead of asking you to write them again.'],
               [<To key="g" href="/dashboard/settings">General</To>, 'Your name and logo, the topics you follow (streams), and words and spelling to use everywhere.'],
-              [<To key="e" href="/dashboard/settings/email">Email settings</To>, 'What goes in each email, how it looks and how often the newsletter comes.'],
+              [<To key="e" href="/dashboard/settings/publish">Publish settings</To>, 'How articles are written, what goes in each email, how it all looks, and how often you send and post.'],
               [<To key="s" href="/dashboard/sources">Sources</To>, 'Where news and calls come from. Distill can recommend new ones, and Source doctor finds ones that stop working or go quiet, and looks for a new address for them.'],
               [<To key="a" href="/dashboard/accounts">Accounts</To>, 'Your customers and what they are worth to you. This is how signals are ranked by revenue.'],
               [<To key="i" href="/dashboard/inputs">Inputs</To>, 'Everything that has come in, item by item.'],

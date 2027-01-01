@@ -291,7 +291,7 @@ async function latestRun(): Promise<Synthesis> {
   return run
 }
 
-/** From the newest newsletter, with the email settings as they are now */
+/** From the newest newsletter, with Publish settings as they are now */
 export async function draftLatest(origin: string): Promise<void> {
   const run = await latestRun()
   const letter = (await buildLetters(run, origin)).newsletter
@@ -358,7 +358,7 @@ export async function rewriteLatest(origin: string): Promise<void> {
 }
 
 export interface StoryPictures {
-  /** Off in the email settings */
+  /** Off in Publish settings */
   on: boolean
   /** In the order of the email */
   stories: {
@@ -631,7 +631,7 @@ export function withWords(issue: TopicIssue, words: TopicWords): TopicIssue {
 
 /** The issue under another series, or none */
 export async function withSeries(issue: TopicIssue, series: string | null): Promise<TopicIssue> {
-  if (series && !(await seriesById(series))) throw new NewsletterError('That series was taken out of Email settings. Reload the page.')
+  if (series && !(await seriesById(series))) throw new NewsletterError('That series was taken out of Publish settings. Reload the page.')
   return { ...issue, series: series ?? undefined, savedAt: new Date().toISOString() }
 }
 
