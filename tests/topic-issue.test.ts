@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/db', () => ({ db: {} }))
-import { EmailDesignSchema, FONTS, FONT_NAMES, pointsPerIssue } from '@/lib/email-design'
+import { EmailDesignSchema, FONTS, FONT_NAMES, pointsPerIssue, postsPerIssue } from '@/lib/email-design'
 import { FIRST_NAME, renderNewsletter, type NewsletterContent } from '@/lib/digest'
 import { IssueFileSchema, LoadedIssueSchema, toIssueFile } from '@/lib/issue-file'
 import { renderForPasting, renderIssue, renderPage, type NewsView } from '@/lib/news-html'
 import { IssueEditSchema, PageSettingsSchema, applyEdit, type PublishedIssue } from '@/lib/newsletter-page'
+import { findForThemePrompt, suggestThemesPrompt, writeThemePrompt } from '@/lib/llm/topic-prompt'
 import { TopicWordsSchema, blocksOf, needsTopic, partIds, plainWords, pointsOf, type TopicIssue } from '@/lib/topic-issue'
 
 const words = {
@@ -54,6 +55,24 @@ describe('the parts of an issue', () => {
     expect(points({ every: 2, theme: true })).toBe(6)
     expect(points({ theme: true })).toBe(3)
     expect([points({ theme: true, postDays: [] }), points({ theme: true, every: 2, postDays: [0, 1, 2, 3, 4, 5, 6] })]).toEqual([3, 8])
+  })
+
+  it('has as many points, and posts, as someone chose', () => {
+    const counts = (newsletter: object) => {
+      const set = EmailDesignSchema.parse({ newsletter }).newsletter
+      return [pointsPerIssue(set), postsPerIssue(set)]
+    }
+    expect([1, 4, 10].map((points) => counts({ every: 2, theme: true, points }))).toEqual([[1, 1], [4, 4], [10, 10]])
+    expect(counts({ every: 2, theme: true })).toEqual([6, 6])
+    // One story makes no points, so its posts follow the days
+    expect(counts({ every: 2, points: 4 })).toEqual([0, 6])
+    for (const points of [0, 11, 2.5]) expect(EmailDesignSchema.safeParse({ newsletter: { points } }).success).toBe(false)
+  })
+
+  it('asks for the number of points in words that fit it', () => {
+    expect(writeThemePrompt(6)).toContain('6 points, each 50 to 90 words')
+    expect(writeThemePrompt(1)).toContain('One point, 200 to 350 words')
+    for (const prompt of [suggestThemesPrompt, findForThemePrompt, writeThemePrompt]) expect(prompt(1)).not.toMatch(/\b1 (different )?points?\b|fewer than 1/)
   })
 
   it('reads Markdown as the words a reader sees', () => {

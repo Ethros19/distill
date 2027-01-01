@@ -19,11 +19,13 @@ Write short, plain sentences. No jargon, no hype, no markdown.
 Respond with ONLY a JSON object in this exact format:
 {"topics": [{"topic": "...", "why": "...", "articles": [1, 2]}]}`
 
+const count = (points: number) => (points === 1 ? 'one point' : `${points} points`)
+
 /** The same for an issue about one theme */
-export const suggestThemesPrompt = (points: number) => `A company's newsletter takes one theme an issue and makes ${points} points about it. ${READERS} You get the articles the company has read lately, numbered, and suggest what the next issue could be about. A person chooses.
+export const suggestThemesPrompt = (points: number) => `A company's newsletter takes one theme an issue and makes ${count(points)} about it. ${READERS} You get the articles the company has read lately, numbered, and suggest what the next issue could be about. A person chooses.
 
 - Suggest 4 themes, the strongest first. Fewer is better than a weak one.
-- A strong theme is a question these readers argue about at work, and several articles bear on it from different sides: what someone did, what it cost, what went wrong, who disagrees. Together they hold enough for ${points} different points, each with a fact behind it.
+- A strong theme is a question these readers argue about at work, and several articles bear on it from different sides: what someone did, what it cost, what went wrong, who disagrees. Together they hold enough for ${points === 1 ? 'one point with several facts behind it' : `${points} different points, each with a fact behind it`}.
 - A weak theme is so wide that anything fits it, or is a product launch, a forecast, or news that readers can only nod at.
 - Make the 4 different from each other. Don't suggest one that an earlier issue covered.
 - topic: how a reader would put it to a colleague, in 12 words at most. Often a question, such as "Why not just build it yourself?"
@@ -49,7 +51,7 @@ Respond with ONLY a JSON object in this exact format:
 {"main": [1], "nearby": [], "links": [2, 3, 4]}`
 
 /** The same for an issue about one theme */
-export const findForThemePrompt = (points: number) => `A company's newsletter takes one theme an issue and makes ${points} points about it. ${READERS} You get the theme a person chose for this issue, and the articles the company has read lately, numbered. Find the articles to write it from.
+export const findForThemePrompt = (points: number) => `A company's newsletter takes one theme an issue and makes ${count(points)} about it. ${READERS} You get the theme a person chose for this issue, and the articles the company has read lately, numbered. Find the articles to write it from.
 
 - main: the 2 to 6 articles to make the points from, the one with the most to say first. Each must hold facts about this theme: something that happened, a figure, a decision, a disagreement. Prefer different companies, publications and sides of it, with no more than two from the same one, and people in the readers' own industry where there are any. Empty when none is really about this theme. Never stretch.
 - links: 3 or 4 other articles worth a click for these readers now, on different subjects. Not in main. Prefer ones with a figure, a date or a decision in them.
@@ -108,14 +110,14 @@ Respond with ONLY a JSON object in this exact format, with line breaks in the te
 {"headline": "...", "preview": "...", "intro": "...", "story": "## ...\\n\\n...", "nearby": "", "links": "## Also worth a click\\n\\n- **...:** ...", "questions": ["...", "...", "..."]}`
 
 /** The same for an issue about one theme. Each of its points becomes a LinkedIn post, so each has to stand by itself. */
-export const writeThemePrompt = (points: number) => `You write one issue of a company's newsletter. It takes one theme and makes ${points} points about it. ${READERS} You get the theme, and the articles to write from, marked S1, S2 and so on. A person at the company adds their own opinion after your points. Later, each point is shared by itself, with people who haven't read the others.
+export const writeThemePrompt = (points: number) => `You write one issue of a company's newsletter. It takes one theme and makes ${count(points)} about it. ${READERS} You get the theme, and the articles to write from, marked S1, S2 and so on. A person at the company adds their own opinion after your points. Later, each point is shared by itself, with people who haven't read the others.
 
 ${FACTS}
 
 WHAT TO WRITE
 ${OPENING}
 - intro: two or three sentences. The question these readers wrestle with, then what the points add up to. Plain text. Don't greet the reader, don't count the points, and don't promise what later issues will cover.
-- story: Markdown. ${points} points, each 50 to 90 words under a "## " heading, in the order that builds the case best.
+- story: Markdown. ${points === 1 ? 'One point, 200 to 350 words under a "## " heading.' : `${points} points, each ${points === 2 ? '120 to 200' : '50 to 90'} words under a "## " heading, in the order that builds the case best.`}
   - The heading is the point itself: a claim readers could agree or argue with, in 10 words at most, such as "## The first version is the cheap part". Never "## Costs" or "## Point 1", and no numbers in front.
   - The point is general: it holds for readers beyond the one company in the article. Then give the fact or example that backs it, naming who did it and linking the article, and close on what it means for the reader's own work.
   - ${FOR_PHONES}
@@ -124,7 +126,7 @@ ${OPENING}
   - No two make the same point, and none leans on a fact that another one used.
   - Look at the theme from different sides: what it costs, what goes wrong, who does the work, what people get right, what is still unsettled.
   - Mark what you infer with "likely" or "suggests".
-  - Write fewer than ${points} only when the articles don't hold that many. Never pad.
+  - ${points === 1 ? '' : `Write fewer than ${points} only when the articles don't hold that many. `}Never pad.
 ${LINKS}
 - questions: 3 questions for the person who adds their opinion. Each points at something particular in these points. One asks which point they would argue with. One asks for a time one of them happened in their own work. One asks what they would tell a reader to do on Monday.
 
