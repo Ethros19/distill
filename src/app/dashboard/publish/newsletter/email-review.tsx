@@ -20,7 +20,7 @@ import { useNewsletter } from './use-newsletter'
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 
 /** The next newsletter, which leads with an article. Its words are changed on the Web page tab. lead: null until someone chooses one. published: readers of the web page have it already. off: it was taken off the page, so its email has all of it. */
-export function EmailReview({ review, lead, published, off, post, articles, series, survey, rhythm, sends, name, yourEmail, readersOpen }: { review: Review; lead: EmailView | null; published: boolean; off: boolean; /** The blog post it leads to */ post: string | null; articles: Candidate[]; series: SeriesOption[]; survey: boolean; rhythm: Rhythm; sends: Send[]; /** What the newsletter is called */ name: string; yourEmail: string; readersOpen: boolean }) {
+export function EmailReview({ review, lead, published, pageOn, off, articles, series, survey, rhythm, sends, name, yourEmail, readersOpen }: { review: Review; lead: EmailView | null; published: boolean; /** The web page is on, so the email leads there */ pageOn: boolean; off: boolean; articles: Candidate[]; series: SeriesOption[]; survey: boolean; rhythm: Rhythm; sends: Send[]; /** What the newsletter is called */ name: string; yourEmail: string; readersOpen: boolean }) {
   const [step, setStep] = useState<Step | null>(null)
   const [label, setLabel] = useKept(`label:${lead?.id}:${lead?.label}`, lead?.label ?? '')
   /** The usual time in a week with a newsletter */
@@ -110,7 +110,7 @@ export function EmailReview({ review, lead, published, off, post, articles, seri
                 {published ? 'It is on your web page, and the email leads readers there.'
                   : lead.out ? ''
                   : off ? 'You took it off your web page, so the email has the whole article.'
-                  : post !== null ? 'It is published on your web page when this email goes out, unless you publish it first.'
+                  : pageOn ? 'It is published on your web page when this email goes out, unless you publish it first.'
                   : 'Your web page is off, so the email has the whole article.'}
               </p>
               <Link href={`/dashboard/publish/web-page/${lead.id}`} className={`inline-block ${LINK}`}>{lead.out ? 'Open the article' : 'Edit or publish the article'}</Link>
@@ -135,7 +135,7 @@ export function EmailReview({ review, lead, published, off, post, articles, seri
           </section>
           {picker}
         </div>
-        <Preview draft={draft} post={post} empty="The email will show here once its draft is made." refresh="This replaces the draft with the article and your email settings as they are now. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
+        <Preview draft={draft} empty="The email will show here once its draft is made." refresh="This replaces the draft with the article and your email settings as they are now. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
       </div>
 
       {readersPanel}

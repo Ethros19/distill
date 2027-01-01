@@ -6,7 +6,7 @@ vi.mock('@/lib/db', () => ({ db: {} }))
 import { FIRST_NAME, UNSUBSCRIBE, renderNewsletter, type NewsletterContent } from '@/lib/digest'
 import { EmailDesignSchema } from '@/lib/email-design'
 import { asNewsletter } from '@/lib/article-store'
-import { printWhole } from '@/lib/paper/pictures'
+import { inTones, printWhole } from '@/lib/paper/pictures'
 import { printed } from '@/lib/print-response'
 import type { TopicIssue } from '@/lib/topic-issue'
 
@@ -47,7 +47,7 @@ describe('a newsletter that looks like a newspaper', () => {
 
   it('prints pictures in dots, but not a screen of the product', () => {
     const page = html({ take: { title: 'My take', text: 'x', photo: 'https://d.example/headshot/x' } })
-    expect([...page.matchAll(/src="([^"]+)"/g)].map(([, src]) => src)).toEqual(['https://d.example/icon', `https://d.example/product-picture/${id}/print`, 'https://d.example/headshot/x/print', `https://d.example/product-picture/${id}/print`])
+    expect([...page.matchAll(/src="([^"]+)"/g)].map(([, src]) => src)).toEqual(['https://d.example/icon', `https://d.example/product-picture/${id}/tones`, 'https://d.example/headshot/x/print', `https://d.example/product-picture/${id}/tones`])
     const story = { title: 'One', what: 'W', why: 'Y', help: 'H', market: [] }
     const survey = html({ newsletter: { headline: 'H', intro: 'I', items: [story], also: [{ text: 'A fact.', market: [] }] }, extras: [{ page: 'https://acme.example/p', picture: { kind: 'product', src: 'https://d.example/screen', alt: 's' } }] })
     expect(survey).toContain('src="https://d.example/screen"')
@@ -118,6 +118,17 @@ describe('a picture in dots', () => {
     const colours = new Set<string>()
     for (let at = 0; at < data.length; at += 3) colours.add(data.subarray(at, at + 3).toString('hex'))
     expect([...colours].every((c) => ['1b1a17', 'fbf8ef'].includes(c))).toBe(true)
+  })
+
+  it('can have smooth tones in place of dots, so that words stay sharp', async () => {
+    const bars = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect width="300" height="100" fill="#fff"/><rect width="100" height="100" fill="#000"/><rect x="100" width="100" height="100" fill="#808080"/></svg>')
+    const { data, info } = await sharp(await inTones(bars)).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    expect([info.width, info.height]).toEqual([300, 100])
+    const at = (x: number) => data.subarray((50 * 300 + x) * 3, (50 * 300 + x) * 3 + 3).toString('hex')
+    expect([at(50), at(250)]).toEqual(['1b1a17', 'fbf8ef'])
+    // One even grey, where dots would be black beside cream
+    expect(new Set([120, 130, 141, 152, 163].map(at)).size).toBe(1)
+    expect(at(150)).not.toBe(at(50))
   })
 
   it('never grows without end', async () => {

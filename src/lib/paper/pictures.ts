@@ -41,8 +41,24 @@ const TONES = Array.from({ length: 256 }, (_, v) => contrast(v / 255))
 export const newsprint = (source: Buffer, size: Size, position: 'attention' | 'centre' = 'centre'): Promise<Buffer> =>
   inDots(source, { ...SIZES[size], fit: 'cover', position })
 
-/** The same without cropping, for a picture that a person chose or that has words in it */
+/** The same without cropping, for a headshot or a picture that a person chose for the daily paper */
 export const printWhole = (source: Buffer): Promise<Buffer> => inDots(source, { width: SIZES.lead.width, height: 2 * SIZES.lead.width, fit: 'inside' })
+
+/** In the same ink, but with smooth tones, so that words in the picture stay sharp. For a picture that someone chose. */
+export async function inTones(source: Buffer): Promise<Buffer> {
+  const { data, info: { width, height } } = await sharp(source, { limitInputPixels: MAX_PIXELS })
+    .rotate()
+    .flatten({ background: '#ffffff' })
+    .resize({ width: SIZES.lead.width, height: 2 * SIZES.lead.width, fit: 'inside', withoutEnlargement: true })
+    .greyscale()
+    .normalise()
+    .extractChannel(0)
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const pixels = Buffer.alloc(data.length * 3)
+  data.forEach((v, at) => pixels.set(ink.map((dark, i) => Math.round(dark + ((paper[i] - dark) * v) / 255)), at * 3))
+  return sharp(pixels, { raw: { width, height, channels: 3 } }).png({ palette: true, colours: 64, dither: 0, compressionLevel: 9 }).toBuffer()
+}
 
 async function inDots(source: Buffer, size: ResizeOptions): Promise<Buffer> {
   const { data, info: { width, height } } = await sharp(source, { limitInputPixels: MAX_PIXELS })

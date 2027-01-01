@@ -16,6 +16,7 @@ An article can lead one newsletter. Once its email is scheduled or sent, only it
 - **If the article isn't published yet, both go out at the same moment.** When you approve the email, Distill first puts the article in place for that time and then schedules the email. If the page can't be made, the email isn't sent. If Resend turns the email down, the article comes off again. One that was on the page already stays there.
 - **Its address comes from its headline**, such as `/why-not-build-it-yourself`. A new headline gives a draft a new address, and the email follows. Once the article is up, its address stays.
 - It goes under the newsletter's name. **Title of this email** puts another in its place, such as "Q4 trends in event finance", at the top and in the subject line.
+- The subject line names the newsletter, then the series and the headline: "Acme Weekly | Tech : Why not build it?" Your company goes in front of a name that doesn't have it, but not in front of a title of its own.
 
 To stop a scheduled email, cancel it in Resend, then open the newsletter in Distill. That also takes off an article that was to go up with it. A daily check does the same.
 
@@ -135,7 +136,7 @@ The file is JSON. Only `distill`, `headline` and `story` are required.
 ```
 
 - `picture` is the one under the opening. `(picture:name)` puts one in the text.
-- Pictures are PNG or JPEG, and the whole file 12 MB at most.
+- Pictures are PNG, JPEG or GIF, and the whole file 12 MB at most.
 - The take is signed by the person who loads the file, or by the author named on the web page when Distill has no name for them.
 
 ## Who changed it last

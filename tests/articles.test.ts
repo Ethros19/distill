@@ -50,7 +50,7 @@ vi.mock('@/lib/trend-issue', () => ({ writeTrendsIssue }))
 import { approveArticle, chooseLead, chooseSurvey, deleteArticle, draftArticle, listArticles, loadArticle, moveDrafts, nameEmail, passLead, rewrite, saveArticleTake, saveWords, startBlank, testArticle, viewArticle, viewLead, writeArticle, writeTrendsArticle } from '@/lib/articles'
 import { currentArticle, getArticle, leadArticle } from '@/lib/article-store'
 import { catchUp } from '@/lib/catch-up'
-import { changedOnPage, comingIssue, draftIssue, listIssues, newsView, publicIssues, publishByHand, unpublishIssue } from '@/lib/issues'
+import { changedOnPage, draftIssue, listIssues, newsView, publicIssues, publishByHand, unpublishIssue } from '@/lib/issues'
 import { renderIssue } from '@/lib/news-html'
 import { deletePage } from '@/lib/delete-page'
 import { chooseList } from '@/lib/newsletter'
@@ -236,7 +236,7 @@ describe('a newsletter that leads with an article', () => {
     const id = await leading()
     expect((await draft()).html).toMatch(/This week in events<br><span[^>]*>Acme</)
     await nameEmail(id, 'Q4 <trends>', SITE)
-    expect(await draft()).toMatchObject({ subject: 'Q4 <trends>: Rates are up', html: expect.stringContaining('Q4 &lt;trends&gt;') })
+    expect(await draft()).toMatchObject({ subject: 'Q4 <trends> | Rates are up', html: expect.stringContaining('Q4 &lt;trends&gt;') })
     expect((await draft()).html).not.toContain('This week in events')
     await publishByHand(id)
     expect((await publicIssues(Date.now() + 1000))[0]).not.toHaveProperty('label')
@@ -564,12 +564,5 @@ describe('when the web page is on', () => {
     expect(await getSavedIssue(id)).toMatchObject({ off: true, take: 'Mine' })
     await publishByHand(id)
     expect((await publicIssues())[0]).toMatchObject({ slug: 'venues-close' })
-  })
-
-  it('shows the issue as it will be on the page, before it is there', async () => {
-    const id = await leading()
-    expect(await comingIssue(id)).toMatchObject({ slug: 'rates-are-up', headline: 'Rates are up' })
-    await unpublishIssue(id, true)
-    expect(await comingIssue(id)).toBeNull()
   })
 })

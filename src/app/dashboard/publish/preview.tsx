@@ -1,15 +1,15 @@
 import Link from 'next/link'
 import type { Review } from '@/lib/newsletter'
+import { ScreenFrame } from '../components/screen-frame'
 import { PRIMARY, SECONDARY, type Act } from './act'
 import { Ask } from './ask'
 import { Note } from './note'
-import { PostAndEmail } from './post-and-email'
 import type { Step } from './send-steps'
 
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 
-/** The issue as readers get it. post: its blog post, when there is one. */
-export function Preview({ draft, post, empty, refresh, step, setStep, act }: { draft: Review['draft']; post: string | null; empty: string; refresh: string; step: Step | null; setStep: (step: Step | null) => void; act: Act }) {
+/** The email as readers get it */
+export function Preview({ draft, empty, refresh, step, setStep, act }: { draft: Review['draft']; empty: string; refresh: string; step: Step | null; setStep: (step: Step | null) => void; act: Act }) {
   const { busy, doing } = act
   const waiting = draft?.status === 'draft'
   return (
@@ -31,8 +31,8 @@ export function Preview({ draft, post, empty, refresh, step, setStep, act }: { d
         )}
         <Note note={act.note} at="preview" />
       </div>
-      {draft?.html || post !== null ? (
-        <PostAndEmail post={post} email={draft?.html ?? null} height="h-[75vh] lg:h-[calc(100vh-18.5rem)] lg:min-h-96" />
+      {draft?.html ? (
+        <ScreenFrame title="Email preview" html={draft.html} height="h-[75vh] lg:h-[calc(100vh-18.5rem)] lg:min-h-96" />
       ) : (
         <p className="p-8 text-center text-sm text-dim">{draft ? 'Open it in Resend to read it.' : empty}</p>
       )}

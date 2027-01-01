@@ -30,10 +30,13 @@ const MISSING = 'This article has been deleted.'
 const SETTLED = "This article's email has already been sent or scheduled, so it can't be changed here."
 const UNWRITTEN = 'Write a headline and a story first.'
 
+/** Goes up when every email is built differently, so that drafts from before are made again */
+const BUILD = 2
+
 /** Everything readers would notice, so a draft from before a change can be told apart */
 async function versionFor({ id, label, issue }: Article, { take, takeHeading, by }: SavedIssue): Promise<string> {
   const address = isWritten(issue) ? await pageOf(id, asNewsletter(issue)) : null
-  return createHash('sha256').update(JSON.stringify([label, issue?.savedAt, take, takeHeading, by?.id, ...(address ? [address] : [])])).digest('hex')
+  return createHash('sha256').update(JSON.stringify([BUILD, label, issue?.savedAt, take, takeHeading, by?.id, ...(address ? [address] : [])])).digest('hex')
 }
 
 /** Resend no longer has one that was approved here. It may have been sent, and nobody should get it twice, unless its time hasn't come yet. */
