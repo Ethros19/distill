@@ -21,10 +21,9 @@ const rule = (weight = 1, style = '') => `<div style="border-top:${weight}px sol
 const paragraphs = (text: string) => text.split(/\n\s*\n/).filter((part) => part.trim())
 const lines = (text: string) => esc(text).replace(/\n/g, '<br>')
 
-/** Where a headshot is printed in dots */
-const printed = (src: string) => `${src}/print`
-/** Where the end of its address leads to a picture in black on cream. Dots would make its words hard to read. */
-const TONES = '/tones'
+/** The end of an address where a headshot is printed in dots, and a picture in smooth tones: dots would make its words hard to read */
+const IN_BLACK = { headshot: '/print', picture: '/tones' }
+const IN_COLOR = { headshot: '', picture: '' }
 
 /** Under each other on a phone, with a line between them unless the right carries on from the left */
 const pair = (left: string, right: string, carriesOn = false) =>
@@ -59,7 +58,8 @@ function markFirst(html: string, name: string | undefined, style: string): strin
     .join('')
 }
 
-export function paperKit({ look }: EmailDesign, brand: Brand): Omit<Kit, 'face' | 'surface'> {
+export function paperKit({ look, newsletter: { pictureInk } }: EmailDesign, brand: Brand): Omit<Kit, 'face' | 'surface'> {
+  const ends = pictureInk === 'color' ? IN_COLOR : IN_BLACK
   const SANS = FONTS[look.font].css
   const SERIF = headlineFont(look).css
   const onColor = textOn(look.color)
@@ -82,7 +82,7 @@ export function paperKit({ look }: EmailDesign, brand: Brand): Omit<Kit, 'face' 
   const button = (url: string, label: string, background: string, color: string) =>
     `<p style="margin:6px 0 16px;text-align:center;"><a class="button" href="${esc(url)}" style="display:block;padding:15px 28px;background:${background};color:${color};font:bold 18px/1.3 ${SANS};text-align:center;text-decoration:none;">${esc(label)}</a></p>`
   const picture: Kit['picture'] = ({ kind, src, alt }, url) => {
-    const img = `<img src="${esc(kind === 'product' ? src : `${src}${TONES}`)}" alt="${esc(alt)}" width="${WIDE}" style="display:block;width:100%;height:auto;margin:4px 0 16px;border:0;font:14px/1.4 ${SANS};color:${SOFT};">`
+    const img = `<img src="${esc(kind === 'product' ? src : `${src}${ends.picture}`)}" alt="${esc(alt)}" width="${WIDE}" style="display:block;width:100%;height:auto;margin:4px 0 16px;border:0;font:14px/1.4 ${SANS};color:${SOFT};">`
     return url ? `<a href="${esc(url)}" style="text-decoration:none;">${img}</a>` : img
   }
   const heading = `margin:0 0 8px;font:bold 22px/1.2 ${SERIF};color:${INK};`
@@ -101,7 +101,7 @@ export function paperKit({ look }: EmailDesign, brand: Brand): Omit<Kit, 'face' 
         heading: 'h3',
         firstName: FIRST_NAME,
         base,
-        pictureEnd: TONES,
+        pictureEnd: ends.picture,
         pictureWidth: WIDE / 2,
         styles: {
           heading: `margin:14px 0 6px;font:bold 18px/1.3 ${SERIF};color:${INK};`,
@@ -123,7 +123,7 @@ export function paperKit({ look }: EmailDesign, brand: Brand): Omit<Kit, 'face' 
     take: ({ title, name, photo }, html) =>
       `${bar(esc(title))}<div class="narrow">${
         name || photo
-          ? `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto 14px;"><tr>${photo ? `<td width="64" style="width:64px;padding:0 ${name ? 14 : 0}px 0 0;"><img src="${esc(printed(photo))}" alt="" width="64" height="64" style="display:block;width:64px;height:64px;border:0;"></td>` : ''}${name ? `<td valign="middle" style="font:16px/1.4 ${SANS};color:${SOFT};">${esc(name)}</td>` : ''}</tr></table>`
+          ? `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto 14px;"><tr>${photo ? `<td width="64" style="width:64px;padding:0 ${name ? 14 : 0}px 0 0;"><img src="${esc(`${photo}${ends.headshot}`)}" alt="" width="64" height="64" style="display:block;width:64px;height:64px;border:0;"></td>` : ''}${name ? `<td valign="middle" style="font:16px/1.4 ${SANS};color:${SOFT};">${esc(name)}</td>` : ''}</tr></table>`
           : ''
       }${marked(html)}</div>`,
     button: (url, label) => button(url, label, look.color, onColor),
