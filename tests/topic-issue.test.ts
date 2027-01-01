@@ -117,13 +117,13 @@ describe('the email', () => {
     expect(email).toContain(`src="https://distill.example${photo}"`)
   })
 
-  it('is short when the issue is on the web page: its opening, and a line for each part that leads to it there', () => {
+  it('is short when the issue is on the web page: its opening, a line for each part that leads to it there, and the links at the end', () => {
     const address = 'https://www.acme.example/news/why-not'
     const patch = { address, take: { title: 'My take: look closer', text: 'I like it.' }, picture: { kind: 'photo' as const, src: 'https://distill.example/x.png', alt: 'A day' } }
     const email = html(patch)
     expect(email).toContain('Read it on acme.example')
-    for (const text of ['Why not &lt;build&gt; it?', `Hello ${FIRST_NAME}! A question`, 'In this issue', 'Thanks!', 'https://distill.example/x.png']) expect(email).toContain(text)
-    for (const text of ['She built it', 'came late', 'I like it', 'A venue tried it too', 'news.example']) expect(email).not.toContain(text)
+    for (const text of ['Why not &lt;build&gt; it?', `Hello ${FIRST_NAME}! A question`, 'In this issue', 'Also worth a click', 'https://news.example/b', 'Thanks!', 'https://distill.example/x.png']) expect(email).toContain(text)
+    for (const text of ['She built it', 'came late', 'I like it', 'A venue tried it too', 'news.example/a']) expect(email).not.toContain(text)
 
     // Every line leads to a part that is there
     const view: NewsView = { page: PageSettingsSchema.parse({ on: true }), base: 'https://www.acme.example/news', name: 'Weekly', company: 'Acme', every: 1, look: design().look, logo: null, photo: null }

@@ -85,3 +85,11 @@ export function formatted(markdown: string, { heading, firstName, base, pictureE
   }
   return all(marked.lexer(markdown))
 }
+
+/** The first picture and the first words of a part, each still Markdown, for where the rest is a click away. Null without a picture to show. */
+export function pictured(markdown: string): { picture: string; words: string } | null {
+  const paragraphs = marked.lexer(markdown).filter((token): token is Tokens.Paragraph => token.type === 'paragraph')
+  const isPicture = ({ tokens }: Tokens.Paragraph) => tokens.length === 1 && tokens[0].type === 'image' && PICTURE_PATH.test(tokens[0].href)
+  const picture = paragraphs.find(isPicture)
+  return picture ? { picture: picture.raw, words: paragraphs.find((token) => !isPicture(token))?.raw ?? '' } : null
+}

@@ -21,7 +21,7 @@ export function publishHelp(role: Role): HelpSection[] {
               <>Read it as one of your readers would, and check the facts it asks you to. Change any words or pictures.</>,
               <>Add a <strong>Personal take</strong>: what you make of the story, and something you have seen yourself. It is the part only you can write.</>,
               <>Choose <strong>Publish</strong>. The article is on your web page from that moment, and no email goes out.</>,
-              <>When you want to send a newsletter, choose <strong>Use in a newsletter</strong>, or pick an article under <To href="/dashboard/publish/newsletter">Newsletter</To>. Distill makes a short email that leads to it.</>,
+              <>When you want to send a newsletter, choose <strong>Use in a newsletter</strong>, or pick an article under <To href="/dashboard/publish/newsletter">Newsletter</To>. Distill makes a short email that leads to it. Your personal bit and the links at the end are in the email in full, and a second story with a picture shows that and its first words.</>,
               <>Choose <strong>Send a test</strong> to see it in your own inbox first. Then approve it for the usual time, {SEND_WHEN}, or send it at any other.</>,
               <>Open <To href="/dashboard/publish/linkedin">LinkedIn</To>, write a post for each day you post until the next issue. Ask your team to do the same in their own words.</>,
             ]}

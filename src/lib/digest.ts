@@ -1,4 +1,4 @@
-import { formatted } from './formatted'
+import { formatted, pictured } from './formatted'
 import type { LLMSignal } from '@/lib/llm/types'
 import { formatRevenue } from '@/lib/revenue'
 import { FONTS, SOCIALS, headlineFont, type EmailDesign } from './email-design'
@@ -294,15 +294,24 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
   const takePanel = take ? k.take(take, k.formatted(take.text, brand.base ?? '')) : ''
   const base = brand.base ?? ''
   const topic = isTopicWeek(newsletter) ? newsletter.issue : null
-  const blocks = (...markdown: string[]) => k.columns(markdown.flatMap(blocksOf).map(({ title, text }) => k.panel((title ? k.h2(title) : '') + k.formatted(text, base))))
+  const panels = (...markdown: string[]) => markdown.flatMap(blocksOf).map(({ title, text }) => k.panel((title ? k.h2(title) : '') + k.formatted(text, base)))
+  const blocks = (...markdown: string[]) => k.columns(panels(...markdown))
 
   const { headline, intro } = topic ?? newsletter
   const opening = { series, headline, welcome: set.welcome.trim(), greeting: `Hello ${FIRST_NAME}!`, intro: withoutGreeting(intro), base, picture: topicPicture }
   const shown = newsletter.items.slice(0, set.stories)
   const headed = topic ? headedParts(topic) : shown
   const ids = partIds(headed)
+  // In an email that leads to the web page, a part after the story keeps its picture, and only its title is listed when it has none
+  const inStory = topic ? blocksOf(topic.story).filter(({ title }) => title).length : 0
+  const teasers = address && topic ? headedParts(topic).map(({ text }, n) => (n < inStory ? null : pictured(text))) : []
+  const shownBelow = teasers.flatMap((teaser, n) => {
+    if (!teaser) return []
+    const url = `${address}#${ids[n]}`
+    return k.panel(`${k.h2(headed[n].title)}<a href="${esc(url)}" style="text-decoration:none;">${k.formatted(teaser.picture, base)}</a>${k.formatted(teaser.words, base)}${k.p(k.a(url, 'Read the rest'))}`)
+  })
   const parts = [
-    ...headed.map(({ title }, n) => ({ title, id: ids[n] })),
+    ...headed.map(({ title }, n) => ({ title, id: ids[n] })).filter((_, n) => !teasers[n]),
     ...(take ? [{ title: take.title, id: TAKE_ID }] : []),
     ...(!topic && set.also && newsletter.also.length > 0 ? [{ title: 'Also worth knowing', id: ALSO_ID }] : []),
   ]
@@ -311,6 +320,7 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
   const body = address ? [
     k.opening({ ...opening, more: { url: address, label: `Read it on ${new URL(address).hostname.replace(/^www\./, '')}` } }),
     parts.length > 0 ? k.section('In this issue', k.contents(parts.map(({ title, id }) => ({ title, url: `${address}#${id}` }))), true) : '',
+    topic ? k.columns([...shownBelow, ...panels(topic.moment, topic.links)]) : '',
     topic?.signoff.trim() ? k.open(k.formatted(topic.signoff, base)) : '',
     ending,
   ].join('\n') : topic ? [

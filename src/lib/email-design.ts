@@ -78,7 +78,7 @@ export const EmailDesignSchema = z.object({
       choices: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
       /** The kinds of issue, which take turns. Empty for a company that doesn't have any. */
       series: z.array(SeriesSchema).max(SERIES_MAX).default([]),
-      /** short: the opening and a line for each point, leading to the issue on the web page. While that page is off, every email holds the whole issue. */
+      /** short: the opening and a line for each point, leading to the issue on the web page, then what comes after the story. While that page is off, every email holds the whole issue. */
       email: z.enum(['short', 'whole']).default('short'),
       stories: z.number().int().min(1).max(10).default(6),
       why: on,

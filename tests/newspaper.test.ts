@@ -47,8 +47,19 @@ describe('a newsletter that looks like a newspaper', () => {
   it('leads to the web page with a line for each part', () => {
     const address = 'https://www.acme.example/news/why-not'
     const page = html({ address, take: { title: 'My take', text: 'I like it.' } })
-    expect(inOrder(page, ['Read it on acme.example', 'In this issue', `${address}#story-the-first-day`, `${address}#story-the-year-after`, `${address}#story-closer-to-home`, `${address}#take`, 'Thanks!'])).toBe(true)
+    expect(inOrder(page, ['Read it on acme.example', 'In this issue', `${address}#story-the-first-day`, `${address}#story-the-year-after`, `${address}#take`, 'Closer to home', `${address}#story-closer-to-home`, 'Thanks!'])).toBe(true)
     for (const text of ['It came late', 'I like it']) expect(page).not.toContain(text)
+  })
+
+  it('keeps what comes after the story when it leads to the web page, with its pictures', () => {
+    const address = 'https://www.acme.example/news/why-not'
+    const photo = (n: string) => `/product-picture/${n.repeat(32)}`
+    const nearby = `## Closer to home\n\n![A hall](${photo('b')})\n\nA venue [tried](https://news.example/v) it.\n\nThen it broke.\n\n## Before you build\n\nAsk first.`
+    const page = html({ address, newsletter: asNewsletter({ ...issue, nearby, moment: `## A play\n\n![A dancer](${photo('c')})\n\nWe went.\n\nIt was long.`, links: '## Worth a click\n\n- [Roses](https://news.example/r)' }) })
+    expect(inOrder(page, ['In this issue', `${address}#story-before-you-build`, '>Closer to home</h2>', `<a href="${address}#story-closer-to-home"`, `https://d.example${photo('b')}/tones`, 'https://news.example/v', 'Read the rest', '>A play</h2>', `https://d.example${photo('c')}/tones`, 'It was long.', '>Worth a click</h2>', 'https://news.example/r', 'Thanks!'])).toBe(true)
+    // The rest of a second story is on the web page, and a part is in the list or below it, never both
+    for (const text of ['Then it broke.', 'Ask first.']) expect(page).not.toContain(text)
+    expect(page.match(/Closer to home/g)).toHaveLength(1)
   })
 
   it('prints pictures in dots, but not a screen of the product', () => {

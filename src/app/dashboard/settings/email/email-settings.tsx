@@ -297,9 +297,9 @@ export function EmailSettings({
                   <option value="theme">One theme, in {pointsPerIssue({ ...newsletter, theme: true })} points</option>
                 </select>
               </Field>
-              <Field label="The email has" hint={newsletter.email === 'short' ? 'It opens the article, lists its points and leads to it on your web page. While that is off, the email has the whole article.' : 'Readers get everything in the email. If your web page is on, the article is there too.'}>
+              <Field label="The email has" hint={newsletter.email === 'short' ? 'It opens the article, lists its points and leads to it on your web page. What comes after the story is in the email too, with its pictures. While that is off, the email has the whole article.' : 'Readers get everything in the email. If your web page is on, the article is there too.'}>
                 <select value={newsletter.email} onChange={(e) => setNewsletter({ email: e.target.value as EmailDesign['newsletter']['email'] })} className={FIELD}>
-                  <option value="short">The opening, and a link to the article</option>
+                  <option value="short">The opening, and links to the story</option>
                   <option value="whole">The whole article</option>
                 </select>
               </Field>
