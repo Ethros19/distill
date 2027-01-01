@@ -235,7 +235,7 @@ export function EmailSettings({
         {tab === 'newsletter' ? (
           <>
             <Card title="Name and sender">
-              <Field label="Newsletter name" hint="Shown at the top and at the start of the subject line.">
+              <Field label="Newsletter name" hint="Shown at the top. The subject line starts with your company and this name, then the series and the headline.">
                 <input value={newsletter.name} maxLength={80} onChange={(e) => setNewsletter({ name: e.target.value })} placeholder={companyName || 'The Weekly'} className={FIELD} />
               </Field>
               <Field label="Sender name">

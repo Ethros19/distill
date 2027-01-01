@@ -40,7 +40,7 @@ describe('buildLatest', () => {
       { id: 'm3', source: 'url', feedUrl: 'https://pasted.example/b' },
     ])
     const letter = await buildLatest('newsletter', design, 'https://distill.example')
-    expect(letter).toMatchObject({ subject: 'The Weekly: H', fromName: 'Acme', replyTo: 'hi@acme.example', sample: false })
+    expect(letter).toMatchObject({ subject: 'Acme The Weekly | H', fromName: 'Acme', replyTo: 'hi@acme.example', sample: false })
     expect(letter.html).toContain('news.example')
     expect(letter.html).toContain('href="https://pasted.example/b"')
     expect(letter.html).not.toContain('private.example')
@@ -50,16 +50,21 @@ describe('buildLatest', () => {
     const issue = { headline: 'Build it?', preview: '', intro: 'I', story: 'It took a day.', nearby: '', moment: '', links: '', signoff: '', topic: 'T', questions: [], market: [], sources: [], check: [], by: 'person', writtenAt: 'w', savedAt: 's' }
     lead.article = { id: 'a', createdAt: '2027-01-01T09:00:00Z', issue }
     const letter = async () => {
-      results.push(brand, [run])
+      results.push(brand, [run], brand)
       return buildLatest('newsletter', design, 'https://distill.example')
     }
     const plain = await letter()
-    expect(plain).toMatchObject({ subject: 'The Weekly: Build it?', sample: false })
+    expect(plain).toMatchObject({ subject: 'Acme The Weekly | Build it?', sample: false })
     expect(plain.html).toMatch(/The Weekly[^]*It took a day\./)
     // It isn't about a week
     expect(plain.html).not.toMatch(/March|Mar /)
     Object.assign(lead.article, { label: 'Q4 trends' })
-    expect((await letter()).subject).toBe('Q4 trends: Build it?')
+    expect((await letter()).subject).toBe('Q4 trends | Build it?')
+    // Its series comes before the headline, and a name that has the company in it doesn't get it twice
+    Object.assign(lead.article, { label: undefined, issue: { ...issue, series: 'tech' } })
+    results.push(brand, [run], brand)
+    const named = EmailDesignSchema.parse({ newsletter: { name: 'Acme Weekly', series: [{ id: 'tech', name: 'Tech', icon: 'cpu' }] } })
+    expect((await buildLatest('newsletter', named, 'https://distill.example')).subject).toBe('Acme Weekly | Tech : Build it?')
   })
 
   it('covers both weeks when it comes every 2 weeks, while Signals covers its own', async () => {

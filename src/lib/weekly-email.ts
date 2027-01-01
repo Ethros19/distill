@@ -145,12 +145,19 @@ function signalsLetter(content: SignalsContent, design: EmailDesign, brand: Bran
   }
 }
 
+/** "Weekly" becomes "Acme Weekly". A name that has the company in it stays as it is. */
+const companyFirst = (name: string, company = '') => (name && !name.toLowerCase().includes(company.toLowerCase()) ? `${company} ${name}` : name)
+
+/** Who it is from, which series it belongs to, and what it is about: "Acme Weekly | Tech : Why not build it?" */
+function subjectOf(name: string, series: string | undefined, headline: string): string {
+  const about = [series, headline].filter(Boolean).join(' : ')
+  return [name, about].filter((part, i, all) => part && all.indexOf(part) === i).join(' | ')
+}
+
 function newsletterLetter(content: NewsletterContent, design: EmailDesign, brand: Brand): Letter {
   const { name, senderName, replyTo } = design.newsletter
-  const headline = headlineOf(content.newsletter)
   return {
-    // One with a title of its own goes by that, in place of the newsletter's
-    subject: [content.label ?? name, headline].filter((part, i, all) => part && all.indexOf(part) === i).join(': '),
+    subject: subjectOf(content.label ?? companyFirst(name, shortName(brand.companyName)), content.series?.name, headlineOf(content.newsletter)),
     html: renderNewsletter(content, design, brand),
     fromName: senderName || brand.companyName,
     ...(replyTo ? { replyTo } : {}),

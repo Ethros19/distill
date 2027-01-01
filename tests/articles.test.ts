@@ -236,7 +236,7 @@ describe('a newsletter that leads with an article', () => {
     const id = await leading()
     expect((await draft()).html).toMatch(/This week in events<br><span[^>]*>Acme</)
     await nameEmail(id, 'Q4 <trends>', SITE)
-    expect(await draft()).toMatchObject({ subject: 'Q4 <trends>: Rates are up', html: expect.stringContaining('Q4 &lt;trends&gt;') })
+    expect(await draft()).toMatchObject({ subject: 'Q4 <trends> | Rates are up', html: expect.stringContaining('Q4 &lt;trends&gt;') })
     expect((await draft()).html).not.toContain('This week in events')
     await publishByHand(id)
     expect((await publicIssues(Date.now() + 1000))[0]).not.toHaveProperty('label')
