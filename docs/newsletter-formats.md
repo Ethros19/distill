@@ -136,7 +136,7 @@ The file is JSON. Only `distill`, `headline` and `story` are required.
 ```
 
 - `picture` is the one under the opening. `(picture:name)` puts one in the text.
-- Pictures are PNG or JPEG, and the whole file 12 MB at most.
+- Pictures are PNG, JPEG or GIF, and the whole file 12 MB at most.
 - The take is signed by the person who loads the file, or by the author named on the web page when Distill has no name for them.
 
 ## Who changed it last

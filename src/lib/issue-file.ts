@@ -5,7 +5,7 @@ import { MARKDOWN_PARTS, TOPIC_MAX, TopicWordsSchema, type TopicWords } from './
 
 /** An issue written outside Distill. Safe to import from client components. */
 
-const PICTURE = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/
+const PICTURE = /^data:image\/(?:png|jpeg|gif);base64,[A-Za-z0-9+/]+=*$/
 /** Where a loaded issue refers to a picture it carries */
 export const LOADED_PICTURE = /\(picture:([\w-]{1,60})\)/g
 
@@ -19,7 +19,7 @@ export const IssueFileSchema = TopicWordsSchema.extend({
   take: z.string().trim().max(TAKE_MAX).default(''),
   /** The picture under the opening, by name */
   picture: z.object({ name: z.string().max(60), alt: z.string().trim().max(300).default('') }).nullish(),
-  pictures: z.record(z.string().regex(/^[\w-]{1,60}$/), z.string().max(3_000_000).regex(PICTURE, 'Pictures have to be PNG or JPEG.')).default({}),
+  pictures: z.record(z.string().regex(/^[\w-]{1,60}$/), z.string().max(3_000_000).regex(PICTURE, 'Pictures have to be PNG, JPEG or GIF.')).default({}),
 })
 export type IssueFile = z.infer<typeof IssueFileSchema>
 
