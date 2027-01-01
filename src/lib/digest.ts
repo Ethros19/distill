@@ -110,7 +110,10 @@ export interface Opening {
   /** The same words in every issue */
   welcome: string
   greeting: string
+  /** Formatted text from the editor */
   intro: string
+  /** Goes before the address of a picture in it */
+  base: string
   picture?: StoryPicture
   /** Where the rest is, when it isn't in the email */
   more?: { url: string; label: string }
@@ -145,6 +148,28 @@ export function kit({ look }: EmailDesign) {
   /** Straight on the sheet, lined up with the text inside the panels */
   const open = (html: string) => `<div class="open" style="padding:8px 16px 10px;">${html}</div>`
   const panel = (html: string) => block(surface.panel, html)
+  const rich = (markdown: string, base: string) =>
+    formatted(markdown, {
+      heading: 'h3',
+      firstName: FIRST_NAME,
+      base,
+      pictureWidth: PICTURE_WIDTH,
+      styles: {
+        heading: `${face}margin:16px 0 8px;font-size:18px;line-height:1.35;color:${INK};`,
+        p: `margin:0 0 12px;font-size:16px;line-height:1.55;color:${BODY};`,
+        a: `color:${ink};text-decoration:underline;`,
+        ul: 'margin:0 0 12px;padding:0 0 0 22px;',
+        ol: 'margin:0 0 12px;padding:0 0 0 22px;',
+        li: `margin:0 0 6px;font-size:16px;line-height:1.55;color:${BODY};`,
+        blockquote: `margin:0 0 12px;padding:2px 0 0 16px;border-left:3px solid ${ink};`,
+        pre: `margin:0 0 12px;padding:12px 14px;background:${surface.sheet};border-radius:10px;font-family:${MONO};font-size:14px;line-height:1.5;color:${INK};white-space:pre-wrap;`,
+        code: `padding:1px 5px;background:${surface.sheet};border-radius:4px;font-family:${MONO};font-size:14px;color:${INK};`,
+        img: pictureStyle,
+        hr: 'margin:4px 0 16px;border:0;border-top:1px solid #d3cfc6;',
+      },
+    })
+  /** In the first line, or on its own before a list, a heading or a picture */
+  const greeted = (greeting: string, html: string) => (html.startsWith('<p ') ? html.replace(/^<p [^>]*>/, (tag) => `${tag}${esc(greeting)} `) : p(esc(greeting)) + html)
   return {
     ink,
     onColor,
@@ -156,26 +181,7 @@ export function kit({ look }: EmailDesign) {
     /** What someone typed: blank lines make paragraphs */
     typed,
     /** Formatted text from the editor */
-    formatted: (markdown: string, base: string) =>
-      formatted(markdown, {
-        heading: 'h3',
-        firstName: FIRST_NAME,
-        base,
-        pictureWidth: PICTURE_WIDTH,
-        styles: {
-          heading: `${face}margin:16px 0 8px;font-size:18px;line-height:1.35;color:${INK};`,
-          p: `margin:0 0 12px;font-size:16px;line-height:1.55;color:${BODY};`,
-          a: `color:${ink};text-decoration:underline;`,
-          ul: 'margin:0 0 12px;padding:0 0 0 22px;',
-          ol: 'margin:0 0 12px;padding:0 0 0 22px;',
-          li: `margin:0 0 6px;font-size:16px;line-height:1.55;color:${BODY};`,
-          blockquote: `margin:0 0 12px;padding:2px 0 0 16px;border-left:3px solid ${ink};`,
-          pre: `margin:0 0 12px;padding:12px 14px;background:${surface.sheet};border-radius:10px;font-family:${MONO};font-size:14px;line-height:1.5;color:${INK};white-space:pre-wrap;`,
-          code: `padding:1px 5px;background:${surface.sheet};border-radius:4px;font-family:${MONO};font-size:14px;color:${INK};`,
-          img: pictureStyle,
-          hr: 'margin:4px 0 16px;border:0;border-top:1px solid #d3cfc6;',
-        },
-      }),
+    formatted: rich,
     /** The headline of the whole email. A larger one is set in page() for wide screens. */
     h1,
     h2,
@@ -207,13 +213,13 @@ export function kit({ look }: EmailDesign) {
     section: ((title, html) => panel(h2(title) + html)) as (title: string, html: string, across?: boolean) => string,
     /** The one block in the brand colour */
     bold: (html: string) => block(look.color, html),
-    opening: ({ series: mark, headline, welcome, greeting, intro, picture: pic, more }: Opening) =>
+    opening: ({ series: mark, headline, welcome, greeting, intro, base, picture: pic, more }: Opening) =>
       open(
         (mark ? series(mark) : '') +
           h1(headline) +
           // Kept apart from what is new
           (welcome ? typed(welcome, `font-size:18px;color:${INK};`) + line : '') +
-          typed(`${greeting} ${intro}`.trim()) +
+          greeted(greeting, rich(intro, base)) +
           (pic ? picture(pic, more?.url) : '') +
           (more ? button(more.url, more.label) : ''),
       ),
@@ -291,7 +297,7 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
   const blocks = (...markdown: string[]) => k.columns(markdown.flatMap(blocksOf).map(({ title, text }) => k.panel((title ? k.h2(title) : '') + k.formatted(text, base))))
 
   const { headline, intro } = topic ?? newsletter
-  const opening = { series, headline, welcome: set.welcome.trim(), greeting: `Hello ${FIRST_NAME}!`, intro: withoutGreeting(intro), picture: topicPicture }
+  const opening = { series, headline, welcome: set.welcome.trim(), greeting: `Hello ${FIRST_NAME}!`, intro: withoutGreeting(intro), base, picture: topicPicture }
   const shown = newsletter.items.slice(0, set.stories)
   const headed = topic ? headedParts(topic) : shown
   const ids = partIds(headed)

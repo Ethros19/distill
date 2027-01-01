@@ -10,6 +10,7 @@ import { Editable } from './paper/editable'
 
 /** What can be formatted, with what shows there while it is empty */
 const PARTS = {
+  intro: ['Introduction', 'Two or three sentences on what this is about.'],
   story: ['The story', 'Write the story here. Start each section with a heading.'],
   take: ['Personal take', 'What you make of it, and something you have seen yourself. Leave it empty to go without.'],
   nearby: ['Closer to home', 'A second story, from your readers\u2019 own industry. Leave it empty to go without.'],
@@ -21,7 +22,6 @@ type Part = keyof typeof PARTS
 
 export interface ArticleWords extends Record<Part, string> {
   headline: string
-  intro: string
   takeHeading: string
   /** Only for an article that readers already have */
   correction?: string
@@ -82,7 +82,7 @@ export function ArticleCanvas({ html, words, set, signed, takeTitle, picture, di
     const place = slots.get(slot)
     return place && createPortal(content, place, slot)
   }
-  const plain = (part: 'headline' | 'intro' | 'takeHeading' | 'correction', label: string, paragraphs = false) => (
+  const plain = (part: 'headline' | 'takeHeading' | 'correction', label: string, paragraphs = false) => (
     <div onFocus={() => setActive(null)}>
       <Editable label={label} value={words[part] ?? ''} onChange={(value) => set({ [part]: value })} paragraphs={paragraphs} disabled={disabled} />
     </div>
@@ -100,7 +100,7 @@ export function ArticleCanvas({ html, words, set, signed, takeTitle, picture, di
       </div>
       <iframe ref={frame} title="The article on your web page. Click any words to change them." srcDoc={html} onLoad={ready} className={`mx-auto block h-[70vh] w-full border-t border-edge bg-white lg:h-[calc(100vh-19rem)] lg:min-h-96 ${phone ? 'max-w-[390px] sm:border-x' : ''}`} />
       {into('headline', plain('headline', 'Headline'))}
-      {into('intro', plain('intro', 'Introduction', true))}
+      {into('intro', text('intro'))}
       {words.correction !== undefined && into('correction', <div className="fix">{plain('correction', 'Correction note, if readers should know. Leave it empty for a small fix.', true)}</div>)}
       {into('picture', picture)}
       {into('story', text('story'))}

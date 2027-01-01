@@ -159,7 +159,7 @@ export function RichTextTools({ editor, disabled, compact = false, firstName = f
     closeLink()
   }
 
-  const tool = (on: boolean) => `rounded px-2 py-1 text-xs hover:bg-panel-alt hover:text-ink ${on ? 'bg-panel-alt text-accent' : 'text-dim'}`
+  const tool = (on: boolean) => `rounded px-2 py-1 text-xs hover:bg-panel-alt hover:text-ink disabled:pointer-events-none disabled:opacity-40 ${on ? 'bg-panel-alt text-accent' : 'text-dim'}`
 
   return (
     <>
@@ -185,7 +185,7 @@ export function RichTextTools({ editor, disabled, compact = false, firstName = f
           </button>
         )}
         {compact && (
-          <label className={`${tool(described !== null)} font-medium focus-within:outline-2 focus-within:outline-accent ${disabled || adding ? 'opacity-50' : 'cursor-pointer'}`}>
+          <label className={`${tool(described !== null)} font-medium focus-within:outline-2 focus-within:outline-accent ${disabled || adding || !editor ? 'pointer-events-none opacity-40' : 'cursor-pointer'}`}>
             {adding ? 'Adding\u2026' : 'Picture'}
             <input
               type="file"

@@ -85,7 +85,7 @@ const markdown = z.string().trim().max(PART_MAX, 'That part is too long. Shorten
 export const TopicWordsSchema = z.object({
   headline: z.string().trim().min(1, 'Enter a subject line.').max(200),
   preview: z.string().trim().max(200).default(''),
-  intro: z.string().trim().max(2000).default(''),
+  intro: z.string().trim().max(5000, 'The introduction is too long. Shorten it and try again.').default(''),
   story: markdown.pipe(z.string().min(1, 'The story is empty.')),
   nearby: markdown,
   moment: markdown,

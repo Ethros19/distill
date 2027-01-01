@@ -31,8 +31,21 @@ const issue = (patch: Partial<PublishedIssue> = {}): PublishedIssue => ({
 const NOW = Date.parse('2026-12-24T09:00:00Z')
 const helps = (...marks: ('in' | 'help' | undefined)[]) => renderPage(view(), [issue({ read: { count: 9, headlines: marks.map((mark, i) => ({ title: `Headline ${i}`, mark })) } })])
 
-describe('an opening with two paragraphs', () => {
-  it('keeps them apart on the page and in a copy', () => {
+describe('the opening', () => {
+  const rich = issue({ intro: 'So **bold**, [a link](https://news.example/a).\n\n- one\n- two\n\n![Room](/product-picture/' + 'a'.repeat(32) + ')' })
+
+  it('has its formatting on the page and in a copy', () => {
+    for (const html of [renderIssue(view(), rich), renderForPasting(view(), rich)]) {
+      for (const part of ['<strong>bold</strong>', '<a href="https://news.example/a">a link</a>', '<li>one</li>', `src="https://acme.example/news/product-picture/${'a'.repeat(32)}"`]) expect(html).toContain(part)
+    }
+  })
+
+  it('is plain on the front page, and in what search engines show', () => {
+    expect(renderPage(view(), [rich])).toContain('<p class="under">So bold, a link. - one - two</p>')
+    expect(renderIssue(view(), rich)).toContain('<meta name="description" content="So bold, a link. - one - two">')
+  })
+
+  it('keeps two paragraphs apart on the page and in a copy', () => {
     const two = issue({ intro: 'One.\n\nTwo <b>.' })
     expect(renderIssue(view(), two)).toContain('<p class="lead">One.</p><p class="lead">Two &lt;b&gt;.</p>')
     expect(renderForPasting(view(), two)).toContain('<p>One.</p><p>Two &lt;b&gt;.</p>')
