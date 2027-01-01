@@ -1,0 +1,134 @@
+import sharp from 'sharp'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/lib/db', () => ({ db: {} }))
+
+import { FIRST_NAME, UNSUBSCRIBE, renderNewsletter, type NewsletterContent } from '@/lib/digest'
+import { EmailDesignSchema } from '@/lib/email-design'
+import { asNewsletter } from '@/lib/extra-store'
+import { printWhole } from '@/lib/paper/pictures'
+import { printed } from '@/lib/print-response'
+import type { TopicIssue } from '@/lib/topic-issue'
+
+const id = 'a'.repeat(32)
+const issue: TopicIssue = { headline: 'Why not <build> it?', preview: '', intro: 'Hello! A question we hear.', story: '## The first day\n\nShe [built](https://news.example/a) it.\n\n## The year after\n\nIt came late.', nearby: `## Closer to home\n\n![A dancer](/product-picture/${id})`, moment: '', links: '', signoff: 'Thanks!', topic: 'T', questions: [], market: [], sources: [], check: [], by: 'distill', writtenAt: 'w', savedAt: 's' }
+const day = new Date('2027-01-05T12:00:00Z')
+const html = (patch: Partial<NewsletterContent> = {}, set: object = {}, look: object = { color: '#d6fd28' }) =>
+  renderNewsletter(
+    { newsletter: asNewsletter(issue), periodStart: day, periodEnd: day, links: new Map(), series: { name: 'Money', color: '#ffcc00', icon: 'https://d.example/icon' }, picture: { kind: 'photo', src: `https://d.example/product-picture/${id}`, alt: 'A "desk"' }, ...patch },
+    EmailDesignSchema.parse({ look, newsletter: { style: 'newspaper', name: 'The Weekly', welcome: 'News for planners.', buttonLabel: 'Go', buttonUrl: 'https://acme.example', closing: 'Bye.', ...set } }),
+    { companyName: 'Acme', base: 'https://d.example' },
+  )
+const inOrder = (page: string, texts: string[]) => texts.map((text) => page.indexOf(text)).every((at, i, all) => at > (all[i - 1] ?? -1))
+
+describe('a newsletter that looks like a newspaper', () => {
+  it('is only for those who choose it', () => {
+    expect(EmailDesignSchema.parse({}).newsletter.style).toBe('modern')
+    expect(html({}, { style: 'modern' })).not.toContain('class="mast"')
+  })
+
+  it('has everything that the modern one has, in the same order', () => {
+    const page = html({ take: { title: 'My take', text: 'I **like** it.', name: 'Ana Li', photo: 'https://d.example/headshot/x' } })
+    expect(inOrder(page, ['>The Weekly</div>', 'News for planners.', 'Money</td>', 'Why not &lt;build&gt; it?', `Hello ${FIRST_NAME}!`, 'The first day', 'The year after', 'My take', 'Ana Li', 'Closer to home', 'Thanks!', 'https://acme.example', 'Bye.', UNSUBSCRIBE])).toBe(true)
+    expect(page).toContain('href="https://news.example/a"')
+    expect(page).not.toContain('<build>')
+    // The greeting that was written into the text doesn't come after the reader's own
+    expect(page).not.toContain('Hello! A')
+    // The opening starts with a large letter
+    expect(page).toMatch(/float:left[^>]*>A<\/span> question we hear\./)
+  })
+
+  it('leads to the web page with a line for each part', () => {
+    const address = 'https://www.acme.example/news/why-not'
+    const page = html({ address, take: { title: 'My take', text: 'I like it.' } })
+    expect(inOrder(page, ['Read it on acme.example', 'In this issue', `${address}#story-the-first-day`, `${address}#story-the-year-after`, `${address}#story-closer-to-home`, `${address}#take`, 'Thanks!'])).toBe(true)
+    for (const text of ['It came late', 'I like it']) expect(page).not.toContain(text)
+  })
+
+  it('prints pictures in dots, but not a screen of the product', () => {
+    const page = html({ take: { title: 'My take', text: 'x', photo: 'https://d.example/headshot/x' } })
+    expect([...page.matchAll(/src="([^"]+)"/g)].map(([, src]) => src)).toEqual(['https://d.example/icon', `https://d.example/product-picture/${id}/print`, 'https://d.example/headshot/x/print', `https://d.example/product-picture/${id}/print`])
+    const story = { title: 'One', what: 'W', why: 'Y', help: 'H', market: [] }
+    const survey = html({ newsletter: { headline: 'H', intro: 'I', items: [story], also: [{ text: 'A fact.', market: [] }] }, extras: [{ page: 'https://acme.example/p', picture: { kind: 'product', src: 'https://d.example/screen', alt: 's' } }] })
+    expect(survey).toContain('src="https://d.example/screen"')
+    for (const text of ['Why it matters:', 'How we help:', 'See how it works', 'Also worth knowing', 'A fact.']) expect(survey).toContain(text)
+  })
+
+  it('sets the text in the plain font and the headlines in the other, as chosen', () => {
+    const page = html({}, {}, {})
+    expect(page).toMatch(/<h1[^>]*Georgia/)
+    expect(page).toMatch(/class="mast"[^>]*Georgia/)
+    expect([...page.matchAll(/<(?:p|li|td valign="middle")[^>]*font:[^>]*>/g)].filter(([tag]) => tag.includes('Georgia')).map(([tag]) => tag)).toEqual([expect.stringContaining('bold 18px')])
+    const mixed = html({}, {}, { font: 'verdana', headlineFont: 'palatino' })
+    expect(mixed).toMatch(/<h1[^>]*Palatino/)
+    expect(mixed).toMatch(/<p [^>]*Verdana/)
+    expect(mixed).not.toMatch(/px\/[\d.]+ Georgia/)
+  })
+
+  it("has the company's colour where the company comes up, and nowhere else", () => {
+    const volt = (page: string) => [...page.matchAll(/<(\w+)[^>]*background:#d6fd28[^>]*>([^<]*)/g)].map(([, tag, words]) => `${tag} ${words}`.trim())
+    const address = 'https://www.acme.example/news/why-not'
+    const named = { newsletter: asNewsletter({ ...issue, intro: 'Why Acme? Acmes and Acme.' }), address }
+    expect(volt(html(named, { welcome: 'Acme brings you news.' }))).toEqual(['span Acme', 'span Acme', 'a Read it on acme.example', 'div'])
+    // Once in a take, and never inside a link
+    expect(volt(html({ take: { title: 'Acme and us', text: '[Acme](https://acme.example) is Acme, so Acme.' } }))).toEqual(['span Acme', 'div'])
+    expect(volt(html({}, { closing: '', buttonLabel: '' }))).toEqual([])
+  })
+
+  it('finds any name, and only as a word of its own', () => {
+    const marked = (companyName: string, intro: string) => {
+      const page = renderNewsletter({ newsletter: asNewsletter({ ...issue, intro }), periodStart: day, periodEnd: day, links: new Map() }, EmailDesignSchema.parse({ look: { color: '#d6fd28' }, newsletter: { style: 'newspaper' } }), { companyName, base: 'https://d.example' })
+      return page.match(/<span style="[^"]*background:#d6fd28[^>]*>[^<]*<\/span>[^<]{0,6}/)?.[0].replace(/<[^>]*>/g, '|')
+    }
+    expect(marked('A+B (Co.)', 'We like A+B (Co.) here.')).toBe('|A+B (Co.)| here.')
+    expect(marked('R&D', 'With R&D now.')).toBe('|R&amp;D| now.')
+    expect(marked('amp', 'This & that amp.')).toBe('|amp|.')
+    expect(marked('Éa', 'In Éab, Éa.')).toBe('|Éa|.')
+    expect(marked('$&', 'Costs $& more.')).toBe('|$&amp;| more.')
+  })
+
+  it('can be read on a dark colour too', () => {
+    const page = html({ address: 'https://acme.example/x' }, {}, { color: '#112233' })
+    expect(page).toMatch(/background:#112233;color:#ffffff[^>]*>Read it on/)
+    expect(page).toMatch(/background:#fbf8ef;color:#1b1a17[^>]*>Go</)
+  })
+
+  it('is laid out for a phone, with columns only where the screen is wide', () => {
+    const page = html()
+    expect(page).toContain('@media (min-width: 621px)')
+    expect(page).not.toContain('max-width: 6')
+    expect(page.match(/class="col[^"]*"/g)).toHaveLength(2)
+    expect([...page.matchAll(/<td class="col[^>]*>/g)].every(([tag]) => tag.includes('display:block'))).toBe(true)
+  })
+
+  it('fits a name of any length', () => {
+    const size = (name: string) => Number(/class="mast"[^>]*font:bold (\d+)px/.exec(html({}, { name }))![1])
+    expect(size('Distilled')).toBe(50)
+    expect(size('The Quarterly Planner')).toBeLessThan(31)
+    expect(html({}, { name: 'A name that is much too long for one line' })).not.toMatch(/class="mast"[^>]*nowrap/)
+  })
+})
+
+describe('a picture in dots', () => {
+  const photo = (width: number, height: number) => sharp({ create: { width, height, channels: 3, background: '#808080' } }).png().toBuffer()
+
+  it('keeps its shape, and has only ink and paper in it', async () => {
+    const { data, info } = await sharp(await printWhole(await photo(600, 200))).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    expect([info.width, info.height]).toEqual([1288, 429])
+    const colours = new Set<string>()
+    for (let at = 0; at < data.length; at += 3) colours.add(data.subarray(at, at + 3).toString('hex'))
+    expect([...colours].every((c) => ['1b1a17', 'fbf8ef'].includes(c))).toBe(true)
+  })
+
+  it('never grows without end', async () => {
+    const { height } = await sharp(await printWhole(await photo(20, 4000))).metadata()
+    expect(height).toBe(2576)
+  })
+
+  it('answers that there is none for a file that is broken', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await printed(Buffer.from('no picture'))).status).toBe(404)
+    const good = await printed(await photo(300, 300))
+    expect([good.status, good.headers.get('content-type')]).toEqual([200, 'image/png'])
+  })
+})

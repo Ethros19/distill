@@ -351,6 +351,11 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
             <Steps proof={proof} unsaved={unsaved} options={options} yourEmail={yourEmail} act={act} />
             {(['send', 'test', 'make'] as const).map((at) => <Note key={at} note={act.note} at={at} />)}
             {!act.note?.bad && <Note note={act.note} at="out" />}
+            {open && !open.hasFigures && (
+              <p className="rounded-lg bg-panel-alt px-3 py-2 text-sm text-ink">
+                {figures.address ? 'This paper has no figures at the top. Make a new one to add them.' : canConnect ? 'This paper has no figures at the top, because your product isn’t connected yet. Connect it under “Figures from your product”.' : 'This paper has no figures at the top, because your product isn’t connected yet. An Account Admin can do that.'}
+              </p>
+            )}
             {open && open.articles.length > 0 && <p className="text-sm text-dim">Click an article to change it.</p>}
             {open && open.noRoom.length > 0 && <p role="status" className="rounded-lg bg-sig-high/10 px-3 py-2 text-sm text-ink">Too long for one email, so this is not in it: {open.noRoom.join('; ')}. Shorten or leave out another article to make room.</p>}
             {open && out.length > 0 && (

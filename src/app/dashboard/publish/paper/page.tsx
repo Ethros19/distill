@@ -55,6 +55,7 @@ async function proofOf(issue: Issue, { hour, timeZone, readers }: PaperOptions):
     by: issue.by ?? null,
     subject: printed.subject,
     html: asPage(printed),
+    hasFigures: Boolean(issue.ticker),
     articles,
     sections: sectionsOf(issue).map((place) => ({ value: place, label: subjectOf(place) })),
     places: placesIn(issue).map(named),

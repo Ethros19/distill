@@ -20,6 +20,8 @@ export interface Look {
   firstName: string
   /** Goes before the address of a picture, without a slash at the end */
   base: string
+  /** Goes after it, for a picture that is served in more than one way */
+  pictureEnd?: string
   /** Mail apps need each style on the element itself */
   styles?: Partial<Record<Tag | 'heading' | 'img', string>>
   /** For Outlook, which ignores the style */
@@ -30,7 +32,7 @@ export interface Look {
 const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': '\u00a0' }
 const decoded = (raw: string) => raw.replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (entity) => ENTITIES[entity])
 
-export function formatted(markdown: string, { heading, firstName, base, styles = {}, pictureWidth }: Look): string {
+export function formatted(markdown: string, { heading, firstName, base, pictureEnd = '', styles = {}, pictureWidth }: Look): string {
   const text = (raw: string) => esc(decoded(raw).replace(FIRST_NAME_TYPED, () => firstName))
   const open = (tag: string, style: string | undefined, more = '') => `<${tag}${more}${style ? ` style="${style}"` : ''}>`
   const wrap = (tag: Tag, html: string, more = '') => `${open(tag, styles[tag], more)}${html}</${tag}>`
@@ -75,7 +77,7 @@ export function formatted(markdown: string, { heading, firstName, base, styles =
         return esc(token.text)
       case 'image':
         // One from another site shows as its description
-        return PICTURE_PATH.test(token.href) ? open('img', styles.img, ` src="${esc(base + token.href)}" alt="${esc(decoded(token.text))}"${pictureWidth ? ` width="${pictureWidth}"` : ''}`) : text(token.text)
+        return PICTURE_PATH.test(token.href) ? open('img', styles.img, ` src="${esc(base + token.href + pictureEnd)}" alt="${esc(decoded(token.text))}"${pictureWidth ? ` width="${pictureWidth}"` : ''}`) : text(token.text)
       default:
         // HTML that was typed, a table and so on
         return esc(token.raw)

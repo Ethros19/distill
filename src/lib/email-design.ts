@@ -58,6 +58,8 @@ export const EmailDesignSchema = z.object({
     .object({
       /** Printed at the top, and in front of the subject line */
       name: text(80),
+      /** newspaper: printed like the daily paper, with the company's colour only where the company comes up */
+      style: z.enum(['modern', 'newspaper']).default('modern'),
       senderName: text(80),
       replyTo: z.union([z.literal(''), z.email('Enter a valid email address')]).default(''),
       welcome: text(1000),

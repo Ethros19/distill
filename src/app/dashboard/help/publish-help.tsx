@@ -82,7 +82,7 @@ export function publishHelp(role: Role): HelpSection[] {
             ['Send a test', 'Sends the waiting draft to up to five addresses, and to nobody else. Save your take first, so the test has it.'],
             ['When it goes', <><strong>Approve for Tuesday</strong> is the usual way. <strong>Another time</strong> lets you pick a day and hour, and <strong>Send now</strong> sends it straight away. After Tuesday’s send time it means the Tuesday after, unless a newer draft is written first. Then only the last two show.</>],
             ['Stopping it', 'Once it is sent, you can’t undo it. Until then, you can stop an approved issue in Resend, which is the service that delivers your email.'],
-            ['How it looks', <>Name, contents, colours, fonts and social links are in <To href="/dashboard/settings/email">Email settings</To>. Headlines are in a serif font and the text in a plain one, unless you choose others. You can send yourself a sample from there. Previews open as on a phone, where most people read, and from a tablet up you can switch to a computer.</>],
+            ['How it looks', <>Name, contents, colours, fonts and social links are in <To href="/dashboard/settings/email">Email settings</To>. Headlines are in a serif font and the text in a plain one, unless you choose others. Under “Layout” the newsletter can also look like a newspaper, in the style of the Daily paper: black on cream, with pictures printed in dots and your colour only where your company comes up. Very small words in a picture can get lost in the dots, so look at the preview first. You can send yourself a sample from there. Previews open as on a phone, where most people read, and from a tablet up you can switch to a computer.</>],
           ]}
         />
       ),
@@ -126,7 +126,7 @@ export function publishHelp(role: Role): HelpSection[] {
               ['Without a review', 'It goes out by itself. Distill compares the figures and quotes in each story with its article, but that is a help, not a guarantee. Every story links to its source.'],
               ['Pictures', 'The picture that came with the article, printed in black dots, or a drawing when there is none.'],
               ['Waiting for you', 'Choose which states in Linear mean that something waits for a person, such as a review.'],
-              ['Figures from your product', <>The black strip at the top, with totals such as sign-ups or what your AI costs. It needs an address in your own product that your developer adds. {accountAdmin ? 'The README says what it should answer.' : 'An Account Admin connects it.'}</>],
+              ['Figures from your product', <>The black strip at the top, with totals such as sign-ups or what your AI costs. It needs an address in your own product that your developer adds. Until it is connected, the paper comes without the strip. {accountAdmin ? 'The README says what it should answer.' : 'An Account Admin connects it.'}</>],
               ['If something is missing', 'The rest is still sent, and the last line says what is missing. If no paper could be made after two tries, its readers get a short note instead, and the next paper covers that day too.'],
             ]}
           />

@@ -3,6 +3,7 @@ import type { LLMSignal } from '@/lib/llm/types'
 import { formatRevenue } from '@/lib/revenue'
 import { FONTS, SOCIALS, headlineFont, type EmailDesign } from './email-design'
 import type { ExistingWork } from './existing-work'
+import { paperKit, paperPage } from './newspaper'
 import { realStep, type Newsletter, type Overview } from './overview'
 import { brightness, textOn } from './text-on'
 import type { SeriesMark } from './series'
@@ -102,6 +103,21 @@ export function formatDateRange(start: Date, end: Date): string {
 
 export { textOn }
 
+/** What the newsletter opens with */
+export interface Opening {
+  series?: SeriesMark
+  headline: string
+  /** The same words in every issue */
+  welcome: string
+  greeting: string
+  intro: string
+  picture?: StoryPicture
+  /** Where the rest is, when it isn't in the email */
+  more?: { url: string; label: string }
+}
+
+export type Kit = ReturnType<typeof kit>
+
 export function kit({ look }: EmailDesign) {
   const light = brightness(look.color)
   // A pale brand colour is fine as a block, but can't be read as text
@@ -112,6 +128,23 @@ export function kit({ look }: EmailDesign) {
   const p = (html: string, style = '') => `<p style="margin:0 0 12px;font-size:16px;line-height:1.55;color:${BODY};${style}">${html}</p>`
   const block = (background: string, html: string) =>
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;border-collapse:separate;"><tr><td class="panel" bgcolor="${background}" style="padding:22px 16px 12px;background:${background};border-radius:16px;">${html}</td></tr></table>`
+  const h1 = (text: string) => `<h1 class="title" style="${face}margin:0 0 14px;font-size:27px;line-height:1.18;letter-spacing:-0.01em;color:${INK};">${esc(text)}</h1>`
+  const h2 = (text: string) => `<h2 style="${face}margin:0 0 10px;font-size:21px;line-height:1.3;color:${INK};">${esc(text)}</h2>`
+  const typed = (text: string, style = '') => text.split(/\n\s*\n/).filter((part) => part.trim()).map((part) => p(esc(part).replace(/\n/g, '<br>'), style)).join('')
+  const series = ({ name, icon }: SeriesMark) =>
+    `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px;"><tr>${icon ? `<td width="48" style="width:48px;padding:0 12px 0 0;"><img src="${esc(icon)}" alt="" width="48" height="48" style="display:block;width:48px;height:48px;border:0;"></td>` : ''}<td valign="middle" style="font-size:18px;line-height:1.25;font-weight:bold;color:${INK};">${esc(name)}</td></tr></table>`
+  const button = (url: string, label: string) =>
+    `<p style="margin:6px 0 14px;"><a class="button" href="${esc(url)}" style="display:block;padding:15px 28px;background:${look.color};color:${onColor};font-size:18px;line-height:1.3;font-weight:bold;text-align:center;text-decoration:none;border-radius:30px;">${esc(label)}</a></p>`
+  /** As wide as the panel's text. The width is for Outlook, which ignores the style. */
+  const picture = ({ src, alt }: StoryPicture, url?: string) => {
+    const img = `<img src="${esc(src)}" alt="${esc(alt)}" width="${PICTURE_WIDTH}" style="${pictureStyle}">`
+    return url ? `<a href="${esc(url)}" style="text-decoration:none;">${img}</a>` : img
+  }
+  const line = `<div style="margin:4px 0 16px;border-top:1px solid #d3cfc6;font-size:0;line-height:0;">&nbsp;</div>`
+  const labelled = (label: string, text: string, after = '') => p(`<strong style="color:${ink};">${label}:</strong> ${esc(text)}${after}`)
+  /** Straight on the sheet, lined up with the text inside the panels */
+  const open = (html: string) => `<div class="open" style="padding:8px 16px 10px;">${html}</div>`
+  const panel = (html: string) => block(surface.panel, html)
   return {
     ink,
     onColor,
@@ -121,7 +154,7 @@ export function kit({ look }: EmailDesign) {
     p,
     a: (url: string, label: string) => `<a href="${esc(url)}" style="color:${ink};text-decoration:underline;">${esc(label)}</a>`,
     /** What someone typed: blank lines make paragraphs */
-    typed: (text: string, style = '') => text.split(/\n\s*\n/).filter((part) => part.trim()).map((part) => p(esc(part).replace(/\n/g, '<br>'), style)).join(''),
+    typed,
     /** Formatted text from the editor */
     formatted: (markdown: string, base: string) =>
       formatted(markdown, {
@@ -144,36 +177,48 @@ export function kit({ look }: EmailDesign) {
         },
       }),
     /** The headline of the whole email. A larger one is set in page() for wide screens. */
-    h1: (text: string) => `<h1 class="title" style="${face}margin:0 0 14px;font-size:27px;line-height:1.18;letter-spacing:-0.01em;color:${INK};">${esc(text)}</h1>`,
-    h2: (text: string) => `<h2 style="${face}margin:0 0 10px;font-size:21px;line-height:1.3;color:${INK};">${esc(text)}</h2>`,
+    h1,
+    h2,
     /** The icon of the issue's series with its name, the same in every issue of it */
-    series: ({ name, icon }: SeriesMark) =>
-      `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px;"><tr>${icon ? `<td width="48" style="width:48px;padding:0 12px 0 0;"><img src="${esc(icon)}" alt="" width="48" height="48" style="display:block;width:48px;height:48px;border:0;"></td>` : ''}<td valign="middle" style="font-size:18px;line-height:1.25;font-weight:bold;color:${INK};">${esc(name)}</td></tr></table>`,
-    /** A heading with the person's face beside it. Outlook shows the photo square. */
-    signed: ({ title, name, photo }: { title: string; name?: string; photo?: string }) => {
+    series,
+    /** Someone's own words, with their face beside the heading. Outlook shows the photo square. */
+    take: ({ title, name, photo }: Omit<NonNullable<NewsletterContent['take']>, 'text'>, html: string) => {
       const heading = `<h2 style="${face}margin:0;font-size:21px;line-height:1.3;color:${INK};">${esc(title)}</h2>${name ? `<p style="margin:2px 0 0;font-size:14px;line-height:1.4;color:${QUIET};">${esc(name)}</p>` : ''}`
       const portrait = photo ? `<td width="64" style="width:64px;padding:0 16px 14px 0;"><img src="${esc(photo)}" alt="" width="64" height="64" style="display:block;width:64px;height:64px;border:0;border-radius:50%;"></td>` : ''
-      return `<table role="presentation" cellpadding="0" cellspacing="0"><tr>${portrait}<td valign="middle" style="padding:0 0 ${photo ? 14 : 10}px;">${heading}</td></tr></table>`
+      return panel(`<table role="presentation" cellpadding="0" cellspacing="0"><tr>${portrait}<td valign="middle" style="padding:0 0 ${photo ? 14 : 10}px;">${heading}</td></tr></table>${html}`)
     },
     /** The one thing to do, in the brand colour. As wide as a phone, so a thumb finds it. */
-    button: (url: string, label: string) =>
-      `<p style="margin:6px 0 14px;"><a class="button" href="${esc(url)}" style="display:block;padding:15px 28px;background:${look.color};color:${onColor};font-size:18px;line-height:1.3;font-weight:bold;text-align:center;text-decoration:none;border-radius:30px;">${esc(label)}</a></p>`,
+    button,
+    /** The company's own button, on the block in its colour */
+    cta: (url: string, label: string) =>
+      `<p style="margin:0 0 14px;"><a class="button" href="${esc(url)}" style="display:block;padding:14px 28px;background:${onColor};color:${onColor === INK ? '#ffffff' : look.color};font-size:17px;line-height:1.3;font-weight:bold;text-align:center;text-decoration:none;border-radius:30px;">${esc(label)}</a></p>`,
     /** Lines that each lead somewhere, tall enough to tap */
     contents: (lines: { title: string; url: string }[]) =>
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${lines.map(({ title, url }) => `<tr><td style="border-top:1px solid #d3cfc6;"><a href="${esc(url)}" style="display:block;padding:13px 0;font-size:17px;line-height:1.4;font-weight:bold;color:${ink};text-decoration:none;">${esc(title)}</a></td></tr>`).join('')}</table>`,
     small: (html: string) => p(html, `font-size:14px;color:${QUIET};`),
-    labelled: (label: string, text: string, after = '') => p(`<strong style="color:${ink};">${label}:</strong> ${esc(text)}${after}`),
-    /** As wide as the panel's text. The width is for Outlook, which ignores the style. */
-    picture: ({ src, alt }: StoryPicture, url?: string) => {
-      const img = `<img src="${esc(src)}" alt="${esc(alt)}" width="${PICTURE_WIDTH}" style="${pictureStyle}">`
-      return url ? `<a href="${esc(url)}" style="text-decoration:none;">${img}</a>` : img
-    },
-    line: `<div style="margin:4px 0 16px;border-top:1px solid #d3cfc6;font-size:0;line-height:0;">&nbsp;</div>`,
-    /** Straight on the sheet, lined up with the text inside the panels */
-    open: (html: string) => `<div class="open" style="padding:8px 16px 10px;">${html}</div>`,
-    panel: (html: string) => block(surface.panel, html),
+    labelled,
+    /** Where the company itself comes up */
+    helps: labelled,
+    picture,
+    line,
+    open,
+    panel,
+    /** across: it is laid out to fill the page */
+    section: ((title, html) => panel(h2(title) + html)) as (title: string, html: string, across?: boolean) => string,
     /** The one block in the brand colour */
     bold: (html: string) => block(look.color, html),
+    opening: ({ series: mark, headline, welcome, greeting, intro, picture: pic, more }: Opening) =>
+      open(
+        (mark ? series(mark) : '') +
+          h1(headline) +
+          // Kept apart from what is new
+          (welcome ? typed(welcome, `font-size:18px;color:${INK};`) + line : '') +
+          typed(`${greeting} ${intro}`.trim()) +
+          (pic ? picture(pic, more?.url) : '') +
+          (more ? button(more.url, more.label) : ''),
+      ),
+    /** Stories that may go side by side where there is room */
+    columns: (panels: string[]) => panels.join('\n'),
   }
 }
 
@@ -231,26 +276,22 @@ const unsubscribe = (from: string) => `<a href="${UNSUBSCRIBE}" style="color:${Q
 /** For anyone: takes nothing but the newsletter, links to published sources, and what the company typed in */
 export function renderNewsletter({ newsletter, label, periodStart, periodEnd, links, extras = [], take, archive, address, picture: topicPicture, series }: NewsletterContent, design: EmailDesign, brand: Brand): string {
   const set = design.newsletter
-  const k = kit(design)
+  const k = set.style === 'newspaper' ? paperKit(design, brand) : kit(design)
   const sources = (ids: string[]) => {
     const found = set.sources ? ids.flatMap((id) => links.get(id) ?? []) : []
     return found.length > 0 ? k.small(`Source: ${found.map(({ url, label }) => k.a(url, label)).join(', ')}`) : ''
   }
 
-  const button =
-    set.buttonLabel && set.buttonUrl
-      ? `<p style="margin:0 0 14px;"><a class="button" href="${esc(set.buttonUrl)}" style="display:block;padding:14px 28px;background:${k.onColor};color:${k.onColor === INK ? '#ffffff' : design.look.color};font-size:17px;line-height:1.3;font-weight:bold;text-align:center;text-decoration:none;border-radius:30px;">${esc(set.buttonLabel)}</a></p>`
-      : ''
+  const button = set.buttonLabel && set.buttonUrl ? k.cta(set.buttonUrl, set.buttonLabel) : ''
   const closing = k.typed(set.closing, `font-size:17px;color:${k.onColor};`)
 
-  // The same words in every issue, kept apart from what is new
-  const welcome = set.welcome.trim() ? k.typed(set.welcome, `font-size:18px;color:${INK};`) + k.line : ''
-  const takePanel = take ? k.panel(k.signed(take) + k.formatted(take.text, brand.base ?? '')) : ''
+  const takePanel = take ? k.take(take, k.formatted(take.text, brand.base ?? '')) : ''
   const base = brand.base ?? ''
   const topic = isTopicWeek(newsletter) ? newsletter.issue : null
-  const blocks = (markdown: string) => blocksOf(markdown).map(({ title, text }) => k.panel((title ? k.h2(title) : '') + k.formatted(text, base)))
+  const blocks = (...markdown: string[]) => k.columns(markdown.flatMap(blocksOf).map(({ title, text }) => k.panel((title ? k.h2(title) : '') + k.formatted(text, base))))
 
-  const greeting = k.typed(`Hello ${FIRST_NAME}! ${withoutGreeting((topic ?? newsletter).intro)}`.trim())
+  const { headline, intro } = topic ?? newsletter
+  const opening = { series, headline, welcome: set.welcome.trim(), greeting: `Hello ${FIRST_NAME}!`, intro: withoutGreeting(intro), picture: topicPicture }
   const shown = newsletter.items.slice(0, set.stories)
   const headed = topic ? headedParts(topic) : shown
   const ids = partIds(headed)
@@ -262,38 +303,25 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
   const ending = button || closing ? k.bold(button + closing) : ''
 
   const body = address ? [
-    k.open((series ? k.series(series) : '') + k.h1((topic ?? newsletter).headline) + welcome + greeting + (topicPicture ? k.picture(topicPicture, address) : '') + k.button(address, `Read it on ${new URL(address).hostname.replace(/^www\./, '')}`)),
-    parts.length > 0 ? k.panel(k.h2('In this issue') + k.contents(parts.map(({ title, id }) => ({ title, url: `${address}#${id}` })))) : '',
+    k.opening({ ...opening, more: { url: address, label: `Read it on ${new URL(address).hostname.replace(/^www\./, '')}` } }),
+    parts.length > 0 ? k.section('In this issue', k.contents(parts.map(({ title, id }) => ({ title, url: `${address}#${id}` }))), true) : '',
     topic?.signoff.trim() ? k.open(k.formatted(topic.signoff, base)) : '',
     ending,
   ].join('\n') : topic ? [
-    k.open(
-      (series ? k.series(series) : '') +
-        k.h1(topic.headline) +
-        welcome +
-        greeting +
-        (topicPicture ? k.picture(topicPicture) : ''),
-    ),
-    ...blocks(topic.story),
+    k.opening(opening),
+    blocks(topic.story),
     takePanel,
-    ...[topic.nearby, topic.moment, topic.links].flatMap(blocks),
+    blocks(topic.nearby, topic.moment, topic.links),
     topic.signoff.trim() ? k.open(k.formatted(topic.signoff, base)) : '',
     ending,
   ].join('\n') : [
-    k.open(
-      k.h1(newsletter.headline) +
-        welcome +
-        greeting,
-    ),
+    k.opening({ ...opening, series: undefined, picture: undefined }),
     takePanel,
-    ...shown
-      .map((item, i) => {
-        const { page, picture } = extras[i] ?? {}
-        return k.panel(k.h2(item.title) + (picture && picture.kind !== 'product' ? k.picture(picture) : '') + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + (set.help && item.help ? k.labelled('How we help', item.help, page ? ` ${k.a(page, 'See how it works')}` : '') : '') + (picture?.kind === 'product' && item.help ? k.picture(picture, page) : '') + sources(item.market))
-      }),
-    set.also && newsletter.also.length > 0
-      ? k.panel(k.h2('Also worth knowing') + newsletter.also.map((fact) => k.p(esc(fact.text)) + sources(fact.market)).join(k.line))
-      : '',
+    k.columns(shown.map((item, i) => {
+      const { page, picture } = extras[i] ?? {}
+      return k.panel(k.h2(item.title) + (picture && picture.kind !== 'product' ? k.picture(picture) : '') + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + (set.help && item.help ? k.helps('How we help', item.help, page ? ` ${k.a(page, 'See how it works')}` : '') : '') + (picture?.kind === 'product' && item.help ? k.picture(picture, page) : '') + sources(item.market))
+    })),
+    set.also && newsletter.also.length > 0 ? k.section('Also worth knowing', newsletter.also.map((fact) => k.p(esc(fact.text)) + sources(fact.market)).join(k.line)) : '',
     ending,
   ].join('\n')
 
@@ -309,7 +337,8 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
     archive ? k.small(k.a(archive, 'Read past issues')) : '',
     k.small(unsubscribe('newsletter')),
   ].join('\n')
-  return page(design, brand, label ?? (set.name || brand.companyName || 'Newsletter'), label ? esc(brand.companyName ?? '') : formatDateRange(periodStart, periodEnd), body, footer, topic?.preview)
+  const sheet = set.style === 'newspaper' ? paperPage : page
+  return sheet(design, brand, label ?? (set.name || brand.companyName || 'Newsletter'), label ? esc(brand.companyName ?? '') : formatDateRange(periodStart, periodEnd), body, footer, topic?.preview)
 }
 
 /** "Acme" for "Acme - Event Finance" */
