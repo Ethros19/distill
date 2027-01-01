@@ -141,6 +141,7 @@ export function kit({ look }: EmailDesign) {
     return url ? `<a href="${esc(url)}" style="text-decoration:none;">${img}</a>` : img
   }
   const line = `<div style="margin:4px 0 16px;border-top:1px solid #d3cfc6;font-size:0;line-height:0;">&nbsp;</div>`
+  const labelled = (label: string, text: string, after = '') => p(`<strong style="color:${ink};">${label}:</strong> ${esc(text)}${after}`)
   /** Straight on the sheet, lined up with the text inside the panels */
   const open = (html: string) => `<div class="open" style="padding:8px 16px 10px;">${html}</div>`
   const panel = (html: string) => block(surface.panel, html)
@@ -195,7 +196,9 @@ export function kit({ look }: EmailDesign) {
     contents: (lines: { title: string; url: string }[]) =>
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${lines.map(({ title, url }) => `<tr><td style="border-top:1px solid #d3cfc6;"><a href="${esc(url)}" style="display:block;padding:13px 0;font-size:17px;line-height:1.4;font-weight:bold;color:${ink};text-decoration:none;">${esc(title)}</a></td></tr>`).join('')}</table>`,
     small: (html: string) => p(html, `font-size:14px;color:${QUIET};`),
-    labelled: (label: string, text: string, after = '') => p(`<strong style="color:${ink};">${label}:</strong> ${esc(text)}${after}`),
+    labelled,
+    /** Where the company itself comes up */
+    helps: labelled,
     picture,
     line,
     open,
@@ -273,7 +276,7 @@ const unsubscribe = (from: string) => `<a href="${UNSUBSCRIBE}" style="color:${Q
 /** For anyone: takes nothing but the newsletter, links to published sources, and what the company typed in */
 export function renderNewsletter({ newsletter, label, periodStart, periodEnd, links, extras = [], take, archive, address, picture: topicPicture, series }: NewsletterContent, design: EmailDesign, brand: Brand): string {
   const set = design.newsletter
-  const k = set.style === 'newspaper' ? paperKit() : kit(design)
+  const k = set.style === 'newspaper' ? paperKit(design, brand) : kit(design)
   const sources = (ids: string[]) => {
     const found = set.sources ? ids.flatMap((id) => links.get(id) ?? []) : []
     return found.length > 0 ? k.small(`Source: ${found.map(({ url, label }) => k.a(url, label)).join(', ')}`) : ''
@@ -316,7 +319,7 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
     takePanel,
     k.columns(shown.map((item, i) => {
       const { page, picture } = extras[i] ?? {}
-      return k.panel(k.h2(item.title) + (picture && picture.kind !== 'product' ? k.picture(picture) : '') + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + (set.help && item.help ? k.labelled('How we help', item.help, page ? ` ${k.a(page, 'See how it works')}` : '') : '') + (picture?.kind === 'product' && item.help ? k.picture(picture, page) : '') + sources(item.market))
+      return k.panel(k.h2(item.title) + (picture && picture.kind !== 'product' ? k.picture(picture) : '') + k.p(esc(item.what)) + (set.why ? k.labelled('Why it matters', item.why) : '') + (set.help && item.help ? k.helps('How we help', item.help, page ? ` ${k.a(page, 'See how it works')}` : '') : '') + (picture?.kind === 'product' && item.help ? k.picture(picture, page) : '') + sources(item.market))
     })),
     set.also && newsletter.also.length > 0 ? k.section('Also worth knowing', newsletter.also.map((fact) => k.p(esc(fact.text)) + sources(fact.market)).join(k.line)) : '',
     ending,

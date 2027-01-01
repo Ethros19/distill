@@ -189,7 +189,7 @@ export function EmailSettings({
 
         {tab === 'newsletter' && (
           <Card title="Layout">
-            <Field label="The newsletter looks like" hint={newsletter.style === 'newspaper' ? 'Black on cream, like your daily paper, with pictures printed in dots. It has its own colours and fonts, so the ones below are for your web page, your LinkedIn pictures and the Signals email.' : 'It uses the colours and fonts below.'}>
+            <Field label="The newsletter looks like" hint={newsletter.style === 'newspaper' ? 'Black on cream, like your daily paper, with pictures printed in dots. Your colour marks the places that are about your company. The background below is for your web page and the Signals email.' : 'It uses the colours and fonts below.'}>
               <select value={newsletter.style} onChange={(e) => setNewsletter({ style: e.target.value as EmailDesign['newsletter']['style'] })} className={FIELD}>
                 <option value="modern">A modern email</option>
                 <option value="newspaper">A newspaper</option>
@@ -198,7 +198,7 @@ export function EmailSettings({
           </Card>
         )}
 
-        <Card title={tab === 'newsletter' && newsletter.style === 'newspaper' ? 'Style, for everything else' : 'Style, for both emails'}>
+        <Card title="Style, for both emails">
           <div className="flex flex-wrap gap-4">
             <Field label="Colour">
               <input type="color" value={look.color} onChange={(e) => setLook({ color: e.target.value })} className="h-9 w-16 cursor-pointer rounded border border-edge bg-canvas p-1" />

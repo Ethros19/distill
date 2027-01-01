@@ -54,8 +54,31 @@ describe('a newsletter that looks like a newspaper', () => {
     for (const text of ['Why it matters:', 'How we help:', 'See how it works', 'Also worth knowing', 'A fact.']) expect(survey).toContain(text)
   })
 
-  it('keeps to its own colours and font', () => {
-    expect(html({}, {}, { color: '#d6fd28', font: 'verdana', headlineFont: 'palatino' })).not.toMatch(/d6fd28|Verdana|Palatino/)
+  it('sets the text in the plain font and the headlines in the other, as chosen', () => {
+    const page = html({}, {}, {})
+    expect(page).toMatch(/<h1[^>]*Georgia/)
+    expect(page).toMatch(/class="mast"[^>]*Georgia/)
+    expect([...page.matchAll(/<(?:p|li|td valign="middle")[^>]*font:[^>]*>/g)].filter(([tag]) => tag.includes('Georgia')).map(([tag]) => tag)).toEqual([expect.stringContaining('bold 18px')])
+    const mixed = html({}, {}, { font: 'verdana', headlineFont: 'palatino' })
+    expect(mixed).toMatch(/<h1[^>]*Palatino/)
+    expect(mixed).toMatch(/<p [^>]*Verdana/)
+    expect(mixed).not.toMatch(/px\/[\d.]+ Georgia/)
+  })
+
+  it("has the company's colour where the company comes up, and nowhere else", () => {
+    const volt = (page: string) => [...page.matchAll(/<(\w+)[^>]*background:#d6fd28[^>]*>([^<]*)/g)].map(([, tag, words]) => `${tag} ${words}`.trim())
+    const address = 'https://www.acme.example/news/why-not'
+    const named = { newsletter: asNewsletter({ ...issue, intro: 'Why Acme? Acmes and Acme.' }), address }
+    expect(volt(html(named, { welcome: 'Acme brings you news.' }))).toEqual(['span Acme', 'span Acme', 'a Read it on acme.example', 'div'])
+    // Once in a take, and never inside a link
+    expect(volt(html({ take: { title: 'Acme and us', text: '[Acme](https://acme.example) is Acme, so Acme.' } }))).toEqual(['span Acme', 'div'])
+    expect(volt(html({}, { closing: '', buttonLabel: '' }))).toEqual([])
+  })
+
+  it('can be read on a dark colour too', () => {
+    const page = html({ address: 'https://acme.example/x' }, {}, { color: '#112233' })
+    expect(page).toMatch(/background:#112233;color:#ffffff[^>]*>Read it on/)
+    expect(page).toMatch(/background:#fbf8ef;color:#1b1a17[^>]*>Go</)
   })
 
   it('is laid out for a phone, with columns only where the screen is wide', () => {
