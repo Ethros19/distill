@@ -1,4 +1,5 @@
 import { esc } from '../digest'
+import { heightOf, inTwo } from './balance'
 import type { News, Picture, Story as Told } from './news'
 import type { TeamNote } from './notes'
 import { DESK, INK, PAPER, SERIF, SOFT } from './ink'
@@ -44,6 +45,8 @@ export interface Printed {
 }
 
 const MAX_LINES = 6
+/** The line that says where a story is from */
+const SOURCE_HEIGHT = 20
 const MAX_PROJECTS = 10
 
 const link = (href: string, words: string, extra = '') => `<a href="${esc(href)}" style="color:${INK};text-decoration:none;border-bottom:1px solid #b9b2a2;${extra}">${esc(words)}</a>`
@@ -54,15 +57,15 @@ const row = (html: string, pad = '20px 28px') => `<tr><td class="pad" style="pad
 const rule = (weight = 1) => `<tr><td class="pad" style="padding:0 28px"><div style="border-top:${weight}px solid ${INK};font-size:0;line-height:0">&nbsp;</div></td></tr>`
 const table = (attributes: string, html: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" ${attributes}>${html}</table>`
 
-/** Side by side, or one across the page when there is only one */
-function columns(blocks: string[]): string {
+/** Side by side, or one across the page when there is only one. runsOn: the second goes on where the first stops, so a phone shows no line between them. */
+function columns(blocks: string[], runsOn = false): string {
   const rows: string[] = []
   for (let i = 0; i < blocks.length; i += 2) {
     const [left, right] = [blocks[i], blocks[i + 1]]
     rows.push(
       right === undefined
         ? row(left)
-        : row(table('', `<tr><td class="col" width="50%" valign="top" style="padding-right:18px;border-right:1px solid ${INK}">${left}</td><td class="col col2" width="50%" valign="top" style="padding-left:18px">${right}</td></tr>`)),
+        : row(table('', `<tr><td class="col" width="50%" valign="top" style="padding-right:18px;border-right:1px solid ${INK}">${left}</td><td class="col${runsOn ? '' : ' col2'}" width="50%" valign="top" style="padding-left:18px">${right}</td></tr>`)),
     )
   }
   return rows.join(rule())
@@ -167,7 +170,7 @@ function shorter({ news, ...paper }: Paper): Paper | null {
   return news.second ? { ...paper, news: { ...news, second: null } } : null
 }
 
-/** The paper, with as many of its stories as an email can hold. marks: says in the page where each article is, for the screen it is changed on. */
+/** The paper, with as many of its stories as an email can hold. marks: says in the page where each article is, and where the first one goes, for the screen it is changed on. */
 export function renderPaper(paper: Paper, { marks = false } = {}): Printed {
   let shown = paper
   // Measured as it is sent, without the marks
@@ -199,18 +202,19 @@ function print(paper: Paper, marks: boolean): Printed {
   const { lead, second, stories, also }: { lead: (Story & NonNullable<News['lead']>) | null; second: Story | null; stories: Story[]; also: (News['also'][number] & { id?: string })[] } = news
   const front: string[] = []
   if (lead) {
-    const [first = '', ...rest] = lead.paragraphs
-    const initial = [...first][0] ?? ''
-    const opening = /\p{L}/u.test(initial)
-      ? p(`<span style="float:left;font:bold 58px/46px ${SERIF};padding:5px 7px 0 0">${esc(initial)}</span>${esc(first.slice(initial.length))}`)
-      : p(esc(first))
-    const meaning = lead.forUs ? p(`<b>For ${esc(company ?? 'us')}:</b> ${esc(lead.forUs)}`) : ''
-    const body = first ? [opening, ...rest.map((text) => p(esc(text)))] : []
-    const half = Math.ceil(body.length / 2)
+    const opening = (text: string) => {
+      const initial = [...text][0] ?? ''
+      return /\p{L}/u.test(initial) ? p(`<span style="float:left;font:bold 58px/46px ${SERIF};padding:5px 7px 0 0">${esc(initial)}</span>${esc(text.slice(initial.length))}`) : p(esc(text))
+    }
+    const body = (some: string[]) => some.map((text, i) => (i === 0 ? opening(text) : p(esc(text)))).join('')
+    const { paragraphs, forUs } = lead
+    const forWhom = `For ${company ?? 'us'}:`
+    const end = (forUs ? p(`<b>${esc(forWhom)}</b> ${esc(forUs)}`) : '') + source(lead)
+    const [left, right] = inTwo(paragraphs, (forUs ? heightOf(`${forWhom} ${forUs}`) : 0) + (lead.url ? SOURCE_HEIGHT : 0))
     const rows = [
       row(`<h1 class="lead" style="margin:0 auto 12px;max-width:560px;text-align:center;font:bold 40px/1.1 ${SERIF};letter-spacing:-.5px;color:${INK}">${esc(lead.headline)}</h1>${lead.standfirst ? `<p style="margin:0 auto;max-width:520px;text-align:center;font:italic 18px/1.4 ${SERIF};color:${SOFT}">${esc(lead.standfirst)}</p>` : ''}`, '24px 28px 16px'),
       lead.picture ? row(picture(lead.picture, lead.headline), '0 28px 0') : '',
-      body.length > 1 || (first && meaning) ? columns([body.slice(0, half).join(''), body.slice(half).join('') + meaning + source(lead)]) : first || meaning || lead.url ? columns([body.join('') + meaning + source(lead)]) : '',
+      paragraphs.length > 1 || (paragraphs.length > 0 && forUs) ? columns([body(left), right.map((text) => p(esc(text))).join('') + end], true) : paragraphs.length > 0 || end ? row(body(paragraphs) + end) : '',
     ]
     front.push(...rows.filter(Boolean).map((html) => mark(lead, 'tr', html)))
   }
@@ -265,7 +269,7 @@ ${rule(3)}
 ${row(`<div style="font:15px/1 ${SERIF};color:${INK}">${esc(date)}</div>`, '7px 28px')}
 ${rule()}
 ${ticker ? tickerStrip(ticker) + row(small(esc(`${ticker.source} ${coverLine(edition)}`), 'text-align:center'), '7px 28px 0') + (ticker.chart ? row(graph(ticker.chart, line ? 'graph' : null), '16px 28px 12px') + rule() : '') : ''}
-${front.join('')}
+${marks ? '<tr data-front><td style="padding:0"></td></tr>' : ''}${front.join('')}
 ${second ? rule(3) + row(report(second, true)) : ''}
 ${front.length > 0 || second ? rule() : ''}
 ${inside}

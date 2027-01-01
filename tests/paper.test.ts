@@ -567,6 +567,20 @@ describe('the page', () => {
     expect([0, 1, 2, 3].map((i) => html.indexOf(`Item ${i}`) > right)).toEqual([false, true, true, true])
   })
 
+  it('runs the lead over two columns, and on a phone as one story', () => {
+    const paragraphs = ['One. '.repeat(120).trim(), 'Two.', 'Three.']
+    const lead = { ...story, id: 'story-1', paragraphs, standfirst: '', forUs: '' }
+    const { html } = renderPaper({ ...paper, news: { lead, second: null, stories: [], also: [] } }, { marks: true })
+    const [, left, right] = html.match(/<td class="col"[^>]*>([\s\S]*?)<\/td><td class="col"[^>]*>([\s\S]*?)<\/td>/)!
+    const count = (part: string) => part.match(/ne\./g)?.length ?? 0
+    expect(count(left) + count(right)).toBe(120)
+    expect(Math.abs(count(left) - count(right))).toBeLessThan(30)
+    expect(right).toContain('Three.')
+    // Where an article that isn't in the paper yet goes, for the screen only
+    expect(html.indexOf('<tr data-front>')).toBeLessThan(html.indexOf('data-article="story-1"'))
+    expect(renderPaper({ ...paper, news: { lead, second: null, stories: [], also: [] } }).html).not.toContain('data-front')
+  })
+
   it('leaves out what there is none of, and says what is missing', () => {
     const { html, subject } = renderPaper({ ...paper, notes: [], name: 'The Daily', news: { lead: null, second: null, stories: [], also: [] }, ticker: null, work: null, missing: ['The news is missing today.'] })
     expect(subject).toBe('The Daily: Thursday, December 31, 2026')
