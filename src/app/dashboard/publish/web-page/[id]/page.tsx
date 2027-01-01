@@ -63,6 +63,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
         address={address}
         leads={lead?.id === id}
         series={seriesOptions(design)}
+        posts={design.newsletter.postDays.length * design.newsletter.every}
         choices={choices}
         ideas={ideas}
         people={people}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { useImperativeHandle, useRef, useState, type DragEvent, type Ref } from 'react'
 import { useRouter } from 'next/navigation'
 import type { LinkedInPosts, Post, Posts } from '@/lib/linkedin-post'
 import { dayLabel } from '@/lib/send-time'
@@ -10,6 +10,7 @@ import { FIGURE_MAX, LINE_MAX, POST_MAX, VOICES, type Voice } from '@/lib/linked
 
 const PRIMARY = 'rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50'
 const SECONDARY = 'rounded-lg border border-edge px-4 py-2 text-sm font-medium text-dim hover:border-accent/40 hover:text-accent disabled:opacity-50'
+const MOVE = 'rounded-lg border border-edge px-3 py-1.5 font-medium hover:border-accent/40 hover:text-accent disabled:opacity-50'
 const FIELD = 'mt-1 block w-full rounded-lg border border-edge bg-canvas px-3 py-2 text-sm font-normal text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:opacity-60'
 const ENDPOINT = '/api/settings/newsletter/linkedin'
 const PLAIN = [
@@ -32,46 +33,127 @@ const same = (a: Post, b: Post | undefined) => b !== undefined && JSON.stringify
 
 /** The posts between this issue and the next, one for each posting day. Give it the newsletter as its key, since the posts belong to one. */
 export function LinkedInPlan({ plan: saved, asCompany, ...rest }: LinkedInPosts & { asCompany: boolean }) {
-  const [plan, setPlan] = useState(saved)
+  const { synthesisId, points, stories } = rest
+  const dates = saved.map(({ date }) => date)
+  /** id: stays with a post when it moves to another day */
+  const [plan, setPlan] = useState(() => saved.map(({ suggested, posts }, id) => ({ id, suggested, posts })))
   const [voice, setVoice] = useState<Voice>('me')
-  const [slot, setSlot] = useState(() => Math.max(0, saved.findIndex(({ posts }) => !posts.me)))
+  const [chosen, setChosen] = useState(() => Math.max(0, saved.findIndex(({ posts }) => !posts.me)))
   const [writing, setWriting] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const [note, setNote] = useState<NoteState | null>(null)
+  /** The post being dragged, and the gap it would land in: 0 is before the first */
+  const [dragging, setDragging] = useState<number | null>(null)
+  const [gap, setGap] = useState<number | null>(null)
   const editor = useRef<Editor>(null)
   const done = plan.filter(({ posts }) => posts[voice]).length
+  const slot = plan.findIndex(({ id }) => id === chosen)
+  const busy = writing || moving
+  const dayOf = (n: number) => (dates[n] ? dayLabel(new Date(dates[n]), 'short') : `Post ${n + 1}`)
+
+  async function move(from: number, to: number) {
+    if (busy || to === from || to < 0 || to >= plan.length) return
+    setNote(null)
+    setMoving(true)
+    try {
+      // Changes are kept by place, so they are saved before the places change
+      if ((await editor.current?.leave()) === false) return
+      await send({ action: 'move', synthesisId, from, to })
+      setPlan((all) => {
+        const next = [...all]
+        next.splice(to, 0, ...next.splice(from, 1))
+        return next
+      })
+      setNote({ at: 'move', text: `Moved to ${dayOf(to)}.` })
+    } catch (e) {
+      setNote({ at: 'move', text: e instanceof Error ? e.message : 'Something went wrong. Try again.', bad: true })
+    } finally {
+      setMoving(false)
+    }
+  }
+
+  function endDrag() {
+    setDragging(null)
+    setGap(null)
+  }
+
+  function drop(e: DragEvent) {
+    if (dragging === null || gap === null) return
+    e.preventDefault()
+    endDrag()
+    // Taking it out moves everything after it up by one
+    void move(dragging, gap > dragging ? gap - 1 : gap)
+  }
 
   return (
     <div className="space-y-4">
-      {rest.synthesisId && plan.length > 1 && (
+      {synthesisId && plan.length > 1 && (
         <div className="space-y-2">
-          <div role="group" aria-label="Posts until the next issue" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {plan.map(({ date, suggested, posts }, n) => (
-              <button
-                key={n}
-                type="button"
-                aria-pressed={slot === n}
-                disabled={writing}
-                // Another day's post replaces this one on the screen, so changes are saved first
-                onClick={async () => (await editor.current?.leave()) !== false && setSlot(n)}
-                className={`rounded-lg border px-3 py-2 text-left text-sm disabled:opacity-60 ${slot === n ? 'border-accent bg-accent/10 text-ink' : 'border-edge bg-panel text-dim hover:border-accent/40 hover:text-ink'}`}
+          <div role="group" aria-label="Posts until the next issue" onDrop={drop} className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {plan.map(({ id, suggested, posts }, n) => (
+              <div
+                key={id}
+                draggable={points && !busy}
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = 'move'
+                  // Firefox only drags something that carries data
+                  e.dataTransfer.setData('text/plain', dayOf(n))
+                  setDragging(n)
+                }}
+                onDragOver={(e) => {
+                  if (dragging === null) return
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = 'move'
+                  const { left, width } = e.currentTarget.getBoundingClientRect()
+                  setGap(e.clientX < left + width / 2 ? n : n + 1)
+                }}
+                onDragEnd={endDrag}
+                className={`relative ${dragging === n ? 'opacity-40' : ''}`}
               >
-                <span className="block font-medium">{date ? dayLabel(new Date(date), 'short') : `Post ${n + 1}`}</span>
-                {rest.points && <span className="line-clamp-2 text-xs">{posts[voice]?.title ?? rest.stories[(posts[voice]?.story || suggested || 0) - 1]}</span>}
-                <span className={`block text-xs ${posts[voice] ? 'text-accent' : 'text-muted'}`}>{posts[voice] ? 'Written' : 'Not written yet'}</span>
-              </button>
+                {dragging !== null && (gap === n || (gap === plan.length && n === plan.length - 1)) && <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 w-0.5 rounded bg-accent ${gap === n ? '-left-[5px]' : '-right-[5px]'}`} />}
+                <button
+                  type="button"
+                  aria-pressed={slot === n}
+                  disabled={busy}
+                  // Another day's post replaces this one on the screen, so changes are saved first
+                  onClick={async () => {
+                    if ((await editor.current?.leave()) === false) return
+                    setNote(null)
+                    setChosen(id)
+                  }}
+                  className={`flex h-full w-full flex-col rounded-lg border px-3 py-2 text-left text-sm disabled:opacity-60 ${slot === n ? 'border-accent bg-accent/10 text-ink' : 'border-edge bg-panel text-dim hover:border-accent/40 hover:text-ink'}`}
+                >
+                  <span className="block font-medium">{dayOf(n)}</span>
+                  {points && <span className="line-clamp-2 text-xs">{posts[voice]?.title ?? stories[(posts[voice]?.story || suggested || 0) - 1]}</span>}
+                  <span className={`block text-xs ${posts[voice] ? 'text-accent' : 'text-muted'}`}>{posts[voice] ? 'Written' : 'Not written yet'}</span>
+                </button>
+              </div>
             ))}
           </div>
-          <p className="text-sm text-dim">{done} of {plan.length} posts written for this article.</p>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+            <p className="text-sm text-dim">{done} of {plan.length} posts written for this article.</p>
+            {points && (
+              <div role="group" aria-label={`Move the post for ${dayOf(slot)}`} className="flex flex-wrap items-center gap-2 text-sm text-dim">
+                <span className="sm:hidden">Move {dayOf(slot)}:</span>
+                <span className="hidden sm:inline">Drag to re-order, or move {dayOf(slot)}:</span>
+                <button type="button" onClick={() => move(slot, slot - 1)} disabled={busy || slot === 0} className={MOVE}>Earlier</button>
+                <button type="button" onClick={() => move(slot, slot + 1)} disabled={busy || slot === plan.length - 1} className={MOVE}>Later</button>
+              </div>
+            )}
+          </div>
+          <Note note={note} at="move" />
+          {points && stories.length < plan.length && <p className="text-sm text-ink">The article has {stories.length === 1 ? '1 section' : `${stories.length} sections`} for {plan.length} posts, so some are about the same thing. Add headings to the article to give each post its own.</p>}
         </div>
       )}
       <LinkedInPost
-        key={slot}
+        key={chosen}
         ref={editor}
         {...rest}
         slot={slot}
         suggested={plan[slot].suggested}
         posts={plan[slot].posts}
         others={plan.flatMap(({ posts }, n) => (n !== slot && posts[voice]?.story) || [])}
-        onKept={(change) => setPlan((all) => all.map((one, n) => (n === slot ? { ...one, posts: { ...one.posts, ...change } } : one)))}
+        onKept={(change) => setPlan((all) => all.map((one) => (one.id === chosen ? { ...one, posts: { ...one.posts, ...change } } : one)))}
         voice={voice}
         setVoice={setVoice}
         writing={writing}
@@ -154,7 +236,7 @@ function LinkedInPost({ ref, synthesisId, stories, cut, points, suggested: saved
     const post = changed ?? posts[voice]
     if (!post || same(post, kept[voice])) return true
     try {
-      await send({ action: 'edit', voice, slot, synthesisId, ...edits(post) })
+      await send({ action: 'edit', voice, slot, synthesisId, title: post.title, ...edits(post) })
       setKept((all) => ({ ...all, [voice]: post }))
       onKept({ [voice]: post })
       setDrawn((n) => n + 1)

@@ -38,7 +38,7 @@ vi.mock('@/lib/page-store', () => ({ draftRun: async () => draftOf.run, getPage:
 const lead = vi.hoisted(() => ({ article: null as object | null, leads: true }))
 vi.mock('@/lib/article-store', async (original) => ({ ...(await original<object>()), currentArticle: async () => lead.article, leadArticle: async () => (lead.leads ? lead.article : null) }))
 
-import { drawLinkedInImage, editLinkedInPost, getLinkedInPosts, writeLinkedInPost } from '@/lib/linkedin-post'
+import { drawLinkedInImage, editLinkedInPost, getLinkedInPosts, moveLinkedInPost, writeLinkedInPost } from '@/lib/linkedin-post'
 
 const run = (id: string) => ({
   id,
@@ -268,6 +268,54 @@ describe('LinkedIn post', () => {
       // Two points for six days: each is told from another side
       issue.story = '## One\n\nA\n\n## Two\n\nB'
       expect((await getLinkedInPosts('ethan')).plan.map((p) => p.suggested)).toEqual([1, 2, 1, 2, 1, 2])
+    })
+
+    it('can be put in another order, and each post moves with its point', async () => {
+      const theme = run('run-1')
+      const story = (...heads: string[]) => heads.map((h) => `## ${h}\n\nFact ${h}.`).join('\n\n')
+      const issue = { headline: 'Build or buy?', intro: 'A question.', story: story('1', '2', '3', '4', '5', '6'), nearby: '', moment: '', market: ['a'], sources: [], writtenAt: 'w' }
+      Object.assign(theme.overview.newsletter, { format: 'topic', issue })
+      runs.splice(0, 1, theme)
+      const id = (await getLinkedInPosts('ethan')).synthesisId!
+      const takes = async () => (await getLinkedInPosts('ethan')).plan.map((p) => p.suggested)
+      await moveLinkedInPost('ethan', id, 5, 3)
+      expect(await takes()).toEqual([1, 2, 3, 6, 4, 5])
+      // The days stay, and nothing counts as written
+      expect((await getLinkedInPosts('ethan')).plan.map((p) => p.date?.slice(8, 10))).toEqual(['05', '06', '07', '12', '13', '14'])
+      rhythm.postDays = [2]
+      expect(await takes()).toEqual([1, 2])
+      rhythm.postDays = [2, 3, 4]
+      // Without a choice, it is about the point that was moved there
+      answer(1, 'About six')
+      expect((await writeLinkedInPost('ethan', 'me', undefined, 3)).post.story).toBe(6)
+      expect(await takes()).toEqual([1, 2, 3, 6, 4, 5])
+      await moveLinkedInPost('ethan', id, 3, 0)
+      expect(await takes()).toEqual([6, 1, 2, 3, 4, 5])
+      expect(await written()).toEqual(['About six', null, null, null, null, null])
+      // A page that was open from before the move can't write over another post
+      await expect(editLinkedInPost('ethan', id, 'me', { ...edit('Lost'), title: '1' })).rejects.toThrow('replaced')
+      await editLinkedInPost('ethan', id, 'me', { ...edit('Mine'), title: '6' })
+      // A new name takes the place that is free, and each point still has a post
+      issue.story = story('1', '2', '3', 'New', '5', '6')
+      expect(await takes()).toEqual([6, 1, 2, 3, 4, 5])
+      issue.story = story('1', '2')
+      expect((await takes()).slice(1, 3)).toEqual([1, 2])
+      await expect(moveLinkedInPost('ethan', id, 0, 9)).rejects.toThrow('Reload')
+      await expect(moveLinkedInPost('ethan', 'older', 0, 1)).rejects.toThrow('newer newsletter')
+    })
+
+    it('can be put in another order while points are shared', async () => {
+      const theme = run('run-1')
+      const issue = { headline: 'Build or buy?', intro: 'A question.', story: '## One\n\nA\n\n## Two\n\nB\n\n## Three\n\nC', nearby: '', moment: '', market: ['a'], sources: [], writtenAt: 'w' }
+      Object.assign(theme.overview.newsletter, { format: 'topic', issue })
+      runs.splice(0, 1, theme)
+      const id = (await getLinkedInPosts('ethan')).synthesisId!
+      const takes = async () => (await getLinkedInPosts('ethan')).plan.map((p) => p.suggested)
+      await moveLinkedInPost('ethan', id, 5, 3)
+      expect(await takes()).toEqual([1, 2, 3, 3, 1, 2])
+      // Headings that are added later get the posts that were shared
+      issue.story += '\n\n## Four\n\nD\n\n## Five\n\nE\n\n## Six\n\nF'
+      expect(await takes()).toEqual([1, 2, 3, 4, 5, 6])
     })
 
     it('keeps a post with its point when points are added, moved or renamed', async () => {
