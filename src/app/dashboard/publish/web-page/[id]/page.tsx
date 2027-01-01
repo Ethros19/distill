@@ -14,7 +14,7 @@ import { moveOldIssues } from '@/lib/old-issues'
 import { draftRun, getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
-import { previewPage } from '@/lib/post-preview'
+import { editablePage, previewPage } from '@/lib/post-preview'
 import { seriesOptions } from '@/lib/series'
 import { startChoices } from '@/lib/signal-topics'
 import { getEmailDesign } from '@/lib/weekly-email'
@@ -36,8 +36,8 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
   const [article, issues, page, lead, asked] = await Promise.all([viewArticle(id), listIssues(), getPage(), leadArticle(), headers()])
   const row = issues.find((i) => i.id === id)
   if (!article && !row) notFound()
-  // Only for the preview's pictures, when Distill's own address isn't set
-  const html = await previewPage(id, `${asked.get('x-forwarded-proto') ?? 'http'}://${asked.get('host')}`)
+  // Only for the pictures, when Distill's own address isn't set
+  const origin = `${asked.get('x-forwarded-proto') ?? 'http'}://${asked.get('host')}`
   const address = page.on ? pageAddress(page, '') : null
   const back = <Link href="/dashboard/publish/web-page" className="inline-block py-1 text-sm text-accent hover:text-ink">Back to Articles</Link>
 
@@ -47,11 +47,11 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
     return (
       <div className="space-y-4">
         {back}
-        {row ? <IssueView issue={row} html={html} email={email && email.state !== 'draft' ? { state: email.state, at: email.at } : null} waiting={waiting} address={address} /> : <p className="rounded-xl border border-edge bg-panel p-5 text-sm text-ink">This article has no headline or story.</p>}
+        {row ? <IssueView issue={row} html={await previewPage(id, origin)} email={email && email.state !== 'draft' ? { state: email.state, at: email.at } : null} waiting={waiting} address={address} /> : <p className="rounded-xl border border-edge bg-panel p-5 text-sm text-ink">This article has no headline or story.</p>}
       </div>
     )
   }
-  const [[behind], people, design, ideas, choices] = await Promise.all([row?.state === 'live' ? changedOnPage([id]) : [], listPeople(), getEmailDesign(), topicIdeas(), startChoices()])
+  const [html, [behind], people, design, ideas, choices] = await Promise.all([editablePage(id, origin), row?.state === 'live' ? changedOnPage([id]) : [], listPeople(), getEmailDesign(), topicIdeas(), startChoices()])
   return (
     <div className="space-y-4">
       {back}

@@ -1,5 +1,5 @@
 import { draftIssue, newsView } from './issues'
-import { renderIssue, type NewsView } from './news-html'
+import { renderForEditing, renderIssue, type NewsView } from './news-html'
 import type { PublishedIssue } from './newsletter-page'
 import { getPhoto } from './page-store'
 
@@ -12,6 +12,13 @@ export function previewIssue(view: NewsView, origin: string, issue: PublishedIss
 /** The photo's own address only works once the page is on */
 export const withPhoto = (html: string, { base, photo: path }: { base: string; photo: string | null }, photo: { type: string; bytes: Buffer } | null) =>
   photo ? html.replaceAll(`${base}/${path}`, () => `data:${photo.type};base64,${photo.bytes.toString('base64')}`) : html
+
+/** The page of an article, ready to type on. Also for one that has no words yet. */
+export async function editablePage(id: string, origin: string): Promise<string> {
+  const [view, issue, photo] = await Promise.all([newsView(origin), draftIssue(id), getPhoto()])
+  const here = { ...view, base: `${origin}/news` }
+  return withPhoto(renderForEditing(here, issue ?? { at: new Date().toISOString() }), here, photo)
+}
 
 /** The web page of an article or issue, also when it isn't published or the page is off. Null when there is nothing to show. */
 export async function previewPage(id: string, origin: string): Promise<string | null> {

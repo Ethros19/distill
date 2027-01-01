@@ -5,7 +5,7 @@ vi.mock('@/lib/db', () => ({ db: {} }))
 import { EmailDesignSchema } from '@/lib/email-design'
 import { pickHeadlines } from '@/lib/issues'
 import { RESERVED, slugFor } from '@/lib/issue-address'
-import { renderArchive, renderForPasting, renderIssue, renderPage, renderSitemap, type NewsView } from '@/lib/news-html'
+import { EDIT_SLOTS, renderArchive, renderForEditing, renderForPasting, renderIssue, renderPage, renderSitemap, type NewsView } from '@/lib/news-html'
 import { IssueEditSchema, PageSettingsSchema, applyEdit, readPage, takeTitle, type PublishedIssue } from '@/lib/newsletter-page'
 
 const view = (page: object = {}): NewsView => ({
@@ -30,6 +30,44 @@ const issue = (patch: Partial<PublishedIssue> = {}): PublishedIssue => ({
 })
 const NOW = Date.parse('2026-12-24T09:00:00Z')
 const helps = (...marks: ('in' | 'help' | undefined)[]) => renderPage(view(), [issue({ read: { count: 9, headlines: marks.map((mark, i) => ({ title: `Headline ${i}`, mark })) } })])
+
+describe('an opening with two paragraphs', () => {
+  it('keeps them apart on the page and in a copy', () => {
+    const two = issue({ intro: 'One.\n\nTwo <b>.' })
+    expect(renderIssue(view(), two)).toContain('<p class="lead">One.</p><p class="lead">Two &lt;b&gt;.</p>')
+    expect(renderForPasting(view(), two)).toContain('<p>One.</p><p>Two &lt;b&gt;.</p>')
+  })
+})
+
+describe('the page an article is typed on', () => {
+  const words = issue({ items: [], label: 'Special', series: { name: 'Tech', color: '#112233' }, topic: { story: 'Long story.', nearby: '', moment: '', links: '', signoff: 'Bye.' } })
+  const html = renderForEditing(view(), words)
+
+  it('has one place for each part, in the order of the page', () => {
+    expect([...html.matchAll(/data-slot="(\w+)"/g)].map(([, name]) => name)).toEqual([...EDIT_SLOTS])
+  })
+
+  it('has none of the words, so saving them does not load it again', () => {
+    expect(html).not.toMatch(/Roses|Long story|Bye\./)
+    expect(renderForEditing(view(), { ...words, headline: 'Other', intro: 'Other' } as PublishedIssue)).toBe(html)
+  })
+
+  it('looks like the page: same styles, series, date and author', () => {
+    const style = (page: string) => page.match(/<style>([\s\S]*?)<\/style>/)![1]
+    expect(style(html).startsWith(style(renderIssue(view(), words)))).toBe(true)
+    for (const part of ['<p class="series">Tech</p>', 'Special, 23 December 2026', 'Ana Lima']) expect(html).toContain(part)
+  })
+
+  it('runs no scripts, and sends nothing from its form to sign up', () => {
+    expect(html).toContain(`content="script-src 'none'; form-action 'none'"`)
+    expect(html).toContain('<div class="end" inert>')
+    expect(html).toContain('<header class="site" inert>')
+  })
+
+  it('works for an article with no words yet', () => {
+    expect(renderForEditing(view(), { at: '2026-12-23T09:00:00.000Z' })).toContain('data-slot="headline"')
+  })
+})
 
 describe('the front page', () => {
   it('says how much was read for the latest issue, and links to the issue', () => {

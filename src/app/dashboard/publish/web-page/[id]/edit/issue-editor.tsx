@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import type { PublishedIssue, Source } from '@/lib/newsletter-page'
+import { takeTitle, type PublishedIssue, type Source } from '@/lib/newsletter-page'
 import { RichTextEditor } from '../../../../components/rich-text-editor'
 import { PRIMARY, SECONDARY } from '../../../act'
+import { ArticleCanvas } from '../../../article-canvas'
+import { CanvasPicture } from '../../../canvas-picture'
 import { Note, type NoteState } from '../../../note'
 import { useKept } from '../../../use-kept'
 import { ScreenFrame } from '../../../../components/screen-frame'
@@ -67,16 +69,8 @@ function Group({ title, action, children }: { title: string; action?: ReactNode;
   )
 }
 
-const TOPIC_PARTS = [
-  ['story', 'The story', 'Each heading starts a new section.'],
-  ['nearby', 'Closer to home', 'Leave a part empty to leave it out.'],
-  ['moment', 'One human moment', ''],
-  ['links', 'Also worth a click', ''],
-  ['signoff', 'Sign-off', ''],
-] as const
-
-/** Corrects an issue people can already read. Nothing changes for them until it is saved. */
-export function IssueEditor({ id, issue, address }: { id: string; issue: PublishedIssue; address: string | null }) {
+/** Corrects an issue people can already read. Nothing changes for them until it is saved. html: the page of an article, ready to type on. A survey of the news has boxes for each story instead. author: named on the web page. */
+export function IssueEditor({ id, issue, address, html: editable, author }: { id: string; issue: PublishedIssue; address: string | null; html: string; author: string }) {
   const router = useRouter()
   const [saved, setSaved] = useState(() => formOf(issue))
   const [was, setWas] = useState(issue.editedAt ?? null)
@@ -98,6 +92,8 @@ export function IssueEditor({ id, issue, address }: { id: string; issue: Publish
 
   // Redraw shortly after typing stops
   useEffect(() => {
+    // An article is its own preview
+    if (form.topic) return
     const abort = new AbortController()
     const timer = setTimeout(
       async () => {
@@ -144,6 +140,17 @@ export function IssueEditor({ id, issue, address }: { id: string; issue: Publish
     }
   }
 
+  const buttons = (
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={save} disabled={!dirty || saving} className={PRIMARY}>{saving ? 'Saving\u2026' : 'Save to the page'}</button>
+        {dirty && <button type="button" onClick={() => { setForm(saved); setNote(null) }} disabled={saving} className={SECONDARY}>Undo changes</button>}
+        {dirty && <p className="text-xs text-dim">Not saved yet</p>}
+      </div>
+      <Note note={note} at="save" />
+    </>
+  )
+
   return (
     <div className="space-y-6">
       <div className="max-w-3xl">
@@ -154,14 +161,24 @@ export function IssueEditor({ id, issue, address }: { id: string; issue: Publish
         </p>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            save()
+      {form.topic ? (
+        <ArticleCanvas
+          html={editable}
+          words={{ ...form.topic, headline: form.headline, intro: form.intro, correction: form.correction, take: form.take }}
+          set={({ headline, intro, correction, take, ...patch }) => {
+            const own = Object.fromEntries(Object.entries({ headline, intro, correction, take }).filter(([, value]) => value !== undefined))
+            change({ ...own, topic: { ...form.topic!, ...patch } })
           }}
-          className="rounded-xl border border-edge bg-panel"
+          signed={issue.takeBy ? { name: issue.takeBy.name, photo: issue.takeBy.photo ?? null } : null}
+          takeTitle={takeTitle(issue.takeBy?.name ?? author)}
+          picture={<CanvasPicture picture={form.topic.picture && issue.topic?.picture ? { src: `/news${issue.topic.picture.path}`, alt: issue.topic.picture.alt } : undefined} off={saving} remove={() => topic({ picture: false })} />}
+          disabled={saving}
         >
+          {buttons}
+        </ArticleCanvas>
+      ) : (
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
+        <div className="rounded-xl border border-edge bg-panel">
           <div className="divide-y divide-edge">
             <Group title="Opening">
               <Box label="Headline" hint="The issue's web address stays the same, so links to it keep working." value={form.headline} onChange={(headline) => change({ headline })} />
@@ -171,19 +188,7 @@ export function IssueEditor({ id, issue, address }: { id: string; issue: Publish
                 <p id="take-label" className="mb-1 text-xs font-medium text-dim">Personal take</p>
                 <RichTextEditor compact labelledBy="take-label" value={form.take} onChange={(take) => change({ take })} disabled={saving} />
               </div>
-              {form.topic && <Box label="Heading over the take" rows={1} hint="Empty shows whose take it is." value={form.topic.takeHeading} onChange={(takeHeading) => topic({ takeHeading })} />}
-              {form.topic?.picture && <button type="button" onClick={() => topic({ picture: false })} className={REMOVE}>Remove the picture under the opening</button>}
             </Group>
-
-            {form.topic && TOPIC_PARTS.map(([part, title, hint]) => (
-              <Group key={part} title={title}>
-                <div>
-                  <span id={`${part}-label`} className="sr-only">{title}</span>
-                  {hint && <p id={`${part}-hint`} className="mb-2 text-xs text-muted">{hint}</p>}
-                  <RichTextEditor compact labelledBy={`${part}-label`} {...(hint ? { describedBy: `${part}-hint` } : {})} value={form.topic![part]} onChange={(value) => topic({ [part]: value })} disabled={saving} />
-                </div>
-              </Group>
-            ))}
 
             {form.items.map((item, n) => (
               <Group key={item.from} title={`Story ${n + 1}`} action={form.items.length > 1 && <button type="button" aria-label={`Remove story ${n + 1}`} onClick={() => change({ items: form.items.filter((_, i) => i !== n) })} className={REMOVE}>Remove</button>}>
@@ -223,14 +228,9 @@ export function IssueEditor({ id, issue, address }: { id: string; issue: Publish
           </div>
 
           <div className="sticky bottom-14 space-y-3 rounded-b-xl border-t border-edge bg-panel p-5 sm:bottom-11">
-            <div className="flex flex-wrap items-center gap-3">
-              <button type="submit" disabled={!dirty || saving} className={PRIMARY}>{saving ? 'Saving\u2026' : 'Save to the page'}</button>
-              {dirty && <button type="button" onClick={() => { setForm(saved); setNote(null) }} disabled={saving} className={SECONDARY}>Undo changes</button>}
-              {dirty && <p className="text-xs text-dim">Not saved yet</p>}
-            </div>
-            <Note note={note} at="save" />
+            {buttons}
           </div>
-        </form>
+        </div>
 
         <section aria-label="Preview" className="overflow-hidden rounded-xl border border-edge bg-panel lg:sticky lg:top-28">
           <p className="border-b border-edge px-4 py-3 text-sm font-medium text-ink">Preview</p>
@@ -238,6 +238,7 @@ export function IssueEditor({ id, issue, address }: { id: string; issue: Publish
           <ScreenFrame title="Issue preview" html={html} height="h-[75vh] lg:h-[calc(100vh-17rem)] lg:min-h-96" />
         </section>
       </div>
+      )}
     </div>
   )
 }

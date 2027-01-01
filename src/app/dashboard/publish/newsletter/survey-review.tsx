@@ -116,9 +116,7 @@ export function SurveyReview({ review, rhythm, sends, pictures, week, last, arti
           <div className="divide-y divide-edge rounded-xl border border-edge bg-panel">
             {waiting && (
               <TakePanel
-                about="week"
                 heading={heading}
-                setHeading={(heading) => setForm({ take, by, heading })}
                 saved={savedTake}
                 take={take}
                 setTake={(take) => setForm({ take, by, heading })}
