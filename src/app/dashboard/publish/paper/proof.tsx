@@ -50,6 +50,8 @@ export interface Proof {
   by: string | null
   subject: string
   html: string
+  /** Whether the strip with the product's figures is in it */
+  hasFigures: boolean
   articles: Article[]
   /** The sections inside, in the order they are printed */
   sections: PlaceName[]
