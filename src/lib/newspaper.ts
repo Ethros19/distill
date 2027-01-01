@@ -1,10 +1,10 @@
 import { FIRST_NAME, esc, shortName, textOn, type Brand, type Kit } from './digest'
 import { FONTS, headlineFont, type EmailDesign } from './email-design'
 import { formatted } from './formatted'
-import { DESK, INK, PAPER, SOFT } from './paper/ink'
+import { INK, PAPERS, SOFT } from './paper/ink'
 
 /**
- * The newsletter laid out like the daily paper: black on cream, black bars
+ * The newsletter laid out like the daily paper: black on light paper, black bars
  * over its sections, and stories side by side. The company's colour is only
  * where the company itself comes up, like a marker pen on newsprint. It is laid
  * out for a phone, and gets its columns where the screen is wide and the mail
@@ -22,7 +22,10 @@ const paragraphs = (text: string) => text.split(/\n\s*\n/).filter((part) => part
 const lines = (text: string) => esc(text).replace(/\n/g, '<br>')
 
 /** The end of an address where a headshot is printed in dots, and a picture in smooth tones: dots would make its words hard to read */
-const IN_BLACK = { headshot: '/print', picture: '/tones' }
+const inBlack = (on: EmailDesign['look']['background']) => {
+  const paper = on === 'warm' ? '' : `?paper=${on}`
+  return { headshot: `/print${paper}`, picture: `/tones${paper}` }
+}
 const IN_COLOR = { headshot: '', picture: '' }
 
 /** Under each other on a phone, with a line between them unless the right carries on from the left */
@@ -59,14 +62,15 @@ function markFirst(html: string, name: string | undefined, style: string): strin
 }
 
 export function paperKit({ look, newsletter: { pictureInk } }: EmailDesign, brand: Brand): Omit<Kit, 'face' | 'surface'> {
-  const ends = pictureInk === 'color' ? IN_COLOR : IN_BLACK
+  const ends = pictureInk === 'color' ? IN_COLOR : inBlack(look.background)
+  const { paper } = PAPERS[look.background]
   const SANS = FONTS[look.font].css
   const SERIF = headlineFont(look).css
   const onColor = textOn(look.color)
   const company = shortName(brand.companyName)
   const marker = `padding:0 3px;background:${look.color};color:${onColor};`
   const marked = (html: string) => markFirst(html, company, marker)
-  const bar = (html: string) => `<h2 style="margin:10px 0 18px;padding:11px 8px;background:${INK};color:${PAPER};text-align:center;font:bold 21px/1.2 ${SERIF};">${html}</h2>`
+  const bar = (html: string) => `<h2 style="margin:10px 0 18px;padding:11px 8px;background:${INK};color:${paper};text-align:center;font:bold 21px/1.2 ${SERIF};">${html}</h2>`
   /** The first letter large, as on a front page. A screen that reads aloud, or a name to mark, needs the word whole. A list or picture right after would run into it. */
   const opened = (html: string) => {
     const [, tag, first, rest] = /^(<p [^>]*>)(\p{L})([^<]*)/u.exec(html) ?? []
@@ -130,7 +134,7 @@ export function paperKit({ look, newsletter: { pictureInk } }: EmailDesign, bran
           : ''
       }${marked(html)}</div>`,
     button: (url, label) => button(url, label, look.color, onColor),
-    cta: (url, label) => button(url, label, onColor === '#ffffff' ? PAPER : INK, onColor === '#ffffff' ? INK : PAPER),
+    cta: (url, label) => button(url, label, onColor === '#ffffff' ? paper : INK, onColor === '#ffffff' ? INK : paper),
     contents: (all) => {
       const half = Math.ceil(all.length / 2)
       const list = (some: typeof all) => some.map(({ title, url }) => `<a href="${esc(url)}" style="display:block;padding:12px 0;border-bottom:1px solid ${INK};font:bold 17px/1.35 ${SERIF};color:${INK};text-decoration:none;">${esc(title)}</a>`).join('')
@@ -164,6 +168,7 @@ export function paperKit({ look, newsletter: { pictureInk } }: EmailDesign, bran
 /** Takes what page() takes, so either can hold the newsletter */
 export function paperPage(design: EmailDesign, brand: Brand, name: string, dates: string, body: string, footer: string, preview = ''): string {
   const SANS = FONTS[design.look.font].css
+  const { paper, desk } = PAPERS[design.look.background]
   const short = name.length <= ONE_LINE
   // One line of any screen, however long the name is
   const [phone, wide] = short ? [Math.min(50, Math.floor(620 / name.length)), Math.min(84, Math.floor(1190 / name.length))] : [28, 46]
@@ -189,9 +194,9 @@ export function paperPage(design: EmailDesign, brand: Brand, name: string, dates
 }
 </style>
 </head>
-<body style="margin:0;padding:0;background:${DESK};-webkit-text-size-adjust:100%;">
-${preview ? `<div style="display:none;max-height:0;overflow:hidden;">${esc(preview)}</div>\n` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${DESK}" style="background:${DESK};"><tr><td class="outer" align="center" style="padding:0;">
-<table role="presentation" width="700" cellpadding="0" cellspacing="0" bgcolor="${PAPER}" style="width:100%;max-width:700px;background:${PAPER};font-family:${SANS};word-break:break-word;overflow-wrap:anywhere;">
+<body style="margin:0;padding:0;background:${desk};-webkit-text-size-adjust:100%;">
+${preview ? `<div style="display:none;max-height:0;overflow:hidden;">${esc(preview)}</div>\n` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${desk}" style="background:${desk};"><tr><td class="outer" align="center" style="padding:0;">
+<table role="presentation" width="700" cellpadding="0" cellspacing="0" bgcolor="${paper}" style="width:100%;max-width:700px;background:${paper};font-family:${SANS};word-break:break-word;overflow-wrap:anywhere;">
 <tr><td class="sheet" style="padding:20px 18px 22px;">
 <div class="mast" style="padding:0 0 14px;text-align:center;font:bold ${phone}px/1.02 ${headlineFont(design.look).css};letter-spacing:-.03em;${short ? 'white-space:nowrap;' : ''}color:${INK};">${esc(name)}</div>
 ${rule(3)}

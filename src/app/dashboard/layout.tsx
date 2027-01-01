@@ -54,9 +54,9 @@ export default async function DashboardLayout({
               <img
                 src={companyLogoUrl}
                 alt={companyName || 'Company logo'}
-                width={28}
-                height={28}
-                className="shrink-0 rounded-md"
+                width={44}
+                height={44}
+                className="size-7 shrink-0 rounded-md object-contain sm:size-11 sm:rounded-lg"
               />
             )}
             <div className="min-w-0">
