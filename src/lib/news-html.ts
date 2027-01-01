@@ -57,7 +57,7 @@ input:is([type=email],[name=firstName]){flex:1 1 200px;min-height:48px;padding:0
 .read a{text-decoration:none}.read a :is(strong,mark){-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background .15s,color .15s,box-shadow .15s}.read a:hover :is(strong,mark){background:var(--ink);color:var(--bg)}.read a:hover strong{box-shadow:0 0 0 4px var(--ink)}
 .latest{background:var(--card);border-block:1px solid var(--line);padding-block:clamp(36px,5vw,64px)}
 .latest .w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(24px,5vw,72px)}
-.latest .btn{margin-top:24px}.latest li{border-top:1px solid var(--line);font-weight:500}.latest li a{display:block;padding:14px 0;text-decoration:none;transition:background .15s,color .15s,box-shadow .15s}.latest li a:hover{background:var(--ink);color:var(--bg);box-shadow:-12px 0 var(--ink),12px 0 var(--ink)}.latest li:last-child{border-bottom:1px solid var(--line)}
+.shot{display:block;margin-bottom:20px}.shot img{display:block;width:100%;height:auto;border-radius:6px}.latest .btn{margin-top:24px}.latest li{border-top:1px solid var(--line);font-weight:500}.latest li a{display:block;padding:14px 0;text-decoration:none;transition:background .15s,color .15s,box-shadow .15s}.latest li a:hover{background:var(--ink);color:var(--bg);box-shadow:-12px 0 var(--ink),12px 0 var(--ink)}.latest li:last-child{border-bottom:1px solid var(--line)}
 .date{font-size:15px;color:var(--soft);margin-bottom:10px}.under{margin-top:16px;color:var(--soft)}
 .how{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(24px,5vw,64px);padding-block:clamp(40px,6vw,76px);align-items:start}
 .how.one{grid-template-columns:minmax(0,1fr)}.how img{width:200px;height:200px;object-fit:cover;border-radius:6px;display:block}
@@ -80,7 +80,7 @@ article,.message{max-width:740px;margin:auto;padding:clamp(32px,5vw,60px) 18px}a
 .prose :is(ul,ol){margin:12px 0 0;padding-left:24px}.prose ul{list-style:disc}.prose li{margin-top:8px}.prose h3{margin-top:18px}.prose blockquote{margin:14px 0 0;padding-left:16px;border-left:3px solid var(--line)}.story-picture{margin-top:28px}.story-picture img{display:block;width:100%;height:auto;border-radius:6px}
 .fix{border-left:4px solid var(--ink);padding-left:18px;margin-top:28px;font-size:16px}
 .end{border-top:1px solid var(--line);padding-top:28px}.more{margin-top:48px}.more h2{font-size:25px}.more li{padding:12px 0}
-@media(max-width:800px){.hero,.latest .w,.how{grid-template-columns:minmax(0,1fr)}.how img{width:120px;height:120px}.past a:not(.go),.archive li.issue{grid-template-columns:minmax(0,1fr);gap:4px}.month{grid-template-columns:minmax(0,1fr);gap:8px}}`
+@media(max-width:800px){.side{display:contents}.shot{order:-1;margin:0}.hero,.latest .w,.how{grid-template-columns:minmax(0,1fr)}.how img{width:120px;height:120px}.past a:not(.go),.archive li.issue{grid-template-columns:minmax(0,1fr);gap:4px}.month{grid-template-columns:minmax(0,1fr);gap:8px}}`
 
 function shell(view: NewsView, { title, description, path = '', head = '', index = true }: { title: string; description: string; path?: string; head?: string; index?: boolean }, body: string): string {
   const { look, base, company, page, logo } = view
@@ -179,7 +179,7 @@ export function renderPage(view: NewsView, issues: PublishedIssue[]): string {
     // Until there is something to read, signing up is all there is to do
     `<section class="w hero one"><div><h1>${esc(name)}</h1><p class="lead">${esc(intro)}</p>${latest ? '' : signUp(view)}</div></section>`,
     latest
-      ? `<section class="latest"><div class="w"><div>${seriesOf(view, latest)}<p class="date">${latest.label ? esc(latest.label) : 'Latest issue'}, ${date(latest.at)}</p><h2>${esc(latest.headline)}</h2><p class="under">${esc(latest.intro)}</p><a class="btn" href="${esc(`${base}/${latest.slug}`)}">Read this issue</a></div><ul>${partsOf(latest).map((i) => `<li>${a(`${base}/${latest.slug}#${i.id}`, i.title)}</li>`).join('')}</ul></div></section>`
+      ? `<section class="latest"><div class="w"><div>${seriesOf(view, latest)}<p class="date">${latest.label ? esc(latest.label) : 'Latest issue'}, ${date(latest.at)}</p><h2>${esc(latest.headline)}</h2><p class="under">${esc(latest.intro)}</p><a class="btn" href="${esc(`${base}/${latest.slug}`)}">Read this issue</a></div><div class="side">${latest.topic?.picture ? `<a class="shot" href="${esc(`${base}/${latest.slug}`)}">${topicImage(base, latest.topic)}</a>` : ''}<ul>${partsOf(latest).map((i) => `<li>${a(`${base}/${latest.slug}#${i.id}`, i.title)}</li>`).join('')}</ul></div></div></section>`
       : '',
     latest ? `<section class="w hero${list ? '' : ' one'}"><div><h2>Get the next one by email</h2>${signUp(view)}</div>${list}</section>` : '',
     past.length > 0

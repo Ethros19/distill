@@ -193,6 +193,8 @@ describe('the web page', () => {
     const front = renderPage(view, [published])
     expect(front).toContain('#story-the-year-after">The year after')
     expect(front).toContain('<strong>Built in a day</strong>')
+    expect(front).toMatch(/<a class="shot" href="[^"]*\/2027-01-05-build"><p><img src="[^"]*\/product-picture\/x" alt="A &lt;day&gt;">/)
+    expect(renderPage(view, [{ ...published, topic: { ...published.topic!, picture: undefined } }])).not.toContain('class="shot"')
   })
 
   it('can be pasted into a blog', () => {
