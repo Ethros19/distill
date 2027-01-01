@@ -2,8 +2,7 @@ import { NO_NAME, SURFACES, esc, textOn } from './digest'
 import { FONTS, headlineFont, type EmailDesign } from './email-design'
 import { formatted } from './formatted'
 import { fullName, pageDefaults, sharedTopics, takeTitle, topicsOf, type PageSettings, type PublishedIssue, type PublishedTopic, type Source } from './newsletter-page'
-import { toParagraphs } from './paper/issue'
-import { ALSO_ID, TAKE_ID, blocksOf, headedParts, partIds, type Block } from './topic-issue'
+import { ALSO_ID, TAKE_ID, blocksOf, headedParts, partIds, plainWords, type Block } from './topic-issue'
 
 /**
  * The newsletter's public pages. Each is one file with its styles inside and
@@ -78,7 +77,7 @@ article,.message{max-width:740px;margin:auto;padding:clamp(32px,5vw,60px) 18px}a
 .take{background:var(--mark);color:var(--markink);padding:24px 26px;border-radius:6px;margin-top:32px}.take p{margin-top:10px}.who{display:flex;gap:16px;align-items:center}.who img{flex:none;width:64px;height:64px;border-radius:50%;object-fit:cover}.take .who p{margin-top:2px;font-size:15px}
 .take h4{margin:18px 0 0;font-size:18px;line-height:1.3}.take ul,.take ol{margin:10px 0 0;padding-left:24px}.take ul{list-style:disc}.take li{margin-top:4px}.take blockquote{margin:14px 0 0;padding-left:16px;border-left:3px solid}.take pre,.take code{font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;background:color-mix(in srgb,var(--markink) 10%,transparent);border-radius:4px}.take pre{margin:14px 0 0;padding:12px 14px;white-space:pre-wrap}.take code{padding:1px 5px}.take>img,.take :is(p,li,blockquote) img{display:block;max-width:100%;height:auto;border-radius:6px;margin-top:16px}.take hr{margin:18px 0 0;border:0;border-top:1px solid}
 .story{padding:28px 0;border-top:1px solid var(--line)}.story:first-of-type,.take+.story{margin-top:32px}.story p{margin-top:10px}.story h2{font-size:25px;line-height:1.18}.story img{display:block;max-width:100%;height:auto;border-radius:6px;margin-block:16px}.src{font-size:15px;color:var(--soft)}
-.prose :is(ul,ol){margin:12px 0 0;padding-left:24px}.prose ul{list-style:disc}.prose li{margin-top:8px}.prose h3{margin-top:18px}.prose blockquote{margin:14px 0 0;padding-left:16px;border-left:3px solid var(--line)}.story-picture{margin-top:28px}.story-picture img{display:block;width:100%;height:auto;border-radius:6px}
+.prose :is(ul,ol){margin:12px 0 0;padding-left:24px}.prose ul{list-style:disc}.prose li{margin-top:8px}.prose h3{margin-top:18px}.prose pre{white-space:pre-wrap}.prose blockquote{margin:14px 0 0;padding-left:16px;border-left:3px solid var(--line)}.story-picture{margin-top:28px}.story-picture img{display:block;width:100%;height:auto;border-radius:6px}
 .fix{border-left:4px solid var(--ink);padding-left:18px;margin-top:28px;font-size:16px}
 .end{border-top:1px solid var(--line);padding-top:28px}.more{margin-top:48px}.more h2{font-size:25px}.more li{padding:12px 0}
 @media(max-width:800px){.side{display:contents}.shot{order:-1;margin:0}.hero,.latest .w,.how{grid-template-columns:minmax(0,1fr)}.how img{width:120px;height:120px}.past a:not(.go),.archive li.issue{grid-template-columns:minmax(0,1fr);gap:4px}.month{grid-template-columns:minmax(0,1fr);gap:8px}}`
@@ -180,7 +179,7 @@ export function renderPage(view: NewsView, issues: PublishedIssue[]): string {
     // Until there is something to read, signing up is all there is to do
     `<section class="w hero one"><div><h1>${esc(name)}</h1><p class="lead">${esc(intro)}</p>${latest ? '' : signUp(view)}</div></section>`,
     latest
-      ? `<section class="latest"><div class="w"><div>${seriesOf(view, latest)}<p class="date">${latest.label ? esc(latest.label) : 'Latest issue'}, ${date(latest.at)}</p><h2>${esc(latest.headline)}</h2><p class="under">${esc(latest.intro)}</p><a class="btn" href="${esc(`${base}/${latest.slug}`)}">Read this issue</a></div><div class="side">${latest.topic?.picture ? `<a class="shot" href="${esc(`${base}/${latest.slug}`)}">${topicImage(base, latest.topic)}</a>` : ''}<ul>${partsOf(latest).map((i) => `<li>${a(`${base}/${latest.slug}#${i.id}`, i.title)}</li>`).join('')}</ul></div></div></section>`
+      ? `<section class="latest"><div class="w"><div>${seriesOf(view, latest)}<p class="date">${latest.label ? esc(latest.label) : 'Latest issue'}, ${date(latest.at)}</p><h2>${esc(latest.headline)}</h2><p class="under">${esc(plainOpening(latest.intro))}</p><a class="btn" href="${esc(`${base}/${latest.slug}`)}">Read this issue</a></div><div class="side">${latest.topic?.picture ? `<a class="shot" href="${esc(`${base}/${latest.slug}`)}">${topicImage(base, latest.topic)}</a>` : ''}<ul>${partsOf(latest).map((i) => `<li>${a(`${base}/${latest.slug}#${i.id}`, i.title)}</li>`).join('')}</ul></div></div></section>`
       : '',
     latest ? `<section class="w hero${list ? '' : ' one'}"><div><h2>Get the next one by email</h2>${signUp(view)}</div>${list}</section>` : '',
     past.length > 0
@@ -255,8 +254,12 @@ function topicBody({ base }: NewsView, topic: PublishedTopic, take: string): str
   ].join('\n')
 }
 
-/** An opening can have more than one paragraph, as in the email */
-const opening = (intro: string, look = '') => (toParagraphs(intro).map((p) => `<p${look}>${esc(p)}</p>`).join('') || `<p${look}></p>`)
+/** Each paragraph has the look itself, and a picture its style, for a company's own site with styles of its own */
+const opening = (intro: string, base: string) =>
+  `<div class="lead prose">${formatted(intro, { heading: 'h3', firstName: NO_NAME, base, styles: { img: 'display:block;max-width:100%;height:auto;border-radius:6px;margin-top:20px;' } }).replaceAll('<p>', '<p class="lead">')}</div>`
+
+/** An opening for where nothing can be formatted */
+const plainOpening = (intro: string) => plainWords(intro).replace(/\s+/g, ' ')
 
 /** Its series and date, over the headline */
 const overHeadline = (view: NewsView, issue: PublishedIssue) =>
@@ -280,7 +283,7 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, issues: Publi
     '@context': 'https://schema.org',
     '@type': 'Article',
     headline: issue.headline,
-    description: issue.intro,
+    description: plainOpening(issue.intro),
     ...(issue.series ? { articleSection: issue.series.name } : {}),
     datePublished: issue.at,
     ...(issue.editedAt ? { dateModified: issue.editedAt } : {}),
@@ -288,20 +291,20 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, issues: Publi
     ...(page.author ? { author: { '@type': 'Person', name: page.author } } : {}),
     ...(company ? { publisher: { '@type': 'Organization', name: company } } : {}),
   }
-  const body = `<article>${overHeadline(view, issue)}<h1>${esc(issue.headline)}</h1>${opening(issue.intro, ' class="lead"')}${byline(view)}${correctionNote(issue)}
+  const body = `<article>${overHeadline(view, issue)}<h1>${esc(issue.headline)}</h1>${opening(issue.intro, base)}${byline(view)}${correctionNote(issue)}
 ${issue.topic ? topicBody(view, issue.topic, take) : [take, ...stories].join('\n')}
 ${issue.also.length > 0 ? `<section class="story" id="${ALSO_ID}"><h2>Also worth knowing</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
 <div class="end"><h2>Get the next one by email</h2>${signUp(view)}</div>
 ${others.length > 0 ? `<nav class="more" aria-label="More issues"><h2>More issues</h2><ul>${others.map((o) => `<li>${a(`${base}/${o.slug}`, o.headline)}</li>`).join('')}</ul>${hasArchive(issues) ? archiveLink(view) : ''}</nav>` : ''}</article>`
   return shell(
     view,
-    { title: `${issue.headline} | ${issue.label ?? name}`, description: issue.intro, path, head: `<meta property="og:type" content="article"><script type="application/ld+json">${json(article)}</script>\n` },
+    { title: `${issue.headline} | ${issue.label ?? name}`, description: plainOpening(issue.intro), path, head: `<meta property="og:type" content="article"><script type="application/ld+json">${json(article)}</script>\n` },
     body,
   )
 }
 
 /** What typing needs on top of the page's own styles. The editor makes its own tags, so those get the looks that the page gives to others. */
-const EDIT_CSS = `h1 div,h3 div{min-height:1em}.lead p+p{margin-top:20px}
+const EDIT_CSS = `h1 div,h3 div{min-height:1em}.lead .ProseMirror>:not(:first-child){margin-top:20px}.lead .ProseMirror :is(h1,h2,h4,h5,h6){font:var(--weight) 21px/1.25 var(--head)}.lead img{display:block;max-width:100%;height:auto;border-radius:6px}
 [contenteditable]{outline:0;border-radius:3px;transition:background .15s,box-shadow .15s}[contenteditable=true]{cursor:text}[contenteditable=true]:is(:hover,:focus){background:color-mix(in srgb,currentColor 5%,transparent);box-shadow:0 0 0 8px color-mix(in srgb,currentColor 5%,transparent)}
 [data-empty]{position:relative}[data-empty]:before{content:attr(data-label);position:absolute;inset:0 0 auto;opacity:.5;pointer-events:none}
 .ProseMirror{position:relative;white-space:break-spaces;overflow-wrap:break-word}.ProseMirror img{cursor:pointer}.ProseMirror-selectednode{outline:3px solid var(--ink);outline-offset:3px}img.ProseMirror-separator{display:inline!important;width:0!important;height:0!important;margin:0!important}
@@ -318,7 +321,7 @@ export const EDIT_SLOTS = ['headline', 'intro', 'correction', 'picture', 'story'
 export function renderForEditing(view: NewsView, issue: Pick<PublishedIssue, 'at' | 'label' | 'series'>): string {
   const slot = (tag: string, name: (typeof EDIT_SLOTS)[number], look = '') => `<${tag}${look && ` class="${look}"`} data-slot="${name}"></${tag}>`
   const part = (name: (typeof EDIT_SLOTS)[number]) => slot('section', name, 'story prose')
-  const body = `<article><div inert>${overHeadline(view, { ...issue, slug: '', headline: '', intro: '', items: [], also: [], read: { count: 0, headlines: [] } })}</div>${slot('h1', 'headline')}${slot('div', 'intro', 'lead')}<div inert>${byline(view)}</div>${slot('div', 'correction')}
+  const body = `<article><div inert>${overHeadline(view, { ...issue, slug: '', headline: '', intro: '', items: [], also: [], read: { count: 0, headlines: [] } })}</div>${slot('h1', 'headline')}${slot('div', 'intro', 'lead prose')}<div inert>${byline(view)}</div>${slot('div', 'correction')}
 ${slot('div', 'picture', 'story-picture')}${part('story')}${slot('aside', 'take', 'take')}${part('nearby')}${part('moment')}${part('links')}${part('signoff')}
 <div class="end" inert><h2>Get the next one by email</h2>${signUp(view)}</div></article>`
   return shell(view, { title: 'Article', description: '', index: false, head: `<meta http-equiv="Content-Security-Policy" content="script-src 'none'; form-action 'none'">\n` }, body)
@@ -346,7 +349,7 @@ export function renderForPasting(view: NewsView, issue: PublishedIssue): string 
   const text = (markdown: string) => blocksOf(markdown).map((b) => (b.title ? h2(b.title) : '') + formatted(b.text, { heading: 'h3', firstName: NO_NAME, base }))
   const { topic } = issue
   return [
-    opening(issue.intro),
+    formatted(issue.intro, { heading: 'h3', firstName: NO_NAME, base }),
     correctionNote(issue).replace(' class="fix"', ''),
     ...(topic ? [topicImage(base, topic), ...text(topic.story)] : []),
     issue.take ? h2(takeHeading(view, issue)) + (issue.takeBy?.photo ? `<p><img src="${esc(`${base}/headshot/${issue.takeBy.photo}`)}" alt="${esc(issue.takeBy.name)}" width="96" height="96"></p>` : '') + formatted(issue.take, { heading: 'h3', firstName: NO_NAME, base }) : '',

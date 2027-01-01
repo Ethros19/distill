@@ -67,12 +67,11 @@ export function paperKit({ look, newsletter: { pictureInk } }: EmailDesign, bran
   const marker = `padding:0 3px;background:${look.color};color:${onColor};`
   const marked = (html: string) => markFirst(html, company, marker)
   const bar = (html: string) => `<h2 style="margin:10px 0 18px;padding:11px 8px;background:${INK};color:${PAPER};text-align:center;font:bold 21px/1.2 ${SERIF};">${html}</h2>`
-  /** The first letter large, as on a front page. A screen that reads aloud, or a name to mark, needs the word whole. */
-  const opened = (words: string) => {
-    const first = [...words][0] ?? ''
-    if (!/\p{L}/u.test(first) || (company && words.startsWith(company))) return lines(words)
-    return `<span style="float:left;font:bold 58px/46px ${SERIF};padding:5px 7px 0 0;">${esc(first)}</span>${lines(words.slice(first.length))}`
-  }
+  /** The first letter large, as on a front page. A screen that reads aloud, or a name to mark, needs the word whole. A list or picture right after would run into it. */
+  const opened = (html: string) =>
+    html.replace(/^(<p [^>]*>)(\p{L})(?=([^<]*))/u, (all, tag: string, first: string, rest: string) =>
+      (company && (first + rest).startsWith(esc(company))) || /^<p (?:(?!<\/p>)[\s\S])*<\/p>(?!<p |$)/.test(html) ? all : `${tag}<span style="float:left;font:bold 58px/46px ${SERIF};padding:5px 7px 0 0;">${first}</span>`,
+    )
   const text = `font:16px/1.55 ${SANS};color:${INK};`
   const p = (html: string, style = '') => `<p style="margin:0 0 12px;${text}${style}">${html}</p>`
   const typed = (words: string, style = '') => paragraphs(words).map((part) => p(lines(part), style)).join('')
@@ -89,6 +88,27 @@ export function paperKit({ look, newsletter: { pictureInk } }: EmailDesign, bran
   const h1: Kit['h1'] = (words) => `<h1 class="title" style="margin:0 0 14px;text-align:center;text-wrap:balance;font:bold 30px/1.12 ${SERIF};letter-spacing:-.5px;color:${INK};">${esc(words)}</h1>`
   const series: Kit['series'] = ({ name, icon }) =>
     `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto 12px;"><tr>${icon ? `<td width="34" style="width:34px;padding:0 10px 0 0;"><img src="${esc(icon)}" alt="" width="34" height="34" style="display:block;width:34px;height:34px;border:0;"></td>` : ''}<td valign="middle" style="font:bold 18px/1.25 ${SERIF};color:${INK};">${esc(name)}</td></tr></table>`
+  const rich = (markdown: string, base: string, size = '') =>
+    formatted(markdown, {
+      heading: 'h3',
+      firstName: FIRST_NAME,
+      base,
+      pictureEnd: ends.picture,
+      pictureWidth: WIDE / 2,
+      styles: {
+        heading: `margin:14px 0 6px;font:bold 18px/1.3 ${SERIF};color:${INK};`,
+        p: `margin:0 0 12px;${text}${size}`,
+        a: underlined,
+        ul: 'margin:0 0 12px;padding:0 0 0 20px;',
+        ol: 'margin:0 0 12px;padding:0 0 0 22px;',
+        li: `margin:0 0 6px;${text}${size}`,
+        blockquote: `margin:0 0 12px;padding:2px 0 0 14px;border-left:3px solid ${INK};`,
+        pre: `margin:0 0 12px;padding:10px 12px;border:1px solid ${INK};font:14px/1.5 Menlo,Consolas,'Courier New',monospace;color:${INK};white-space:pre-wrap;`,
+        code: `font:14px/1.5 Menlo,Consolas,'Courier New',monospace;color:${INK};`,
+        img: `display:block;width:100%;height:auto;margin:4px 0 14px;border:0;font:14px/1.4 ${SANS};color:${SOFT};`,
+        hr: `margin:4px 0 16px;border:0;border-top:1px solid ${INK};`,
+      },
+    })
 
   return {
     ink: INK,
@@ -96,27 +116,7 @@ export function paperKit({ look, newsletter: { pictureInk } }: EmailDesign, bran
     p,
     a,
     typed,
-    formatted: (markdown, base) =>
-      formatted(markdown, {
-        heading: 'h3',
-        firstName: FIRST_NAME,
-        base,
-        pictureEnd: ends.picture,
-        pictureWidth: WIDE / 2,
-        styles: {
-          heading: `margin:14px 0 6px;font:bold 18px/1.3 ${SERIF};color:${INK};`,
-          p: `margin:0 0 12px;${text}`,
-          a: underlined,
-          ul: 'margin:0 0 12px;padding:0 0 0 20px;',
-          ol: 'margin:0 0 12px;padding:0 0 0 22px;',
-          li: `margin:0 0 6px;${text}`,
-          blockquote: `margin:0 0 12px;padding:2px 0 0 14px;border-left:3px solid ${INK};`,
-          pre: `margin:0 0 12px;padding:10px 12px;border:1px solid ${INK};font:14px/1.5 Menlo,Consolas,'Courier New',monospace;color:${INK};white-space:pre-wrap;`,
-          code: `font:14px/1.5 Menlo,Consolas,'Courier New',monospace;color:${INK};`,
-          img: `display:block;width:100%;height:auto;margin:4px 0 14px;border:0;font:14px/1.4 ${SANS};color:${SOFT};`,
-          hr: `margin:4px 0 16px;border:0;border-top:1px solid ${INK};`,
-        },
-      }),
+    formatted: (markdown, base) => rich(markdown, base),
     h1,
     h2: (words) => `<h2 style="${heading}">${esc(words)}</h2>`,
     series,
@@ -142,16 +142,14 @@ export function paperKit({ look, newsletter: { pictureInk } }: EmailDesign, bran
     panel: (html) => `<div class="narrow" style="padding:0 0 8px;">${html}</div>`,
     section: (title, html, across) => `<div style="padding:0 0 18px;">${bar(esc(title))}${across ? html : `<div class="narrow">${html}</div>`}</div>`,
     bold: (html) => `<div style="margin:10px 0 0;padding:22px 20px 10px;background:${look.color};text-align:center;">${html}</div>`,
-    opening: ({ series: mark, headline, welcome, greeting, intro, picture: pic, more }) => {
-      const [first = '', ...rest] = paragraphs(intro)
-      return [
+    opening: ({ series: mark, headline, welcome, greeting, intro, base, picture: pic, more }) =>
+      [
         // Under the name, where a paper has its motto
         welcome ? `<div class="narrow">${marked(typed(welcome, `margin-bottom:8px;text-align:center;color:${SOFT};`))}</div>${rule()}` : '',
         `<div style="padding:20px 0 4px;">${mark ? series(mark) : ''}${h1(headline)}</div>`,
         pic ? picture(pic, more?.url) : '',
-        `<div class="narrow" style="padding:4px 0 10px;">${p(greeting, 'font-weight:bold;font-size:18px;margin-bottom:8px;')}${marked((first ? p(opened(first), 'font-size:18px;') : '') + rest.map((part) => p(lines(part), 'font-size:18px;')).join(''))}<div style="clear:both;font-size:0;line-height:0;">&nbsp;</div>${more ? button(more.url, more.label, look.color, onColor) : ''}</div>`,
-      ].join('')
-    },
+        `<div class="narrow" style="padding:4px 0 10px;">${p(greeting, 'font-weight:bold;font-size:18px;margin-bottom:8px;')}${marked(opened(rich(intro, base, 'font-size:18px;')))}<div style="clear:both;font-size:0;line-height:0;">&nbsp;</div>${more ? button(more.url, more.label, look.color, onColor) : ''}</div>`,
+      ].join(''),
     columns: (blocks) => {
       const rows: string[] = []
       for (let i = 0; i < blocks.length; i += 2) rows.push(blocks[i + 1] === undefined ? `<div class="narrow">${blocks[i]}</div>` : pair(blocks[i], blocks[i + 1]))

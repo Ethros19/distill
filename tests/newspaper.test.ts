@@ -38,6 +38,12 @@ describe('a newsletter that looks like a newspaper', () => {
     expect(page).toMatch(/float:left[^>]*>A<\/span> question we hear\./)
   })
 
+  it('has the formatting of the opening, with a large letter only where it starts with plain words', () => {
+    const opening = (intro: string) => html({ newsletter: asNewsletter({ ...issue, intro }) })
+    expect(opening('A **bold** [link](https://news.example/z).\n\nMore.\n\n- one')).toMatch(/float:left[^>]*>A<\/span> <strong>bold<\/strong> <a href="https:\/\/news.example\/z"[\s\S]*<li [^>]*>one<\/li>/)
+    for (const intro of ['**Bold** start.', '- one', 'Short.\n\n- one', '```\ncode\n```', '“Quoted” start.', '']) expect(opening(intro)).not.toContain('float:left')
+  })
+
   it('leads to the web page with a line for each part', () => {
     const address = 'https://www.acme.example/news/why-not'
     const page = html({ address, take: { title: 'My take', text: 'I like it.' } })

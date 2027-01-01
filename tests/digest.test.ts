@@ -158,6 +158,16 @@ describe('renderNewsletter', () => {
     expect(html).toContain(`>Hello ${FIRST_NAME}! ${rest}</p>`)
   })
 
+  it.each([
+    ['Prices **rose**.', /! Prices <strong>rose<\/strong>\.<\/p>/],
+    ['- one\n- two', /!<\/p><ul [^>]*><li [^>]*>one/],
+    ['```\ncode\n```', /!<\/p><pre /],
+    ['', /!<\/p>/],
+  ])('greets before an opening with formatting: %s', (intro, shown) => {
+    const html = renderNewsletter({ ...newsletter, newsletter: { ...newsletter.newsletter, intro } }, design(), brand)
+    expect(html.slice(html.indexOf(`>Hello ${FIRST_NAME}`))).toMatch(new RegExp(`^>Hello [^!]*${shown.source}`))
+  })
+
   it('adds what the company typed, safely', () => {
     const html = renderNewsletter(
       newsletter,

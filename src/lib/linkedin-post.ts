@@ -106,7 +106,7 @@ const STORY_CHARS = 4_000
 function withTopic(newsletter: Newsletter): Newsletter {
   if (!isTopicWeek(newsletter)) return newsletter
   const { headline, intro } = newsletter.issue
-  return { ...newsletter, headline, intro, items: pointsOf(newsletter.issue).map(({ title, text, market }, i) => ({ title, what: plainWords(text).slice(0, STORY_CHARS), why: '', market, written: i })), also: [], cut: [] }
+  return { ...newsletter, headline, intro: plainWords(intro), items: pointsOf(newsletter.issue).map(({ title, text, market }, i) => ({ title, what: plainWords(text).slice(0, STORY_CHARS), why: '', market, written: i })), also: [], cut: [] }
 }
 
 interface Latest {

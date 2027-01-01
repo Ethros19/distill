@@ -28,7 +28,7 @@ import { ARTICLES_API, StartPanel } from '../start-panel'
 
 /** As the server allows */
 const HEADLINE_MAX = 200
-const INTRO_MAX = 2000
+const INTRO_MAX = 5000
 const HEADING_MAX = 120
 /** Narrower than this looks blurred across the email */
 const PICTURE_MIN = 400
@@ -81,7 +81,7 @@ export function ArticleReview({ article, row, html, address, leads, series, post
     !words?.headline.trim() ? 'Write a headline first.'
     : !words.story.trim() ? 'Write the story first.'
     : words.headline.length > HEADLINE_MAX ? `The headline is ${words.headline.length - HEADLINE_MAX} characters too long.`
-    : words.intro.length > INTRO_MAX ? `The introduction is ${words.intro.length - INTRO_MAX} characters too long.`
+    : words.intro.length > INTRO_MAX ? `The introduction is ${words.intro.length - INTRO_MAX} characters too long, counting links and formatting.`
     : heading.trim().length > HEADING_MAX ? `The heading of the take is ${heading.trim().length - HEADING_MAX} characters too long.`
     : take.trim().length > TAKE_MAX ? `The take is ${(take.trim().length - TAKE_MAX).toLocaleString('en')} characters too long, counting links and formatting.`
     : take.trim() && person && !person.name && !name.trim() ? 'Enter the name that readers see under the take.'
