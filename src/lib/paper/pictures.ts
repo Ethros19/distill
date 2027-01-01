@@ -1,10 +1,10 @@
-import sharp from 'sharp'
+import sharp, { type ResizeOptions } from 'sharp'
 import { ICONS, type Icon } from '../graphic-icons'
+import { INK, PAPER } from './ink'
 
 /** Pictures for the paper, printed the way a newspaper would: black dots on cream */
 
-export const INK = '#1b1a17'
-export const PAPER = '#fbf8ef'
+export { INK, PAPER }
 
 /** Twice the size they are shown at, so they are sharp on phones */
 export const SIZES = { lead: { width: 1288, height: 560 }, story: { width: 620, height: 340 }, graph: { width: 1288, height: 240 } }
@@ -38,12 +38,17 @@ const contrast = (v: number) => {
 const TONES = Array.from({ length: 256 }, (_, v) => contrast(v / 255))
 
 /** Turns any photo or drawing into two colours. Throws on something that isn't a picture. */
-export async function newsprint(source: Buffer, size: Size, position: 'attention' | 'centre' = 'centre'): Promise<Buffer> {
-  const { width, height } = SIZES[size]
-  const { data } = await sharp(source, { limitInputPixels: MAX_PIXELS })
+export const newsprint = (source: Buffer, size: Size, position: 'attention' | 'centre' = 'centre'): Promise<Buffer> =>
+  inDots(source, { ...SIZES[size], fit: 'cover', position })
+
+/** The same without cropping, for a picture that a person chose or that has words in it */
+export const printWhole = (source: Buffer): Promise<Buffer> => inDots(source, { width: SIZES.lead.width, height: 2 * SIZES.lead.width, fit: 'inside' })
+
+async function inDots(source: Buffer, size: ResizeOptions): Promise<Buffer> {
+  const { data, info: { width, height } } = await sharp(source, { limitInputPixels: MAX_PIXELS })
     .rotate()
     .flatten({ background: '#ffffff' })
-    .resize(width, height, { fit: 'cover', position })
+    .resize(size)
     .greyscale()
     .normalise()
     .extractChannel(0)

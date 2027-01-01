@@ -1,7 +1,7 @@
 import { esc } from '../digest'
 import type { News, Picture, Story as Told } from './news'
 import type { TeamNote } from './notes'
-import { INK, PAPER } from './pictures'
+import { DESK, INK, PAPER, SERIF, SOFT } from './ink'
 import { amount, trendOf, type Ticker } from './ticker'
 import { coverLine, dateLine, type Edition } from './when'
 import type { ProjectDate } from './work'
@@ -43,8 +43,6 @@ export interface Printed {
   articles: string[]
 }
 
-const SOFT = '#55514a'
-const SERIF = "Georgia,'Times New Roman',serif"
 const MAX_LINES = 6
 const MAX_PROJECTS = 10
 
@@ -260,7 +258,7 @@ function print(paper: Paper, marks: boolean): Printed {
 
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light only"><title>${esc(`${name}, ${date}`)}</title>
 <style>@media (max-width:620px){.col{display:block!important;width:100%!important;border-right:0!important;padding:0!important;box-sizing:border-box}.col2{border-top:1px solid ${INK};padding-top:18px!important;margin-top:18px}.pad{padding-left:18px!important;padding-right:18px!important}.mast{font-size:${phone}px!important;letter-spacing:-1px!important}.tkr{display:block!important;font-size:0}.tk{display:inline-block!important;width:33.33%!important;box-sizing:border-box;border-left:0!important}.lead{font-size:29px!important}}</style></head>
-<body style="margin:0;background:#e9e4d6"><div style="display:none;max-height:0;overflow:hidden">${esc(lead?.standfirst || date)}</div>
+<body style="margin:0;background:${DESK}"><div style="display:none;max-height:0;overflow:hidden">${esc(lead?.standfirst || date)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 0"><table role="presentation" width="700" cellpadding="0" cellspacing="0" style="width:100%;max-width:700px;background:${PAPER}">
 ${row(`<div class="mast" style="text-align:center;font:bold ${big}px/1 ${SERIF};letter-spacing:-2px;white-space:nowrap;color:${INK}">${esc(name)}</div>`, '30px 28px 16px')}
 ${rule(3)}
