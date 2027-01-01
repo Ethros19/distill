@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { useState, type ReactNode } from 'react'
-import type { Week } from '@/lib/newsletter'
+import type { ArticleView } from '@/lib/articles'
 import type { SeriesOption } from '@/lib/series'
 import { blocksOf, type TopicWords } from '@/lib/topic-issue'
 import { RichTextEditor } from '../components/rich-text-editor'
@@ -15,7 +15,7 @@ const MIN_WIDTH = 400
 
 export const wordsOf = ({ headline, preview, intro, story, nearby, moment, links, signoff }: TopicWords): TopicWords => ({ headline, preview, intro, story, nearby, moment, links, signoff })
 
-/** One part of the issue. Those that seldom change start closed. */
+/** One part of the article. Those that seldom change start closed. */
 function Part({ title, note, open = false, children }: { title: string; note?: string; open?: boolean; children: ReactNode }) {
   return (
     <details open={open} className="group p-5">
@@ -28,16 +28,14 @@ function Part({ title, note, open = false, children }: { title: string; note?: s
   )
 }
 
-/** The issue about one story, in the order of the email. children: the take, which comes after the story. */
-export function TopicPanel({ issue, series, words, setWords, changed, drafted = true, act, children }: {
-  issue: NonNullable<Week['issue']>
+/** The words of an article, in the order readers get them. children: the take, which comes after the story. */
+export function TopicPanel({ issue, series, words, setWords, changed, act, children }: {
+  issue: NonNullable<ArticleView['issue']>
   /** Those it could belong to */
   series: SeriesOption[]
   words: TopicWords
   setWords: (words: TopicWords) => void
   changed: boolean
-  /** Saving also brings a draft up to date */
-  drafted?: boolean
   act: Act
   children: ReactNode
 }) {
@@ -86,9 +84,9 @@ export function TopicPanel({ issue, series, words, setWords, changed, drafted = 
         </div>
       )}
       <Part title="Opening" open>
-        {box('Subject and headline', 'headline', 1, 200)}
-        {box('Inbox preview', 'preview', 1, 200, 'What an inbox shows after the subject.')}
-        {box('Introduction', 'intro', 3, 2000, 'Each reader is greeted by name in front of it.')}
+        {box('Headline', 'headline', 1, 200, 'Also the subject, when you email it.')}
+        {box('Inbox preview', 'preview', 1, 200, 'What an inbox shows after the subject, when you email it.')}
+        {box('Introduction', 'intro', 3, 2000, 'In an email, each reader is greeted by name in front of it.')}
         <div className="space-y-2">
           <p className="text-xs font-medium text-dim">Picture under the opening</p>
           {/* eslint-disable-next-line @next/next/no-img-element -- already the size the email uses */}
@@ -134,7 +132,7 @@ export function TopicPanel({ issue, series, words, setWords, changed, drafted = 
             <ul className="mt-1 list-disc space-y-1 pl-5">{issue.check.map((c) => <li key={c}>{c}</li>)}</ul>
           </div>
         )}
-        {text('story', 'The story', `Each heading is one point, and starts a new block in the email. In your regular issue, each LinkedIn post takes one. ${headings === 1 ? 'There is 1 now' : `There are ${headings} now`}${words.nearby.trim() ? ', with the one closer to home' : ''}.`)}
+        {text('story', 'The story', `Each heading is one point. In an email it starts a new block, and each LinkedIn post takes one. ${headings === 1 ? 'There is 1 now' : `There are ${headings} now`}${words.nearby.trim() ? ', with the one closer to home' : ''}.`)}
         {told.length > 0 && (
           <div className="text-sm text-dim">
             <p>Written from:</p>
@@ -143,7 +141,7 @@ export function TopicPanel({ issue, series, words, setWords, changed, drafted = 
                 <li key={s.id}><a href={s.url} target="_blank" rel="noreferrer" className="text-accent hover:text-ink">{s.title || s.label}</a> ({s.label}{s.full ? '' : ', summary only'})</li>
               ))}
             </ul>
-            {thin.length > 0 && <p className="mt-2">Distill could only read a short summary of {told.length === 1 ? 'it' : thin.length === told.length ? 'each of them' : thin.length === 1 ? 'one of them' : `${thin.length} of them`}. For a deeper story, copy the full article, go to <Link href="/dashboard" className="text-accent hover:text-ink">the front page</Link>, choose Add Feedback and paste it as a news article, with its link. Then choose Write it again.</p>}
+            {thin.length > 0 && <p className="mt-2">Distill could only read a short summary of {told.length === 1 ? 'it' : thin.length === told.length ? 'each of them' : thin.length === 1 ? 'one of them' : `${thin.length} of them`}. For a deeper story, copy the full article, go to <Link href="/dashboard" className="text-accent hover:text-ink">the front page</Link>, choose Add Feedback and paste it as a news article, with its link. Then start this article again from its topic.</p>}
           </div>
         )}
       </Part>
@@ -165,7 +163,7 @@ export function TopicPanel({ issue, series, words, setWords, changed, drafted = 
 
       <div className="sticky bottom-14 z-10 space-y-3 rounded-b-xl border-t border-edge bg-panel p-5 sm:bottom-11">
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => run('words', { action: 'words', words, was: issue.savedAt }, drafted ? 'Your changes are in the draft.' : 'Your changes are saved.')} disabled={!changed || busy || !words.headline.trim() || !words.story.trim()} className={PRIMARY}>{busy && doing === 'words' ? 'Saving\u2026' : drafted ? 'Save to the draft' : 'Save'}</button>
+          <button type="button" onClick={() => run('words', { action: 'words', words, was: issue.savedAt }, 'Your changes are saved.')} disabled={!changed || busy || !words.headline.trim() || !words.story.trim()} className={PRIMARY}>{busy && doing === 'words' ? 'Saving\u2026' : 'Save'}</button>
           {changed && <button type="button" onClick={() => setWords(wordsOf(issue))} disabled={busy} className={SECONDARY}>Undo changes</button>}
           <p className="text-xs text-dim">{changed ? 'Not saved yet.' : 'Everything is saved.'}</p>
         </div>

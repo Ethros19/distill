@@ -62,8 +62,7 @@ const rhythm = vi.hoisted(() => ({ every: 1, start: '', series: [] as object[] }
 vi.mock('@/lib/series-store', () => ({ pastSeries: async () => ['money'] }))
 vi.mock('@/lib/earlier-news', () => ({ earlierNews: async () => null }))
 vi.mock('@/lib/weekly-email', () => ({ getEmailDesign: async () => ({ newsletter: { ...rhythm, format: mockFormat() } }) }))
-const mockAllKept = vi.hoisted(() => vi.fn(async () => [{ issue: { topic: 'Waiting' } }]))
-vi.mock('@/lib/kept-store', () => ({ allKept: mockAllKept }))
+vi.mock('@/lib/article-store', () => ({ allArticles: async () => [{ issue: { topic: 'Waiting' } }, { issue: { topic: '' } }, { issue: null }] }))
 vi.mock('@/lib/topic-writer', () => ({ suggestTopics: mockSuggestTopics }))
 
 const { mockMatchRelatedWork } = vi.hoisted(() => ({ mockMatchRelatedWork: vi.fn(async (): Promise<string[][]> => []) }))

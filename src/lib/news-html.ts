@@ -119,7 +119,7 @@ function signUp({ base, page, every }: NewsView): string {
 /** Which kind of issue it is: its icon and name */
 const seriesOf = ({ base }: NewsView, { series }: PublishedIssue, tag = 'p') => (series ? `<${tag} class="series">${series.icon ? `<img src="${esc(`${base}${series.icon}`)}" alt="" width="44" height="44">` : ''}${esc(series.name)}</${tag}>` : '')
 
-/** When it went out, and what an extra issue is called */
+/** When it went out, and what some were called until January 2027 */
 const dated = ({ at, label }: PublishedIssue) => `${date(at)}${label ? `, ${esc(label)}` : ''}`
 
 /** The headed parts of an issue: its stories, or the blocks of its one story */
@@ -143,7 +143,7 @@ function placeOf(title: string, issue: PublishedIssue): string {
 function readList({ base, company }: NewsView, issue: PublishedIssue, newest: boolean): string {
   const { read, slug } = issue
   if (read.headlines.length === 0) return ''
-  const last = newest ? 'the latest' : 'the last regular'
+  const last = newest ? 'the latest' : 'an earlier'
   const helped = read.headlines.filter((h) => h.mark === 'help').length
   const we = company || 'we'
   const helps = helped === 0 ? '' : `<br>The highlighted ${helped === 1 ? 'one is' : 'ones are'} where ${esc(we)} can help.`
@@ -171,8 +171,8 @@ export function renderPage(view: NewsView, issues: PublishedIssue[]): string {
   const defaults = pageDefaults(page, every)
   const intro = page.intro || defaults.intro
   const [latest, ...past] = issues
-  // An extra issue doesn't come from the week's reading
-  const regular = issues.find((i) => !i.label)
+  // Not every article comes from Distill's reading
+  const regular = issues.find((i) => i.read.count > 0)
   const list = regular ? readList(view, regular, regular === latest) : ''
   const who = page.author ? `<p><strong>${esc([page.author, page.role].filter(Boolean).join(', '))}.</strong>${page.bio ? ` ${esc(page.bio)}` : ''}</p>` : page.bio ? typed(page.bio) : ''
   const body = [

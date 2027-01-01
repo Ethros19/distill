@@ -108,7 +108,7 @@ export interface PublishedIssue {
   at: string
   /** Put there by a scheduled send, so it goes again if that is cancelled */
   scheduled?: boolean
-  /** What an extra issue is called. A week's issue has none. */
+  /** What some were called until January 2027 */
   label?: string
   /** What kind of issue it is. Its icon is an address under the page's own, from the first slash. */
   series?: SeriesMark

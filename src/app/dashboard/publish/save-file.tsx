@@ -19,7 +19,7 @@ async function fetchPicture(src: string): Promise<string> {
 
 const fileName = (headline: string) => `${headline.toLowerCase().replace(/['\u2019]/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '') || 'issue'}.distill.json`
 
-/** Puts the issue, as it is on the screen, in a file that can be loaded into any week or special issue */
+/** Puts the issue, as it is on the screen, in a file that can be loaded into any article */
 export function SaveFile({ words, topic, series, take, takeHeading, picture, disabled }: { words: TopicWords; topic: string; series?: string; take: string; takeHeading: string; picture?: { src: string; alt: string }; disabled: boolean }) {
   const [working, setWorking] = useState(false)
   const [problem, setProblem] = useState('')
@@ -44,7 +44,7 @@ export function SaveFile({ words, topic, series, take, takeHeading, picture, dis
 
   return (
     <>
-      <button type="button" onClick={save} disabled={disabled || working} title="Save this issue as a file, to use another time or as a special issue" className={SECONDARY}>{working ? 'Saving\u2026' : 'Save as file'}</button>
+      <button type="button" onClick={save} disabled={disabled || working} title="Save this article as a file, to load another time" className={SECONDARY}>{working ? 'Saving\u2026' : 'Save as file'}</button>
       {problem && <p role="alert" className="order-last basis-full rounded-lg bg-sig-high/10 px-3 py-2 text-sm text-sig-high">{problem}</p>}
     </>
   )

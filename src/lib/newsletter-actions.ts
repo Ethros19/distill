@@ -5,7 +5,7 @@ import { PICTURE_ID } from './product-picture'
 import { SeriesId } from './series'
 import { TopicWordsSchema } from './topic-issue'
 
-/** What can be done to an issue, whether it is the week's or an extra one */
+/** What can be done to an article or a survey of the news */
 
 export const PersonName = z.string().trim().max(100).default('')
 /** The version of the issue that was changed */

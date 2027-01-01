@@ -1,8 +1,7 @@
-import { useState } from 'react'
 import { IssueFileSchema, LOADED_PICTURE, type LoadedIssue } from '@/lib/issue-file'
 import { MARKDOWN_PARTS } from '@/lib/topic-issue'
 import { uploadPicture } from '../components/upload-picture'
-import { SECONDARY, type Act } from './act'
+import type { Act } from './act'
 
 /** Bigger than any issue with a few pictures */
 const MAX_BYTES = 12_000_000
@@ -25,15 +24,11 @@ async function unpack(file: File): Promise<LoadedIssue> {
   return { ...words, ...Object.fromEntries(MARKDOWN_PARTS.map((part) => [part, point(words[part])])), take: point(words.take), photoAlt: picture?.alt ?? '', ...(photo ? { photo } : {}) }
 }
 
-/** Puts in an issue that was written outside Distill. It asks first when that takes the place of another. */
-export function LoadIssue({ act, label, replaces = false }: { act: Act; label: string; replaces?: boolean }) {
-  const [waiting, setWaiting] = useState<File | null>(null)
+/** Puts in an article that was written outside Distill */
+export function LoadIssue({ act, label }: { act: Act; label: string }) {
   const { busy, doing } = act
 
-  const load = (file: File) => {
-    setWaiting(null)
-    return act.run('load', async () => ({ action: 'load', issue: await unpack(file) }), 'Loaded. Nothing is sent until you approve it.')
-  }
+  const load = (file: File) => act.run('load', async () => ({ action: 'load', issue: await unpack(file) }), 'Loaded.')
 
   return (
     <div className="space-y-3">
@@ -47,21 +42,10 @@ export function LoadIssue({ act, label, replaces = false }: { act: Act; label: s
           onChange={(e) => {
             const file = e.target.files?.[0]
             e.target.value = ''
-            if (!file) return
-            if (replaces) setWaiting(file)
-            else load(file)
+            if (file) load(file)
           }}
         />
       </label>
-      {waiting && (
-        <div className="space-y-3 rounded-lg border border-edge p-4 text-ink">
-          <p>Put {waiting.name} in place of the issue you have now? Its words, and your changes to them, are lost.</p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => load(waiting)} className={SECONDARY}>Replace it</button>
-            <button type="button" onClick={() => setWaiting(null)} className={SECONDARY}>Cancel</button>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

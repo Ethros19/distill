@@ -4,11 +4,11 @@ import type { ReactNode } from 'react'
 import { TOPIC_MAX } from '@/lib/topic-issue'
 import { FIELD, PRIMARY } from './act'
 
-/** Shared by the two places an issue starts: the weekly one and a special one */
+/** What an article starts from */
 
 export const WRITING = <p role="status" className="text-sm text-dim">Distill is reading the full articles and writing. This can take a few minutes, so keep this page open.</p>
 
-/** What kind of issue on the left, and what goes in it on the right */
+/** How it starts on the left, and what goes in it on the right */
 export function TwoColumns({ left, children }: { left: ReactNode; children: ReactNode }) {
   return (
     <div className="grid lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
@@ -35,7 +35,7 @@ export function Options<T extends string>({ name, labelledBy, options, value, bu
   )
 }
 
-/** What the issue will be about, with the button that writes it. Whatever is in the box is what gets written. */
+/** What the article will be about, with the button that writes it. Whatever is in the box is what gets written. */
 export function TopicBox({ topic, setTopic, busy, ready = true, button, write }: { topic: string; setTopic: (topic: string) => void; busy: boolean; ready?: boolean; button: string; write: () => void }) {
   return (
     <form

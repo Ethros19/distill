@@ -29,7 +29,7 @@ export default async function EmailSettingsPage() {
             </>
           )}
           {' '}Newsletter readers are on the{' '}
-          <Link href="/dashboard/publish#readers" className="text-accent hover:text-ink">Newsletter page</Link>.
+          <Link href="/dashboard/publish/newsletter#readers" className="text-accent hover:text-ink">Newsletter page</Link>.
         </p>
       </div>
       <EmailSettings initial={design} logo={brand.logo} companyName={brand.companyName ?? ''} you={access.email} />

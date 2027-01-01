@@ -5,7 +5,7 @@ import { inputs } from '@/lib/schema'
 import { structureNow } from '@/lib/structure-later'
 import { desc, eq } from 'drizzle-orm'
 import { cleanExpiredSessions } from '@/lib/auth'
-import { listExtras } from '@/lib/extra-issues'
+import { listArticles } from '@/lib/articles'
 import { syncPage } from '@/lib/newsletter'
 import { cleanSignUps } from '@/lib/sign-up'
 
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   }
 
   // Apart from the rest, so neither can stop the other
-  await Promise.all([syncPage(), listExtras(), cleanSignUps()]).catch((error) => console.error('[news] daily update failed:', error))
+  await Promise.all([syncPage(), listArticles(), cleanSignUps()]).catch((error) => console.error('[news] daily update failed:', error))
 
   try {
     const unprocessed = await db

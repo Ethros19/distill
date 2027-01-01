@@ -1,9 +1,9 @@
 import { unstable_cache } from 'next/cache'
-import { mayBeSent } from './extra-issues'
-import { allExtras } from './extra-store'
+import { allArticles } from './article-store'
+import { mayBeSent } from './articles'
 import { NAME_START, NewsletterError, asRead, call, connect, currentList, find } from './newsletter'
 
-/** Newsletters that went out, weekly and special. Resend has the record: Distill only keeps track of the current ones. */
+/** Newsletters that went out. Resend has the record: Distill only keeps track of its articles and the current survey. */
 
 export interface SentRow {
   /** Its broadcast in Resend */
@@ -11,9 +11,9 @@ export interface SentRow {
   /** Its name in Resend, which can be from before the subject changed */
   name: string
   at: string | null
-  /** The title of a special issue */
-  special?: string
-  /** The id of a special issue that was deleted in Resend, which now only Distill has */
+  /** The title it had in place of the newsletter's name */
+  label?: string
+  /** The id of an article whose email was deleted in Resend, which now only Distill has */
   only?: string
 }
 
@@ -23,25 +23,25 @@ const OUT = ['sent', 'sending', 'queued']
 /** Every one, newest first. Leaves out what the company sends from Resend to other lists. */
 export async function listSent(): Promise<SentRow[]> {
   const { resend } = await connect()
-  const [list, extras] = await Promise.all([currentList(), allExtras()])
-  const special = new Map(extras.flatMap(({ broadcastId, label }) => (broadcastId ? [[broadcastId, label] as const] : [])))
+  const [list, articles] = await Promise.all([currentList(), allArticles()])
+  const ours = new Map(articles.flatMap(({ broadcastId, label }) => (broadcastId ? [[broadcastId, label] as const] : [])))
   const rows: SentRow[] = []
   const inResend = new Set<string>()
   for (let after: string | undefined; ; ) {
     const page = await call(() => resend.broadcasts.list({ limit: 100, ...(after ? { after } : {}) }))
     for (const { id, name, segment_id, status, sent_at } of page.data) {
       inResend.add(id)
-      if (!OUT.includes(status) || !(special.has(id) || name?.startsWith(NAME_START) || (list && segment_id === list))) continue
-      const label = special.get(id)
-      rows.push({ id, name: (name ?? '').replace(NAME_START, ''), at: sent_at ? new Date(sent_at).toISOString() : null, ...(label ? { special: label } : {}) })
+      if (!OUT.includes(status) || !(ours.has(id) || name?.startsWith(NAME_START) || (list && segment_id === list))) continue
+      const label = ours.get(id)
+      rows.push({ id, name: (name ?? '').replace(NAME_START, ''), at: sent_at ? new Date(sent_at).toISOString() : null, ...(label ? { label } : {}) })
     }
     after = page.data.at(-1)?.id
     if (!page.has_more || !after) break
   }
-  for (const extra of extras) {
-    const { id, broadcastId, label, issue, sentAt, approvedAt } = extra
-    if (!broadcastId || inResend.has(broadcastId) || !(sentAt || mayBeSent(extra))) continue
-    rows.push({ id: broadcastId, name: issue?.headline ?? label, at: sentAt ?? approvedAt ?? null, special: label, only: id })
+  for (const article of articles) {
+    const { id, broadcastId, label, issue, sentAt, approvedAt } = article
+    if (!broadcastId || inResend.has(broadcastId) || !(sentAt || mayBeSent(article))) continue
+    rows.push({ id: broadcastId, name: issue?.headline ?? label ?? '', at: sentAt ?? approvedAt ?? null, ...(label ? { label } : {}), only: id })
   }
   // One on its way has no time yet, and is the newest
   return rows.sort((a, b) => (b.at ?? '9').localeCompare(a.at ?? '9'))
@@ -62,7 +62,7 @@ export async function withSubjects(rows: SentRow[]): Promise<(SentRow & { subjec
   // One at a time, because Resend turns away many requests at once
   for (const row of rows) {
     const subject = row.at && !row.only ? await subjectOf(row.id).catch(() => '') : ''
-    done.push({ ...row, subject: subject || row.name || row.special || 'No subject' })
+    done.push({ ...row, subject: subject || row.name || row.label || 'No subject' })
   }
   return done
 }

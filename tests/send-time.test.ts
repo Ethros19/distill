@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closeSend, closeUsual, dayLabel, isIssueWeek, isSendHour, newsStart, nextIssue, nextSend, postDates, sendLabel, startChoices, type Rhythm } from '@/lib/send-time'
+import { closeSend, dayLabel, isIssueWeek, isSendHour, issueSend, newsStart, nextIssue, nextSend, postDates, sendLabel, startChoices, type Rhythm } from '@/lib/send-time'
 
 const weekly: Rhythm = { every: 1, start: '' }
 const next = (now: string, rhythm = weekly) => nextSend(new Date(now), rhythm)?.toISOString() ?? null
@@ -29,9 +29,8 @@ describe('when the weekly emails go out', () => {
   })
 })
 
-describe('two issues close together', () => {
+describe('two emails close together', () => {
   const at = new Date('2027-01-06T09:00:00Z')
-  const usual = (time: string, sent: string | null = null, now = '2027-01-01T00:00:00Z') => closeUsual(new Date(time), sent, weekly, new Date(now))?.toISOString() ?? null
 
   it('names the closest one that is less than a day away, before or after', () => {
     const sends = [{ name: 'Far', at: '2027-01-08T09:00:00Z' }, { name: 'Before', at: '2027-01-05T14:00:00Z' }, { name: 'After', at: '2027-01-06T12:00:00Z' }]
@@ -39,21 +38,6 @@ describe('two issues close together', () => {
     expect(closeSend(at, sends.slice(0, 2))?.name).toBe('Before')
     expect(closeSend(at, sends.slice(0, 1))).toBeNull()
     expect(closeSend(at, [{ name: 'A day', at: '2027-01-07T09:00:00Z' }])).toBeNull()
-  })
-
-  it("knows the weekly issue's usual time", () => {
-    expect(usual('2027-01-06T09:00:00Z')).toBe('2027-01-05T14:00:00.000Z')
-    expect(usual('2027-01-04T14:30:00Z')).toBe('2027-01-05T14:00:00.000Z')
-    expect(usual('2027-01-05T14:00:00Z')).toBe('2027-01-05T14:00:00.000Z')
-    expect(usual('2027-01-07T09:00:00Z')).toBeNull()
-  })
-
-  it("doesn't expect one that has been and gone, or a second one in a week", () => {
-    expect(usual('2027-01-06T09:00:00Z', null, '2027-01-06T08:00:00Z')).toBeNull()
-    expect(usual('2027-01-06T09:00:00Z', '2027-01-04T18:00:00Z')).toBeNull()
-    // One that went out late in the week before still leaves Monday's to come
-    expect(usual('2027-01-04T16:00:00Z', '2026-12-31T14:00:00Z')).toBe('2027-01-05T14:00:00.000Z')
-    expect(usual('2027-01-06T09:00:00Z', '2026-12-29T14:00:00Z')).toBe('2027-01-05T14:00:00.000Z')
   })
 })
 
@@ -80,10 +64,13 @@ describe('an issue every 2 weeks', () => {
     expect(next('2027-01-13T08:00:00Z', rhythm)).toBeNull()
   })
 
-  it('only expects the regular issue in a week that has one', () => {
-    const usual = (at: string) => closeUsual(new Date(at), null, rhythm, new Date('2027-01-01T00:00:00Z'))
-    expect(usual('2027-01-06T09:00:00Z')).not.toBeNull()
-    expect(usual('2027-01-13T09:00:00Z')).toBeNull()
+  it('keeps an article that is ready until the Tuesday of the next one', () => {
+    const at = (now: string, every = rhythm) => issueSend(new Date(now), every).toISOString()
+    expect(at('2027-01-01T12:00:00Z')).toBe('2027-01-05T14:00:00.000Z')
+    expect(at('2027-01-05T13:59:00Z')).toBe('2027-01-05T14:00:00.000Z')
+    expect(at('2027-01-05T14:00:00Z')).toBe('2027-01-19T14:00:00.000Z')
+    expect(at('2027-01-13T08:00:00Z')).toBe('2027-01-19T14:00:00.000Z')
+    expect(at('2027-07-05T08:00:00Z', weekly)).toBe('2027-07-06T13:00:00.000Z')
   })
 
   it('covers two weeks of news, except in the first one', () => {

@@ -3,14 +3,14 @@
 import { useState } from 'react'
 import { ScreenFrame } from '../components/screen-frame'
 
-/** The blog post first, since the email leads to it, and the email beside it. post: null when there is only the email. */
+/** The email, and the blog post it leads to beside it. post: null when there is only the email. email: null when it can't be shown. */
 export function PostAndEmail({ post, email, height }: { post: string | null; email: string | null; height: string }) {
-  const [asked, setShown] = useState<'post' | 'email'>('post')
-  const shown = post === null ? 'email' : asked
+  const [asked, setShown] = useState<'post' | 'email' | null>(null)
+  const shown = post === null ? 'email' : asked ?? (email === null ? 'post' : 'email')
   const html = shown === 'post' ? post : email
   const choice = post !== null && (
     <div role="group" aria-label="Show" className="flex rounded-lg border border-edge p-0.5">
-      {(['post', 'email'] as const).map((s) => (
+      {(['email', 'post'] as const).map((s) => (
         <button key={s} type="button" aria-pressed={shown === s} onClick={() => setShown(s)} className={`min-h-9 rounded-md px-3 text-sm font-medium ${shown === s ? 'bg-accent text-white' : 'text-dim hover:text-ink'}`}>
           {s === 'post' ? 'Blog post' : 'Email'}
         </button>

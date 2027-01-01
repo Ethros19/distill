@@ -4,7 +4,10 @@ import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { syntheses } from '@/lib/schema'
 import { runSynthesis } from '@/lib/synthesis'
-import { askForTopic, prepareNewsletter, startWeek } from '@/lib/newsletter'
+import { askForArticle } from '@/lib/article-rounds'
+import { passLead, waitingLead } from '@/lib/articles'
+import { prepareNewsletter } from '@/lib/newsletter'
+import { moveOldIssues } from '@/lib/old-issues'
 import { pollAllDueFeeds } from '@/lib/feed-poller'
 import { sendWeeklySignals } from '@/lib/send-signals'
 import { needsTopic } from '@/lib/topic-issue'
@@ -13,7 +16,7 @@ import { isIssueWeek } from '@/lib/send-time'
 
 export const maxDuration = 300
 
-/** Weekly: synthesize the last 7 days and email Signals to the team. In a week with an issue, also draft the newsletter or ask for its topic. It only goes out when someone approves it. Failures return a 500 so they show up in Vercel. */
+/** Weekly: synthesize the last 7 days and email Signals to the team. In a week with an issue, also draft the newsletter, or ask for its article. It only goes out when someone approves it. Failures return a 500 so they show up in Vercel. */
 export async function GET(request: NextRequest) {
   if (!hasBearer(request, process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -24,6 +27,7 @@ export async function GET(request: NextRequest) {
     const feedResult = await pollAllDueFeeds()
     console.log(`Feed poll: ${feedResult.newItems} new items from ${feedResult.feedsPolled} feeds`)
 
+    await moveOldIssues()
     const result = await runSynthesis({ trigger: 'cron' })
 
     if (result.status === 'skipped') {
@@ -35,19 +39,18 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    const [written] = await db.select().from(syntheses).where(eq(syntheses.id, result.synthesisId))
+    const [run] = await db.select().from(syntheses).where(eq(syntheses.id, result.synthesisId))
     const { origin } = request.nextUrl
-    const { newsletter: rhythm } = await getEmailDesign()
-    // An issue that is ready waits for its week. The signals still go out when it can't be put in.
-    const run = !isIssueWeek(written.periodEnd, rhythm) ? written : await startWeek(written).catch((error) => {
-      console.error('[newsletter] the issue that was ready was not put in:', error)
-      return written
-    })
-    const letters = await buildLetters(run, origin)
+    const [letters, { newsletter: rhythm }] = await Promise.all([buildLetters(run, origin), getEmailDesign()])
+    // An article that someone chose goes before a survey of the news. The signals still go out when that can't be told.
+    const lead = isIssueWeek(run.periodEnd, rhythm) ? await waitingLead().catch((error) => {
+      console.error('[newsletter] no telling whether an article leads it:', error)
+      return null
+    }) : null
     // Signals goes out now. The newsletter is only a draft: someone reads it and sends it. Neither can stop the other.
     const [signals, newsletter] = await Promise.all([
       sendWeeklySignals(letters.signals, origin),
-      letters.newsletter ? prepareNewsletter(run, letters.newsletter, origin) : needsTopic(run.overview?.newsletter) ? askForTopic(run, origin) : null,
+      lead || needsTopic(run.overview?.newsletter) ? askForArticle(run, origin) : letters.newsletter ? passLead().then(() => prepareNewsletter(run, letters.newsletter!, origin)) : null,
     ])
     // News came in but the newsletter couldn't be written: that is a failure, not a quiet week
     const draftError = [

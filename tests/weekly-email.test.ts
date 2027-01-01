@@ -11,6 +11,9 @@ vi.mock('@/lib/db', () => {
   return { db: { select: () => query() } }
 })
 
+const lead = vi.hoisted(() => ({ article: null as object | null }))
+vi.mock('@/lib/article-store', async (original) => ({ ...(await original<object>()), currentArticle: async () => lead.article }))
+
 import { EmailDesignSchema } from '@/lib/email-design'
 import { buildLatest, getEmailLogo } from '@/lib/weekly-email'
 
@@ -23,7 +26,10 @@ const run = {
   overview: { newsletter: { headline: 'H', intro: 'I', items: [{ title: 'T', what: 'W', why: 'Y', market: ['m1', 'm2', 'm3'] }], also: [] } },
 }
 
-beforeEach(() => void (results.length = 0))
+beforeEach(() => {
+  results.length = 0
+  lead.article = null
+})
 
 describe('buildLatest', () => {
   it('builds the newsletter under the company name, linking only published pages', async () => {
@@ -38,6 +44,22 @@ describe('buildLatest', () => {
     expect(letter.html).toContain('news.example')
     expect(letter.html).toContain('href="https://pasted.example/b"')
     expect(letter.html).not.toContain('private.example')
+  })
+
+  it('builds the article that stands for the newsletter, under its company or a name of its own', async () => {
+    const issue = { headline: 'Build it?', preview: '', intro: 'I', story: 'It took a day.', nearby: '', moment: '', links: '', signoff: '', topic: 'T', questions: [], market: [], sources: [], check: [], by: 'person', writtenAt: 'w', savedAt: 's' }
+    lead.article = { id: 'a', createdAt: '2027-01-01T09:00:00Z', issue }
+    const letter = async () => {
+      results.push(brand, [run])
+      return buildLatest('newsletter', design, 'https://distill.example')
+    }
+    const plain = await letter()
+    expect(plain).toMatchObject({ subject: 'The Weekly: Build it?', sample: false })
+    expect(plain.html).toMatch(/The Weekly[^]*It took a day\./)
+    // It isn't about a week
+    expect(plain.html).not.toMatch(/March|Mar /)
+    Object.assign(lead.article, { label: 'Q4 trends' })
+    expect((await letter()).subject).toBe('Q4 trends: Build it?')
   })
 
   it('covers both weeks when it comes every 2 weeks, while Signals covers its own', async () => {

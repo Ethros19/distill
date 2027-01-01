@@ -5,7 +5,7 @@ vi.mock('@/lib/db', () => ({ db: {} }))
 
 import { FIRST_NAME, UNSUBSCRIBE, renderNewsletter, type NewsletterContent } from '@/lib/digest'
 import { EmailDesignSchema } from '@/lib/email-design'
-import { asNewsletter } from '@/lib/extra-store'
+import { asNewsletter } from '@/lib/article-store'
 import { printWhole } from '@/lib/paper/pictures'
 import { printed } from '@/lib/print-response'
 import type { TopicIssue } from '@/lib/topic-issue'

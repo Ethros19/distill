@@ -14,9 +14,8 @@ vi.mock('@/lib/db', () => ({
   db: { select: () => ({ from: () => ({ where: () => ({ limit: async () => (state.run ? [state.run] : []), orderBy: () => Object.assign(Promise.resolve(state.articles), { limit: async () => state.runs }) }) }) }) },
 }))
 vi.mock('@/lib/people', () => ({ authorNow }))
-vi.mock('@/lib/extra-store', () => ({ getExtra: async () => null, allExtras: async () => [], asNewsletter: vi.fn() }))
+vi.mock('@/lib/article-store', async (original) => ({ ...(await original<object>()), getArticle: async () => null, allArticles: async () => [], currentArticle: async () => null }))
 vi.mock('@/lib/last-edit', async (real) => ({ ...(await real<object>()), allEdits: async () => new Map() }))
-vi.mock('@/lib/next-store', () => ({ readNext: async () => null }))
 vi.mock('@/lib/story-pictures', () => ({
   storyExtras: async () => [{ picture: { kind: 'drawn', src: '/email-graphic/x.png', alt: 'A rose' } }, { page: 'https://acme.example/how' }],
 }))
@@ -27,7 +26,7 @@ vi.mock('@/lib/weekly-email', () => ({
   publicLinks: async () => new Map([['m1', { url: 'https://news.example/a', label: 'news.example' }]]),
 }))
 
-import { draftIssue, editIssue, followBroadcast, listIssues, liveIssue, newestIssue, pageBehind, publicIssues, publishByHand, publishIssue, rebuildPage, unpublishIssue } from '@/lib/issues'
+import { draftIssue, editIssue, followBroadcast, listIssues, liveIssue, publicIssues, publishByHand, publishIssue, unpublishIssue } from '@/lib/issues'
 import { IssueEditSchema } from '@/lib/newsletter-page'
 
 const story = (title: string, market: string[], help?: string) => ({ title, what: 'W', why: 'Y', market, ...(help ? { help, helpFrom: ['Secret: feature'] } : {}) })
@@ -179,66 +178,6 @@ describe('correcting an issue', () => {
   })
 })
 
-describe('a page that is behind the newsletter', () => {
-  const change = (patch: object) => Object.assign((state.run as { newsletter: object }).newsletter, patch)
-  const newer = () => state.runs.unshift({ id: 'later', headline: 'Later', createdAt: new Date(NOW + 1) })
-
-  it('says nothing while they match, or before the newsletter is on the page', async () => {
-    expect(await pageBehind(false)).toBeNull()
-    await publishIssue('r')
-    expect(await pageBehind(false)).toBeNull()
-  })
-
-  it.each([['its words', () => change({ headline: 'Tulips' })], ['the order of its stories', () => change({ items: [story('Two', []), story('One', ['m1'])] })], ['the take', () => state.saved.set('r', { ...state.saved.get('r'), take: 'New' })]])('notices a change to %s, and a rebuild keeps its address and day', async (_what, makeChange) => {
-    await publishIssue('r', '2026-12-20T09:00:00.000Z')
-    makeChange()
-    expect(await pageBehind(false)).toMatchObject({ changed: true, onPage: true, extra: [] })
-    await rebuildPage(false)
-    expect(await pageBehind(false)).toBeNull()
-    expect((await publicIssues())[0]).toMatchObject({ slug: 'roses', at: '2026-12-20T09:00:00.000Z' })
-  })
-
-  it('keeps what readers were sent, and what was corrected by hand', async () => {
-    await publishIssue('r')
-    change({ headline: 'Tulips' })
-    expect(await pageBehind(true)).toBeNull()
-    await rebuildPage(true)
-    expect(await live()).toEqual(['Roses'])
-    const { page } = state.saved.get('r') as { page: object }
-    state.saved.set('r', { page: { ...page, editedAt: '2026-12-24T09:00:00.000Z' } })
-    expect(await pageBehind(false)).toBeNull()
-  })
-
-  it('takes off a newer issue that was never the newsletter, keeping its corrections', async () => {
-    await publishIssue('r')
-    const { page } = state.saved.get('r') as { page: object }
-    newer()
-    const later = { ...page, headline: 'Later', slug: 'later', editedAt: '2026-12-24T09:00:00.000Z' }
-    state.saved.set('later', { page: later })
-    expect(await pageBehind(true)).toEqual({ headline: 'Roses', changed: false, onPage: true, extra: [{ id: 'later', headline: 'Later' }] })
-    await rebuildPage(true)
-    expect(await live()).toEqual(['Roses'])
-    expect(state.saved.get('later')).toEqual({ edited: later, slug: 'later' })
-    expect(await pageBehind(true)).toBeNull()
-    // Sent one day after all, it goes back on as it was corrected
-    await followBroadcast('later', cast('sent', '2026-12-24 08:00:00.000+00'))
-    expect((await publicIssues()).map((i) => i.headline)).toContain('Later')
-  })
-
-  it('never puts on a newsletter that has not been sent, and says nothing when it was taken off by hand', async () => {
-    await publishIssue('r')
-    const { page } = state.saved.get('r') as { page: object }
-    newer()
-    state.saved.set('later', { page })
-    state.saved.set('r', { off: true })
-    expect(await pageBehind(false)).toBeNull()
-    state.saved.set('r', {})
-    expect(await pageBehind(false)).toMatchObject({ onPage: false })
-    await rebuildPage(false)
-    expect(await live()).toEqual([])
-  })
-})
-
 describe('following the email', () => {
   it('shows a scheduled issue only once its time has come', async () => {
     await followBroadcast('r', cast('scheduled', '2026-12-25 09:00:00.000+00'))
@@ -284,11 +223,10 @@ describe('choosing an issue to look at', () => {
     expect(await listIssues()).toMatchObject([{ id: 'r', state: 'off', removed: true }])
   })
 
-  it('starts with the one being worked on, then the newest weekly one', () => {
-    const rows = [{ id: 'special', label: 'Q4' }, { id: 'b' }, { id: 'a' }].map((r) => ({ headline: '', date: '', state: 'off' as const, ...r }))
-    expect(newestIssue(rows, 'a')?.id).toBe('a')
-    expect(newestIssue(rows, null)?.id).toBe('b')
-    expect(newestIssue(rows.slice(0, 1), 'gone')?.id).toBe('special')
-    expect(newestIssue([], null)).toBeUndefined()
+  it('starts with the newsletter being worked on, then the newest', async () => {
+    state.draft = null
+    expect((await draftIssue())!.headline).toBe('Roses')
+    Object.assign(state, { runs: [], run: null })
+    expect(await draftIssue()).toBeNull()
   })
 })

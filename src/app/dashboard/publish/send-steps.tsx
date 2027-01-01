@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { sendLabel } from '@/lib/send-time'
+import { dayLabel, sendLabel } from '@/lib/send-time'
 import { FIELD, PRIMARY, SECONDARY, people, type Act } from './act'
 import { Ask } from './ask'
 import { Note } from './note'
@@ -43,7 +43,7 @@ export function SendSteps({ step, setStep, act, version, readers, canSend, canTe
     <>
       {(step === null || step === 'refresh') && (
         <div className="flex flex-wrap gap-2 lg:justify-end">
-          {slot && <button onClick={() => setStep('approve')} disabled={!canSend || busy} className={PRIMARY}>Approve for Tuesday</button>}
+          {slot && <button onClick={() => setStep('approve')} disabled={!canSend || busy} className={PRIMARY}>Approve for {dayLabel(slot, 'short')}</button>}
           <button onClick={() => setStep('schedule')} disabled={!canSend || busy} className={SECONDARY}>{slot ? 'Another time' : 'Schedule'}</button>
           <button
             onClick={() => {

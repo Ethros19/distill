@@ -148,7 +148,7 @@ export function StrategyPanel({ strategy: saved, canRewrite }: { strategy: strin
       {(error || notice) && (
         <InView when={error || notice}>
           {error && <p role="alert" className="rounded-lg bg-sig-high/10 px-3 py-2 text-sm text-sig-high">{error}</p>}
-          {notice && <p role="status" className="rounded-lg bg-panel-alt px-3 py-2 text-sm text-ink">{notice}{rewritten && <> <Link href="/dashboard/publish" className="text-accent hover:text-ink">Read it</Link></>}</p>}
+          {notice && <p role="status" className="rounded-lg bg-panel-alt px-3 py-2 text-sm text-ink">{notice}{rewritten && <> <Link href="/dashboard/publish/newsletter" className="text-accent hover:text-ink">Read it</Link></>}</p>}
         </InView>
       )}
       <p className="text-xs leading-relaxed text-muted">

@@ -81,6 +81,13 @@ export function nextSend(now: Date, rhythm: Rhythm): Date | null {
   return null
 }
 
+/** The next usual time in a week with an issue. An article that is ready keeps until then. */
+export function issueSend(now: Date, rhythm: Rhythm): Date {
+  let at = Math.floor(now.getTime() / HOUR_MS + 1) * HOUR_MS
+  while (!isSendHour(new Date(at)) || !isIssueWeek(new Date(at), rhythm)) at += HOUR_MS
+  return new Date(at)
+}
+
 /** Such as "Tuesday, 29 December at 9am New York time" */
 export const sendLabel = (at: Date) => `${at.toLocaleDateString('en-GB', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long' })} at ${SEND_TIME}`
 
@@ -94,13 +101,3 @@ const gap = (at: Date, send: { at: string }) => Math.abs(Date.parse(send.at) - a
 
 /** The one closest to this time, when that is less than a day away */
 export const closeSend = (at: Date, sends: Send[]): Send | null => sends.filter((s) => gap(at, s) < DAY_MS).sort((a, b) => gap(at, a) - gap(at, b))[0] ?? null
-
-/** The regular issue's usual time, when that is still to come and less than a day from this one. weekly: when the current one goes or went out. After that week's synthesis, it is the one for that week. */
-export function closeUsual(at: Date, weekly: string | null, rhythm: Rhythm, now = new Date()): Date | null {
-  const first = Math.floor((at.getTime() - DAY_MS) / HOUR_MS + 1) * HOUR_MS
-  for (let hour = first; hour < at.getTime() + DAY_MS; hour += HOUR_MS) {
-    const slot = new Date(hour)
-    if (isSendHour(slot)) return isIssueWeek(slot, rhythm) && hour > now.getTime() && !(weekly && Date.parse(weekly) >= Date.UTC(slot.getUTCFullYear(), slot.getUTCMonth(), slot.getUTCDate() - 1, 7)) ? slot : null
-  }
-  return null
-}

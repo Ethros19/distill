@@ -1,6 +1,7 @@
 import { desc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { appUrl } from './app-url'
+import { asNewsletter, currentArticle, leadArticle, type Article } from './article-store'
 import { getWorkspaceProfile } from './company-config'
 import { db } from './db'
 import { drawCard } from './linkedin-card'
@@ -14,7 +15,7 @@ import { helpPages } from './product-pages'
 import { isTopicWeek, plainWords, pointsOf } from './topic-issue'
 import { settings, syntheses } from './schema'
 import { strategyRules } from './strategy'
-import { postDates } from './send-time'
+import { issueSend, postDates } from './send-time'
 import { getStrategy } from './strategy-settings'
 import { getWordingRules } from './wording-settings'
 import { getEmailDesign, getEmailLogo, publicLinks } from './weekly-email'
@@ -107,8 +108,24 @@ function withTopic(newsletter: Newsletter): Newsletter {
   return { ...newsletter, headline, intro, items: pointsOf(newsletter.issue).map(({ title, text, market }, i) => ({ title, what: plainWords(text).slice(0, STORY_CHARS), why: '', market, written: i })), also: [], cut: [] }
 }
 
-/** The stories as they were written, whatever order the email has them in, so a saved post keeps its story. A newsletter that was written again counts as a new one. */
-async function latest(): Promise<{ id: string; runId: string; at: Date; newsletter: Numbered } | null> {
+interface Latest {
+  id: string
+  /** The synthesis or article it is */
+  runId: string
+  /** In the week that it goes out */
+  at: Date
+  newsletter: Numbered
+}
+
+/** When readers get an article: with its email, or from the day it was published without one */
+async function articleAt({ id, sentAt, goesAt, approvedAt }: Article): Promise<Date> {
+  const [lead, { page }, { newsletter: rhythm }] = await Promise.all([leadArticle(), getSavedIssue(id), getEmailDesign()])
+  const at = sentAt ?? goesAt ?? approvedAt ?? (lead?.id === id ? undefined : page?.at)
+  return at ? new Date(at) : issueSend(new Date(), rhythm)
+}
+
+/** What the newsletter is now: its article, or the stories as they were written, whatever order the email has them in, so a saved post keeps its story. One that was written again counts as a new one. */
+async function latest(): Promise<Latest | null> {
   const chosen = { id: syntheses.id, createdAt: syntheses.createdAt, trigger: syntheses.trigger, overview: syntheses.overview }
   let [run] = await db
     .select(chosen)
@@ -116,6 +133,11 @@ async function latest(): Promise<{ id: string; runId: string; at: Date; newslett
     .where(sql`jsonb_typeof(${syntheses.overview} -> 'newsletter') = 'object'`)
     .orderBy(desc(syntheses.createdAt))
     .limit(1)
+  const article = await currentArticle(run?.overview?.newsletter)
+  if (article) {
+    const newsletter = withTopic(asNewsletter(article.issue))
+    return { id: `${article.id}:topic-${article.issue.writtenAt}`, runId: article.id, at: await articleAt(article), newsletter }
+  }
   // A synthesis that was run by hand doesn't take the place of the issue about one story
   if (run && run.trigger !== 'cron') {
     const issueRun = await draftRun()
