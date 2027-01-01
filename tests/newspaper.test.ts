@@ -44,6 +44,12 @@ describe('a newsletter that looks like a newspaper', () => {
     for (const intro of ['**Bold** start.', '- one', 'Short.\n\n- one', '```\ncode\n```', '“Quoted” start.', '']) expect(opening(intro)).not.toContain('float:left')
   })
 
+  it('starts the next paragraph under the large letter', () => {
+    const page = html({ newsletter: asNewsletter({ ...issue, intro: 'A short line.\n\nThe next one.\n\nThe last.' }) })
+    expect(page).toMatch(/<p style="clear:both;[^>]*>The next one/)
+    expect(page.match(/<p style="clear:both/g)).toHaveLength(1)
+  })
+
   it('leads to the web page with a line for each part', () => {
     const address = 'https://www.acme.example/news/why-not'
     const page = html({ address, take: { title: 'My take', text: 'I like it.' } })
