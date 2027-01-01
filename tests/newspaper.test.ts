@@ -54,6 +54,11 @@ describe('a newsletter that looks like a newspaper', () => {
     for (const text of ['Why it matters:', 'How we help:', 'See how it works', 'Also worth knowing', 'A fact.']) expect(survey).toContain(text)
   })
 
+  it('has its pictures in colour for those who choose that', () => {
+    const page = html({ take: { title: 'My take', text: 'x', photo: 'https://d.example/headshot/x' } }, { pictureInk: 'color' })
+    expect([...page.matchAll(/src="([^"]+)"/g)].map(([, src]) => src)).toEqual(['https://d.example/icon', `https://d.example/product-picture/${id}`, 'https://d.example/headshot/x', `https://d.example/product-picture/${id}`])
+  })
+
   it('sets the text in the plain font and the headlines in the other, as chosen', () => {
     const page = html({}, {}, {})
     expect(page).toMatch(/<h1[^>]*Georgia/)
