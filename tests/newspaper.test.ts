@@ -75,6 +75,18 @@ describe('a newsletter that looks like a newspaper', () => {
     expect(volt(html({}, { closing: '', buttonLabel: '' }))).toEqual([])
   })
 
+  it('finds any name, and only as a word of its own', () => {
+    const marked = (companyName: string, intro: string) => {
+      const page = renderNewsletter({ newsletter: asNewsletter({ ...issue, intro }), periodStart: day, periodEnd: day, links: new Map() }, EmailDesignSchema.parse({ look: { color: '#d6fd28' }, newsletter: { style: 'newspaper' } }), { companyName, base: 'https://d.example' })
+      return page.match(/<span style="[^"]*background:#d6fd28[^>]*>[^<]*<\/span>[^<]{0,6}/)?.[0].replace(/<[^>]*>/g, '|')
+    }
+    expect(marked('A+B (Co.)', 'We like A+B (Co.) here.')).toBe('|A+B (Co.)| here.')
+    expect(marked('R&D', 'With R&D now.')).toBe('|R&amp;D| now.')
+    expect(marked('amp', 'This & that amp.')).toBe('|amp|.')
+    expect(marked('Éa', 'In Éab, Éa.')).toBe('|Éa|.')
+    expect(marked('$&', 'Costs $& more.')).toBe('|$&amp;| more.')
+  })
+
   it('can be read on a dark colour too', () => {
     const page = html({ address: 'https://acme.example/x' }, {}, { color: '#112233' })
     expect(page).toMatch(/background:#112233;color:#ffffff[^>]*>Read it on/)

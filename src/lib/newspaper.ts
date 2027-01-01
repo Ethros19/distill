@@ -28,10 +28,17 @@ const printed = (src: string) => `${src}/print`
 const pair = (left: string, right: string, carriesOn = false) =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="col" valign="top" style="display:block;">${left}</td><td class="col col2" valign="top" style="display:block;${carriesOn ? '' : `margin:6px 0 0;padding:16px 0 0;border-top:1px solid ${INK};`}">${right}</td></tr></table>`
 
+/** Where the name is a word of its own, and not a part of &amp; */
+function findName(text: string, name: string): number {
+  let at = text.indexOf(name)
+  while (at >= 0 && (/(?:[\p{L}\p{N}]|&#?)$/u.test(text.slice(0, at)) || /^[\p{L}\p{N}]/u.test(text.slice(at + name.length)))) at = text.indexOf(name, at + 1)
+  return at
+}
+
 /** Marks a name the first time it is in the words. Not inside a link, which has a line of its own. */
 function markFirst(html: string, name: string | undefined, style: string): string {
   if (!name) return html
-  const word = new RegExp(`(?<![\\p{L}\\p{N}])${esc(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u')
+  const word = esc(name)
   let linked = 0
   let done = false
   return html
@@ -42,9 +49,10 @@ function markFirst(html: string, name: string | undefined, style: string): strin
         else if (part === '</a>') linked--
         return part
       }
-      if (done || linked > 0 || !word.test(part)) return part
+      const at = done || linked > 0 ? -1 : findName(part, word)
+      if (at < 0) return part
       done = true
-      return part.replace(word, (found) => `<span style="${style}">${found}</span>`)
+      return `${part.slice(0, at)}<span style="${style}">${word}</span>${part.slice(at + word.length)}`
     })
     .join('')
 }
