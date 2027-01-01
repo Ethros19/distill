@@ -4,6 +4,7 @@ import { appUrl } from './app-url'
 import { asNewsletter, currentArticle, leadArticle, type Article } from './article-store'
 import { getWorkspaceProfile } from './company-config'
 import { db } from './db'
+import type { EmailDesign } from './email-design'
 import { drawCard } from './linkedin-card'
 import { FIGURE_MAX, HEX, LINE_MAX, SLOTS_MAX, VOICES, type Voice } from './linkedin-voice'
 import { buildLinkedInPrompt, linkedInSystemPrompt } from './llm/linkedin-prompt'
@@ -58,8 +59,8 @@ export type Post = z.infer<typeof PostSchema>
 
 const PostsSchema = z.partialRecord(z.enum(VOICES), PostSchema)
 export type Posts = z.infer<typeof PostsSchema>
-/** more: the posts after the first, in order. Missing from before there could be several. */
-const SavedSchema = z.object({ synthesisId: z.string(), suggested: z.number().int().optional(), posts: PostsSchema, more: z.array(PostsSchema).default([]) })
+/** more: the posts after the first, in order. Missing from before there could be several. order: the names of the points they take, once someone moved one. */
+const SavedSchema = z.object({ synthesisId: z.string(), suggested: z.number().int().optional(), posts: PostsSchema, more: z.array(PostsSchema).default([]), order: z.array(z.string()).optional() })
 type Saved = z.infer<typeof SavedSchema>
 
 const slotsOf = (saved: Saved | null): Posts[] => (saved ? [saved.posts, ...saved.more] : [])
@@ -177,8 +178,19 @@ async function linkTo({ runId, newsletter }: { runId: string; newsletter: Number
   }
 }
 
-/** The posts take the points in order, and start again when there are more posts */
-const pointFor = (slot: number, points: number) => (slot % points) + 1
+/** The point each post takes: in the order someone put them in, or else as in the issue. None is taken twice while another is left. */
+function pointsFor(titles: string[], order: string[], posts: number): number[] {
+  const chosen = Array.from({ length: posts }, (_, n) => (n < order.length ? titles.indexOf(order[n]) + 1 : 0))
+  const kept = chosen.map((point, n) => (chosen.indexOf(point) === n ? point : 0))
+  const left = titles.map((_, i) => i + 1).filter((point) => !kept.includes(point))
+  return kept.map((point, n) => point || left.shift() || chosen[n] || (n % titles.length) + 1)
+}
+
+/** How many posts there are, with the day for each. Those that were written stay when there are fewer days. */
+function daysOf(at: Date, newsletter: EmailDesign['newsletter'], saved: Saved | null): (Date | null)[] {
+  const dates = postDates(at, newsletter.postDays, newsletter)
+  return Array.from({ length: Math.max(1, dates.length, slotsOf(saved).length) }, (_, n) => dates[n] ?? null)
+}
 
 /** Someone can add, move or rename points after a post was written, so it is found by its point's name. 0 when that name is gone. */
 function placed(posts: Posts, titles: string[]): Posts {
@@ -224,18 +236,18 @@ export async function getLinkedInPosts(userId: string): Promise<LinkedInPosts> {
   const series = run && seriesOf(run.newsletter, design.newsletter.series)
   const stories = run ? storiesOf(run.newsletter) : []
   const suggested = current?.suggested
-  const dates = run ? postDates(run.at, design.newsletter.postDays, design.newsletter) : []
+  const days = run ? daysOf(run.at, design.newsletter, current) : [null]
   const slots = slotsOf(current)
   const points = isTopicWeek(run?.newsletter)
+  const takes = points ? pointsFor(stories.map((s) => s.title), current?.order ?? [], days.length) : []
   return {
     synthesisId: run?.id ?? null,
     stories: stories.map((s) => s.title),
     cut: stories.flatMap((s, i) => (s.cut ? [i + 1] : [])),
     points,
-    // Posts that were written stay when there are fewer days
-    plan: Array.from({ length: Math.max(1, dates.length, slots.length) }, (_, n) => ({
-      date: dates[n]?.toISOString() ?? null,
-      suggested: points ? pointFor(n, stories.length) : n === 0 && suggested && !stories[suggested - 1]?.cut ? suggested : null,
+    plan: days.map((date, n) => ({
+      date: date?.toISOString() ?? null,
+      suggested: points ? takes[n] : n === 0 && suggested && !stories[suggested - 1]?.cut ? suggested : null,
       posts: points ? placed(slots[n] ?? {}, stories.map((s) => s.title)) : slots[n] ?? {},
     })),
     comments: run ? storiesOf(run.newsletter).map((_, i) => (pages[i] ? `${run.newsletter.items[i].help}\n\nSee how it works: ${pages[i].url}` : null)) : [],
@@ -280,7 +292,8 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
     findTags([...(choice ? stories[choice.story - 1].market : []), ...stories.filter((s) => !s.cut).flatMap((s) => s.market)]),
   ])
   const tagsOf = ({ market }: { market: string[] }) => market.flatMap((id) => found.get(id) ?? [])
-  const about = choice?.story ?? (points ? pointFor(slot, stories.length) : undefined)
+  const order = (before?.synthesisId === run.id && before.order) || []
+  const about = choice?.story ?? (points ? pointsFor(stories.map((s) => s.title), order, Math.max(order.length, slot + 1))[slot] : undefined)
   const answer = parsePost(
     await provider.generateText({ system: linkedInSystemPrompt(voice, link ? (points ? stories.length : 0) : undefined) + strategyRules(strategy) + wording, prompt: buildLinkedInPrompt(run.newsletter, { companyName, story: about, credits: stories.map((s) => creditLine(tagsOf(s))), skip: skipped, points, earlier: others.map((post) => post.text) }), quality: 'best' }),
   )
@@ -303,15 +316,31 @@ export async function writeLinkedInPost(userId: string, voice: Voice, choice?: {
 
   const current = saved?.synthesisId === run.id ? saved : null
   const suggested = points || choice || slot > 0 ? current?.suggested : used[0]
-  await save(userId, withPost({ synthesisId: run.id, suggested, posts: current?.posts ?? {}, more: current?.more ?? [] }, slot, voice, post))
+  await save(userId, withPost({ posts: {}, more: [], ...current, synthesisId: run.id, suggested }, slot, voice, post))
   return { post, suggested: suggested ?? null }
 }
 
-/** Keep someone's edits. Refused once a newer newsletter has replaced the one they were written from. */
-export async function editLinkedInPost(userId: string, synthesisId: string, voice: Voice, edit: { text: string; figure: string; line: string; color?: string }, slot = 0): Promise<void> {
+/** Put a post, with its point, on another day. The days stay as they are, and those between move up or down by one. */
+export async function moveLinkedInPost(userId: string, synthesisId: string, from: number, to: number): Promise<void> {
+  const [run, saved, { newsletter }] = await Promise.all([latest(), readSaved(userId), getEmailDesign()])
+  if (!run || run.id !== synthesisId || !isTopicWeek(run.newsletter)) throw new LinkedInPostError('A newer newsletter has been written. Reload the page and try again.')
+  const current = saved?.synthesisId === run.id ? saved : null
+  const count = daysOf(run.at, newsletter, current).length
+  if (from >= count || to >= count) throw new LinkedInPostError('Reload the page and try again.')
+  const titles = storiesOf(run.newsletter).map((s) => s.title)
+  const all = pointsFor(titles, current?.order ?? [], count).map((point, n) => ({ title: titles[point - 1], posts: slotsOf(current)[n] ?? {} }))
+  all.splice(to, 0, ...all.splice(from, 1))
+  // An empty one at the end would count as a post that was written
+  const last = all.findLastIndex(({ posts }) => Object.keys(posts).length > 0)
+  const [posts = {}, ...more] = all.slice(0, last + 1).map((one) => one.posts)
+  await save(userId, { ...current, synthesisId, posts, more, order: all.map((one) => one.title) })
+}
+
+/** Keep someone's edits. Refused once a newer newsletter has replaced the one they were written from, or another post was moved to this place. */
+export async function editLinkedInPost(userId: string, synthesisId: string, voice: Voice, edit: { text: string; figure: string; line: string; color?: string; title?: string }, slot = 0): Promise<void> {
   const saved = await readSaved(userId)
   const post = slotsOf(saved)[slot]?.[voice]
-  if (!saved || !post || saved.synthesisId !== synthesisId) throw new LinkedInPostError("Your changes weren't saved because this post was replaced. Copy your text, then reload the page.")
+  if (!saved || !post || saved.synthesisId !== synthesisId || (edit.title !== undefined && edit.title !== post.title)) throw new LinkedInPostError("Your changes weren't saved because this post was replaced. Copy your text, then reload the page.")
   const { text, figure, line, color } = edit
   await save(userId, withPost(saved, slot, voice, { ...post, text, image: { ...post.image, figure, line, color } }))
 }

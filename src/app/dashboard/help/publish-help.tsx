@@ -94,7 +94,7 @@ export function publishHelp(role: Role): HelpSection[] {
           <Steps
             steps={[
               <>Open <To href="/dashboard/publish/linkedin">{admin ? 'LinkedIn' : 'Publish'}</To> and choose a day. {admin ? <>There is one post for each day you post until the next newsletter, as set in <To href="/dashboard/settings/email">Email settings</To>.</> : 'There is one post for each posting day until the next newsletter.'}</>,
-              <>When the newsletter leads with an article, each day takes one of its points, in order. You can pick another. In a survey, pick a story, or let Distill suggest the strongest one that has no post yet.</>,
+              <>When the newsletter leads with an article, each day takes one of its points, in order. You can pick another, or move a post to another day: drag it, or choose Earlier or Later. When an article has fewer sections than there are posts, some are about the same thing, so add headings to it. In a survey, pick a story, or let Distill suggest the strongest one that has no post yet.</>,
               admin ? <>Choose whether it is from you or from the company.</> : null,
               <>Change the post until it sounds like you. Add something you have seen yourself.</>,
               <>Download the image, or use a photo of your own.</>,
