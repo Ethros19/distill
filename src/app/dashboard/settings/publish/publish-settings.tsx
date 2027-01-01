@@ -84,7 +84,7 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
   )
 }
 
-export function EmailSettings({
+export function PublishSettings({
   initial,
   logo,
   companyName,
@@ -180,7 +180,7 @@ export function EmailSettings({
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div className="space-y-4">
-        <div role="tablist" aria-label="Which email" className="flex rounded-lg border border-edge bg-panel p-1">
+        <div role="tablist" aria-label="Settings for" className="flex rounded-lg border border-edge bg-panel p-1">
           {EDITIONS.map((e) => (
             <button
               key={e}
@@ -189,7 +189,7 @@ export function EmailSettings({
               onClick={() => setTab(e)}
               className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium ${tab === e ? 'bg-accent text-white' : 'text-dim hover:text-ink'}`}
             >
-              {EDITION_INFO[e].label}
+              {e === 'newsletter' ? 'Articles and newsletter' : EDITION_INFO[e].label}
             </button>
           ))}
         </div>
@@ -214,7 +214,7 @@ export function EmailSettings({
           </Card>
         )}
 
-        <Card title="Style, for both emails">
+        <Card title="Style, for your web page and both emails">
           <div className="flex flex-wrap gap-4">
             <Field label="Colour">
               <input type="color" value={look.color} onChange={(e) => setLook({ color: e.target.value })} className="h-9 w-16 cursor-pointer rounded border border-edge bg-canvas p-1" />

@@ -159,7 +159,7 @@ export function StoriesPanel({ pictures, act, onUpdate }: { pictures: StoryPictu
         {pictures.on ? (
           'Each can have a picture, with three at most in an issue. Distill can draw one, or you can upload your own.'
         ) : (
-          <>Pictures are off. <Link href="/dashboard/settings/email" className="text-accent hover:text-ink">Turn them on in Email settings</Link></>
+          <>Pictures are off. <Link href="/dashboard/settings/publish" className="text-accent hover:text-ink">Turn them on in Publish settings</Link></>
         )}
       </p>
       {pictures.opening !== 'first' && (

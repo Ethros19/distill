@@ -18,8 +18,8 @@ export function Preview({ draft, empty, refresh, step, setStep, act }: { draft: 
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 text-sm">
           <p className="min-w-0 break-words text-dim">{draft ? <>From {draft.from}</> : 'Preview'}</p>
           <div className="flex flex-wrap gap-x-5 gap-y-1">
-            <Link href="/dashboard/settings/email" className={LINK}>Change how it looks</Link>
-            {waiting && <button onClick={() => setStep('refresh')} disabled={busy} className={LINK}>Update with my latest email settings</button>}
+            <Link href="/dashboard/settings/publish" className={LINK}>Change how it looks</Link>
+            {waiting && <button onClick={() => setStep('refresh')} disabled={busy} className={LINK}>Update with my latest settings</button>}
             {draft && <a href={`https://resend.com/broadcasts/${draft.id}`} target="_blank" rel="noreferrer" className={LINK}>{waiting ? 'Edit in Resend' : 'Open in Resend'}</a>}
           </div>
         </div>

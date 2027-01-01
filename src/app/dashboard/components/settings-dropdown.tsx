@@ -45,14 +45,13 @@ const SETUP: Item[] = [
     ),
   },
   {
-    href: '/dashboard/settings/email',
-    label: 'Email settings',
+    href: '/dashboard/settings/publish',
+    label: 'Publish settings',
     role: 'contentAdmin',
     viewBox: '0 0 16 16',
     icon: (
       <>
-        <rect x="1.75" y="3.25" width="12.5" height="9.5" rx="1.25" stroke="currentColor" strokeWidth="1.2" />
-        <path d="M2 4.5l6 4.25 6-4.25" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M14 2L1.75 6.5 7 9l2.5 5.25L14 2zM14 2L7 9" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
       </>
     ),
   },
