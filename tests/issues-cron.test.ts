@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server'
 import schedule from '../vercel.json'
 
 const { fillChoices } = vi.hoisted(() => ({ fillChoices: vi.fn() }))
-vi.mock('@/lib/kept-issues', () => ({ fillChoices }))
+vi.mock('@/lib/article-rounds', () => ({ fillChoices }))
 
 import { GET } from '@/app/api/cron/issues/route'
 
@@ -16,7 +16,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllEnvs())
 
-describe('writing the issues to choose from', () => {
+describe('writing the articles to choose from', () => {
   it('refuses anyone without the secret', async () => {
     expect((await run(times[0], 'wrong')).status).toBe(401)
     vi.stubEnv('CRON_SECRET', '')

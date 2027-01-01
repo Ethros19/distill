@@ -45,7 +45,7 @@ export interface NewsletterContent {
   periodStart: Date
   periodEnd: Date
   newsletter: Newsletter
-  /** An extra issue's own title, shown in place of the newsletter's, with the company in place of the dates */
+  /** A title of its own, shown in place of the newsletter's name */
   label?: string
   /** Input id to its public page, for the inputs that have one */
   links: Map<string, { url: string; label: string }>
@@ -338,7 +338,10 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
     k.small(unsubscribe('newsletter')),
   ].join('\n')
   const sheet = set.style === 'newspaper' ? paperPage : page
-  return sheet(design, brand, label ?? (set.name || brand.companyName || 'Newsletter'), label ? esc(brand.companyName ?? '') : formatDateRange(periodStart, periodEnd), body, footer, topic?.preview)
+  const name = label ?? (set.name || brand.companyName || 'Newsletter')
+  // An article isn't the news of some days, so it goes by who it is from
+  const under = label || topic ? esc(brand.companyName === name ? '' : brand.companyName ?? '') : formatDateRange(periodStart, periodEnd)
+  return sheet(design, brand, name, under, body, footer, topic?.preview)
 }
 
 /** "Acme" for "Acme - Event Finance" */

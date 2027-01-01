@@ -1,5 +1,5 @@
-import { allExtras } from './extra-store'
-import { listExtras } from './extra-issues'
+import { allArticles } from './article-store'
+import { listArticles } from './articles'
 import { publicIssues } from './issues'
 import { draftAddress, syncPage } from './newsletter'
 import { getSavedIssue } from './page-store'
@@ -15,14 +15,14 @@ const asked = new Map<string, { at: number; answer: Promise<boolean> }>()
  */
 export async function catchUp(slug: string): Promise<boolean> {
   const leads = (address: string | null | undefined) => address?.endsWith(`/${slug}`)
-  const [weekly, extras] = await Promise.all([draftAddress(), allExtras()])
-  const extra = extras.find((e) => !e.sentAt && leads(e.address))
-  const id = weekly && leads(weekly.address) ? weekly.id : extra?.id
+  const [weekly, articles] = await Promise.all([draftAddress(), allArticles()])
+  const article = articles.find((a) => !a.sentAt && leads(a.address))
+  const id = weekly && leads(weekly.address) ? weekly.id : article?.id
   // One that someone took off stays off, whatever happened to its email
   if (!id || (await getSavedIssue(id)).off) return false
   const last = asked.get(id)
   if (last && Date.now() - last.at < WAIT) return last.answer
-  const answer = (id === weekly?.id ? syncPage() : listExtras()).then(async () => (await publicIssues()).some((i) => i.slug === slug))
+  const answer = (id === weekly?.id ? syncPage() : listArticles()).then(async () => (await publicIssues()).some((i) => i.slug === slug))
   asked.set(id, { at: Date.now(), answer })
   return answer
 }

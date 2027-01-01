@@ -21,7 +21,7 @@ export default async function PageSetupPage() {
   return (
     <div className="space-y-6">
       <PageNav current="setup" />
-      <Section titleId="page-title" title="Page setup" help="How your public page looks, what it says around the issues, and whether people can see it. Set it once, and change it when you need to.">
+      <Section titleId="page-title" title="Page setup" help="How your public page looks, what it says around the articles, and whether people can see it. Set it once, and change it when you need to.">
         <PageSetup settings={{ page, name: design.newsletter.name, color: design.look.color }} every={design.newsletter.every} hasPhoto={photo !== null} here={appUrl()} />
       </Section>
     </div>

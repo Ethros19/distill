@@ -13,7 +13,7 @@ import { TOPIC_MAX, plainWords } from './topic-issue'
 import { readJson } from './topic-writer'
 import { getReport, lastRuns, listReports } from './trends'
 
-/** What an extra issue can start from, besides a person's own words */
+/** What an article can start from, besides a person's own words */
 
 const RECENT_WEEKS = 3
 const MOST = 6

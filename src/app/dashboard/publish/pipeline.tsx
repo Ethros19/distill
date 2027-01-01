@@ -4,23 +4,23 @@ const STEPS = [
   {
     title: 'Web page',
     href: '/dashboard/publish/web-page',
-    job: 'The home of every issue, as a blog post anyone can read.',
-    how: 'Distill writes the issue. You check it, add your own take and approve it.',
-    forUsers: 'Distill writes the issue. An admin checks it and approves it.',
+    job: 'The home of every article, where anyone can read it.',
+    how: 'Write an article, or have Distill write it. Check it, add your own take and publish it whenever you like.',
+    forUsers: 'Distill writes the articles. An admin checks and publishes them.',
   },
   {
     title: 'Newsletter',
-    href: '/dashboard/publish',
-    job: 'Brings people who already know you to the new post.',
-    how: 'A short email goes out at the moment the post appears. While your web page is off, it has the whole issue.',
-    forUsers: 'A short email goes out at the moment the post appears.',
+    href: '/dashboard/publish/newsletter',
+    job: 'Brings people who already know you to an article.',
+    how: 'Choose the article it leads with, and Distill makes a short email about it. While your web page is off, the email has the whole article.',
+    forUsers: 'A short email leads people on your list to one of the articles.',
   },
   {
     title: 'LinkedIn posts',
     href: '/dashboard/publish/linkedin',
     job: 'Bring people who have never heard of you.',
-    how: 'Each story or point in the issue can become a post, with an image to go with it.',
-    forUsers: 'Any story in the issue can become a post from you, with an image to go with it.',
+    how: 'Each point of the article that leads the newsletter can become a post, with an image to go with it.',
+    forUsers: 'Any point of the latest article can become a post from you, with an image to go with it.',
   },
 ]
 
@@ -29,7 +29,7 @@ export function Pipeline({ admin }: { admin: boolean }) {
   return (
     <div className="space-y-5 text-[15px] leading-relaxed text-ink">
       <p className="max-w-[70ch]">
-        Distill reads your market every day, so your team already has something worth sharing. For each issue it picks the stories that matter to
+        Distill reads your market every day, so your team already has something worth sharing. It picks the stories that matter to
         the people you want to reach and writes them up. You tell it in three places, and each has its own job.
       </p>
       {/* One line runs through all three: down the side on phones, across the top from tablets up */}
@@ -46,7 +46,7 @@ export function Pipeline({ admin }: { admin: boolean }) {
         ))}
       </ol>
       <p className="max-w-[70ch]">
-        The blog post comes first, and the other two lead to it. LinkedIn gets someone interested, the web page lets them sign up, and the newsletter brings them back. All
+        The article comes first, and the other two lead to it. LinkedIn gets someone interested, the web page lets them sign up, and the newsletter brings them back. All
         three are written from market news and public facts about your product, never from your calls or customers.
       </p>
     </div>

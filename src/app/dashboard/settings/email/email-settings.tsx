@@ -277,30 +277,30 @@ export function EmailSettings({
               </fieldset>
             </Card>
             <Card title="Format">
-              <Field label="Each issue starts as" hint="You can change it for any issue on the Publish page.">
+              <Field label="Each newsletter starts as" hint="You can change it for any newsletter under Publish.">
                 <select value={newsletter.format} onChange={(e) => setNewsletter({ format: e.target.value as EmailDesign['newsletter']['format'] })} className={FIELD}>
-                  <option value="topic">A single topic, told in depth</option>
+                  <option value="topic">An article from your web page</option>
                   <option value="survey">A survey of the news</option>
                 </select>
               </Field>
-              <Field label="A single topic is" hint={newsletter.theme ? 'Each LinkedIn post takes one of the points. How many there are follows the days you post, under Timing.' : 'One person or company, and what happened to them.'}>
+              <Field label="An article is" hint={newsletter.theme ? 'Each LinkedIn post takes one of the points. How many there are follows the days you post, under Timing.' : 'One person or company, and what happened to them.'}>
                 <select value={newsletter.theme ? 'theme' : 'story'} onChange={(e) => setNewsletter({ theme: e.target.value === 'theme' })} className={FIELD}>
                   <option value="story">One real story</option>
                   <option value="theme">One theme, in {pointsPerIssue({ ...newsletter, theme: true })} points</option>
                 </select>
               </Field>
-              <Field label="The email has" hint={newsletter.email === 'short' ? 'It opens the issue, lists its points and leads to the blog post, which goes up at the same moment. While your web page is off, the email has the whole issue.' : 'Readers get everything in the email. If your web page is on, the issue goes there too.'}>
+              <Field label="The email has" hint={newsletter.email === 'short' ? 'It opens the article, lists its points and leads to it on your web page. While that is off, the email has the whole article.' : 'Readers get everything in the email. If your web page is on, the article is there too.'}>
                 <select value={newsletter.email} onChange={(e) => setNewsletter({ email: e.target.value as EmailDesign['newsletter']['email'] })} className={FIELD}>
-                  <option value="short">The opening, and a link to the blog post</option>
-                  <option value="whole">The whole issue</option>
+                  <option value="short">The opening, and a link to the article</option>
+                  <option value="whole">The whole article</option>
                 </select>
               </Field>
               {newsletter.format === 'topic' && (
-                <Field label="Issues to choose from" hint={newsletter.choices > 1 ? `Written on the Monday of an issue, each on its own theme${newsletter.series.length > 1 ? ' and from a different series' : ''}. You pick the one to send. The others stay for later, and the next round brings new ones all the same.` : 'You choose a topic, and Distill writes that one.'}>
+                <Field label="Articles Distill writes" hint={newsletter.choices > 1 ? `Written on the Monday of a newsletter, each on its own theme${newsletter.series.length > 1 ? ' and from a different series' : ''}. They wait as drafts under Web page, and the next round brings new ones all the same.` : 'You choose a topic, and Distill writes that one.'}>
                   <select value={newsletter.choices} onChange={(e) => setNewsletter({ choices: Number(e.target.value) as 1 | 2 | 3 })} className={FIELD}>
                     <option value={1}>One, on a topic you choose</option>
-                    <option value={2}>2 whole issues</option>
-                    <option value={3}>3 whole issues</option>
+                    <option value={2}>2 to choose from</option>
+                    <option value={3}>3 to choose from</option>
                   </select>
                 </Field>
               )}

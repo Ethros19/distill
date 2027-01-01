@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Quarter } from './quarter'
 import type { Graphic } from './story-graphic'
 
 /** An issue that tells one story in depth. Safe to import from client components. */
@@ -56,6 +57,8 @@ export interface TopicIssue extends TopicWords {
   topic: string
   /** The id of the series it belongs to. See lib/series.ts. */
   series?: string
+  /** The quarter whose trend report it was written from */
+  report?: Quarter
   /** Drawn from the story. Shows under the opening, like photo, which comes first. */
   graphic?: Graphic
   /** The id of a picture someone added */

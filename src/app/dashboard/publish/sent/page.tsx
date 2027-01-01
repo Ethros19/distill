@@ -4,11 +4,10 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
-import { listExtras, unsentExtras } from '@/lib/extra-issues'
 import { hasRole } from '@/lib/permissions'
 import { listSent, sentProblem, withSubjects, type SentRow } from '@/lib/sent-issues'
 import { SECONDARY } from '../act'
-import { IssueNav } from '../issue-nav'
+import { NewsletterNav } from '../newsletter/newsletter-nav'
 import { Problem } from '../review'
 import { SentAt } from './sent-at'
 
@@ -20,7 +19,7 @@ export default async function SentPage({ searchParams }: { searchParams: Promise
   const access = await getCurrentAccess()
   if (!access) redirect('/login')
   if (!hasRole(access.role, 'contentAdmin')) redirect('/dashboard/publish/linkedin')
-  const [{ page: asked }, extras] = await Promise.all([searchParams, listExtras()])
+  const { page: asked } = await searchParams
   let all: SentRow[]
   try {
     all = await listSent()
@@ -34,10 +33,10 @@ export default async function SentPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      <IssueNav extras={unsentExtras(extras)} current="sent" />
+      <NewsletterNav current="sent" />
       <div>
         <h3 className="font-display text-3xl leading-[1.15] text-ink sm:text-4xl">Sent</h3>
-        <p className="mt-3 max-w-2xl text-sm text-dim">Every newsletter that went out, regular and special, newest first. Open one to read it as it was sent.</p>
+        <p className="mt-3 max-w-2xl text-sm text-dim">Every newsletter that went out, newest first. Open one to read it as it was sent.</p>
       </div>
       {rows.length === 0 ? (
         <p className="max-w-3xl rounded-xl border border-edge bg-panel p-5 text-sm text-dim">Nothing has gone out yet.</p>
@@ -45,10 +44,10 @@ export default async function SentPage({ searchParams }: { searchParams: Promise
         <ul className="max-w-3xl divide-y divide-edge rounded-xl border border-edge bg-panel">
           {rows.map((r) => (
             <li key={r.id}>
-              <Link href={r.only ? `/dashboard/publish/extra/${r.only}` : `/dashboard/publish/sent/${encodeURIComponent(r.id)}`} className="group flex items-baseline justify-between gap-4 px-5 py-3 text-sm">
+              <Link href={r.only ? `/dashboard/publish/web-page/${r.only}` : `/dashboard/publish/sent/${encodeURIComponent(r.id)}`} className="group flex items-baseline justify-between gap-4 px-5 py-3 text-sm">
                 <span className="min-w-0">
                   <span className="block font-medium text-ink group-hover:text-accent">{r.subject}</span>
-                  {r.special && <span className="block text-dim">Special issue</span>}
+                  {r.label && <span className="block text-dim">{r.label}</span>}
                 </span>
                 <span className="shrink-0 text-dim"><SentAt at={r.at} /></span>
               </Link>

@@ -9,17 +9,14 @@ import { SAMPLE_NEWSLETTER, SAMPLE_SIGNALS } from './email-samples'
 import { fullName, takeTitle } from './newsletter-page'
 import type { Newsletter } from './overview'
 import { leadsTo } from './issue-address'
-import { NEXT_ID } from './next-id'
-import type { Next } from './next-store'
 import { getPage, getSavedIssue, type SavedIssue } from './page-store'
 import { authorNow } from './people'
 import { inputs, settings, signals, syntheses, type Synthesis } from './schema'
-import { WEEK } from './quarter'
-import { newsStart, nextIssue } from './send-time'
+import { newsStart } from './send-time'
 import { ARTICLE_SOURCES } from './source-roles'
 import { seriesMark, storyExtras, topicPicture } from './story-pictures'
 import { isTopicWeek, needsTopic, type TopicIssue } from './topic-issue'
-import { asNewsletter, type ExtraIssue } from './extra-store'
+import { asNewsletter, currentArticle, type Article } from './article-store'
 
 const DESIGN_KEY = 'email_design'
 
@@ -152,7 +149,7 @@ function newsletterLetter(content: NewsletterContent, design: EmailDesign, brand
   const { name, senderName, replyTo } = design.newsletter
   const headline = headlineOf(content.newsletter)
   return {
-    // An extra issue goes by its own title in place of the newsletter's
+    // One with a title of its own goes by that, in place of the newsletter's
     subject: [content.label ?? name, headline].filter((part, i, all) => part && all.indexOf(part) === i).join(': '),
     html: renderNewsletter(content, design, brand),
     fromName: senderName || brand.companyName,
@@ -173,22 +170,13 @@ export async function buildLetters(run: Synthesis, origin: string): Promise<{ si
   }
 }
 
-/** An issue beside the regular one, with the same design */
-export async function buildExtraLetter({ id, label, createdAt }: ExtraIssue, issue: TopicIssue, origin: string): Promise<Letter> {
+/** The email that an article leads. design: one to try, in place of the saved one. */
+export async function buildArticleLetter({ id, label, createdAt }: Article, issue: TopicIssue, origin: string, trying?: EmailDesign): Promise<Letter> {
   const base = appUrl() ?? origin
   const newsletter = asNewsletter(issue)
-  const [design, brand, author] = await Promise.all([getEmailDesign(), getEmailBrand(base), getSavedIssue(id).then((saved) => fromTheAuthor(saved, base))])
+  const [design, brand, author] = await Promise.all([trying ?? getEmailDesign(), getEmailBrand(base), getSavedIssue(id).then((saved) => fromTheAuthor(saved, base))])
   const day = new Date(createdAt)
   return newsletterLetter({ newsletter, label, periodStart: day, periodEnd: day, ...(await linksFor(newsletter, design, base)), ...author, address: await pageOf(id, newsletter, origin, design) }, design, brand)
-}
-
-/** The issue that waits for Monday, as it would look in the draft that Monday makes */
-export async function buildNextLetter({ issue, ...saved }: Next, origin: string): Promise<Letter> {
-  const base = appUrl() ?? origin
-  const newsletter = asNewsletter(issue)
-  const [design, brand, author] = await Promise.all([getEmailDesign(), getEmailBrand(base), fromTheAuthor(saved, base)])
-  const periodEnd = nextIssue(new Date(), design.newsletter)
-  return newsletterLetter({ newsletter, periodStart: newsStart({ periodStart: new Date(periodEnd.getTime() - WEEK), periodEnd }, design.newsletter), periodEnd, ...(await linksFor(newsletter, design, base)), ...author, address: await pageOf(NEXT_ID, newsletter, origin, design) }, design, brand)
 }
 
 /** One email with the newest real content, or a sample before there is any. For previews and tests. */
@@ -206,6 +194,8 @@ export async function buildLatest(edition: Edition, design: EmailDesign, base: s
     return { ...signalsLetter(run ? await signalsContent(run) : SAMPLE_SIGNALS, design, brand), sample: !run }
   }
   const newsletter = run?.overview?.newsletter
+  const article = await currentArticle(newsletter)
+  if (article) return { ...(await buildArticleLetter(article, article.issue, base, design)), sample: false }
   const content = newsletter
     ? { newsletter, periodStart: newsStart(run, design.newsletter), periodEnd: run.periodEnd, ...(await linksFor(newsletter, design, base)), ...(await fromTheAuthor(await getSavedIssue(run.id), base)), address: await pageOf(run.id, newsletter, base, design) }
     : { ...SAMPLE_NEWSLETTER, extras: await storyExtras(SAMPLE_NEWSLETTER.newsletter, design, base) }

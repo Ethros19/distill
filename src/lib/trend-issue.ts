@@ -89,5 +89,5 @@ export async function writeTrendsIssue(report: TrendReport, { strategy, wording,
     nearby: '',
     links: watch.length > 0 ? linkSources(written.links, all) : '',
   }
-  return finish({ topic: `${quarter} trends`, words, questions: written.questions, sources: inText(`${words.story}\n${words.links}`), readings, wording, provider })
+  return { ...(await finish({ topic: `${quarter} trends`, words, questions: written.questions, sources: inText(`${words.story}\n${words.links}`), readings, wording, provider })), report: report.quarter }
 }

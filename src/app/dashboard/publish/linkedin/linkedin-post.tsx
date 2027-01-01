@@ -60,7 +60,7 @@ export function LinkedInPlan({ plan: saved, asCompany, ...rest }: LinkedInPosts 
               </button>
             ))}
           </div>
-          <p className="text-sm text-dim">{done} of {plan.length} posts written for this newsletter.</p>
+          <p className="text-sm text-dim">{done} of {plan.length} posts written for this article.</p>
         </div>
       )}
       <LinkedInPost

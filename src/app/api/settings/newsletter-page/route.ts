@@ -6,18 +6,14 @@ import { EmailDesignSchema } from '@/lib/email-design'
 import { draftIssue, editIssue, liveIssue, newsView, publicIssues, publishByHand, unpublishIssue } from '@/lib/issues'
 import { markEdit } from '@/lib/last-edit'
 import { renderForPasting, renderIssue, renderPage } from '@/lib/news-html'
-import { NewsletterError, matchPage } from '@/lib/newsletter'
+import { NewsletterError } from '@/lib/newsletter'
 import { IssueEditSchema, PageSettingsSchema, applyEdit } from '@/lib/newsletter-page'
-import { NEXT_ID } from '@/lib/next-id'
 import { getPhoto, isPhoto, savePage, savePhoto } from '@/lib/page-store'
 import { previewIssue, withPhoto } from '@/lib/post-preview'
 import { getEmailDesign, saveEmailDesign } from '@/lib/weekly-email'
 
 /** The name and colour are the email's too, so they are kept there */
 const Settings = z.object({ page: PageSettingsSchema, name: EmailDesignSchema.shape.newsletter.unwrap().shape.name, color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Choose a colour') })
-
-/** Also the one that waits for Monday, which can be read but not published */
-const Readable = z.union([z.uuid(), z.literal(NEXT_ID)])
 
 const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('save'), settings: Settings }),
@@ -26,9 +22,8 @@ const Schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('publish'), id: z.uuid() }),
   z.object({ action: z.literal('remove'), id: z.uuid() }),
   z.object({ action: z.literal('delete'), id: z.uuid() }),
-  z.object({ action: z.literal('rebuild') }),
-  z.object({ action: z.literal('copy'), id: Readable }),
-  z.object({ action: z.literal('preview-issue'), id: Readable, edit: IssueEditSchema.optional() }),
+  z.object({ action: z.literal('copy'), id: z.uuid() }),
+  z.object({ action: z.literal('preview-issue'), id: z.uuid(), edit: IssueEditSchema.optional() }),
   z.object({ action: z.literal('edit'), id: z.uuid(), edit: IssueEditSchema, was: z.string().max(40).nullable() }),
 ])
 
@@ -80,15 +75,12 @@ export async function POST(request: NextRequest) {
         await savePhoto(body.photo)
         return NextResponse.json({ ok: true })
       case 'publish':
-        return (await publishByHand(body.id)) ? NextResponse.json({ ok: true }) : NextResponse.json({ error: 'That newsletter is gone. Reload the page.' }, { status: 404 })
+        return (await publishByHand(body.id)) ? NextResponse.json({ ok: true }) : NextResponse.json({ error: 'There is nothing to publish. Write a headline and a story first, or reload the page.' }, { status: 404 })
       case 'remove':
         await unpublishIssue(body.id, true)
         return NextResponse.json({ ok: true })
       case 'delete':
         await deletePage(body.id)
-        return NextResponse.json({ ok: true })
-      case 'rebuild':
-        await matchPage()
         return NextResponse.json({ ok: true })
       case 'copy': {
         const [view, issue] = await Promise.all([newsView(origin), draftIssue(body.id)])

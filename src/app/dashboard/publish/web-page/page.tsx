@@ -2,15 +2,20 @@ export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
+import { allArticles, leadArticle } from '@/lib/article-store'
+import { beingWritten } from '@/lib/writing-lock'
+import { roundStart } from '@/lib/article-rounds'
+import { listArticles } from '@/lib/articles'
 import { getCurrentAccess } from '@/lib/current-access'
-import { listExtras } from '@/lib/extra-issues'
-import { changedOnPage, listIssues, newestIssue, pageAddress, pageBehind } from '@/lib/issues'
-import { isSettled, syncPage } from '@/lib/newsletter'
-import { NEXT_ID } from '@/lib/next-id'
-import { draftRun, getPage } from '@/lib/page-store'
+import { changedOnPage, listIssues, pageAddress } from '@/lib/issues'
+import { syncPage } from '@/lib/newsletter'
+import { moveOldIssues } from '@/lib/old-issues'
+import { getPage } from '@/lib/page-store'
 import { hasRole } from '@/lib/permissions'
+import { seriesOptions } from '@/lib/series'
+import { getEmailDesign } from '@/lib/weekly-email'
 import { PageBehindNotice } from '../page-behind'
-import { IssueView } from './issue-view'
+import { ArticleList, type ListRow } from './article-list'
 import { PageNav } from './page-nav'
 
 export const metadata: Metadata = { title: 'Web page | Distill' }
@@ -18,30 +23,30 @@ export const metadata: Metadata = { title: 'Web page | Distill' }
 export default async function WebPagePage({ searchParams }: { searchParams: Promise<{ issue?: string }> }) {
   const access = await getCurrentAccess()
   if (!access || !hasRole(access.role, 'contentAdmin')) redirect('/dashboard/publish/linkedin')
-  // First, because an issue that went out from Resend belongs on the page. Without Resend there is none.
-  const status = await syncPage().catch((error) => {
-    console.error('[news] not checked against Resend:', error instanceof Error ? error.message : error)
-    return undefined
-  })
-  const extras = await listExtras()
-  // When Resend can't say, it may have gone out, so only what is certain is reported
-  const [{ issue: asked }, page, all, draft, specials, behind] = await Promise.all([searchParams, getPage(), listIssues(), draftRun(), changedOnPage(extras.filter((e) => e.state === 'draft').map((e) => e.id)), pageBehind(status === undefined || isSettled(status))])
-  const issues = all.filter((i) => !i.deleted)
-  // Also when Resend can't say, because asking once too often does no harm
-  const unsent = [{ id: NEXT_ID, href: '/dashboard/publish/next' }, ...(draft && !isSettled(status) ? [{ id: draft, href: '/dashboard/publish' }] : []), ...extras.filter((e) => e.state === 'draft').map(({ id }) => ({ id, href: `/dashboard/publish/extra/${id}` }))]
+  // Until January 2027 one was opened this way
+  const { issue: asked } = await searchParams
+  if (asked && /^[0-9a-f-]{36}$/.test(asked)) redirect(`/dashboard/publish/web-page/${asked}`)
+  await moveOldIssues()
+  // First, because one that went out from Resend belongs on the page. Without Resend there is none.
+  await syncPage().catch((error) => console.error('[news] not checked against Resend:', error instanceof Error ? error.message : error))
+  const emails = await listArticles()
+  const [page, issues, articles, lead, round, writing, design] = await Promise.all([getPage(), listIssues(), allArticles(), leadArticle(), roundStart(), beingWritten(), getEmailDesign()])
+  const behind = await changedOnPage(emails.filter((e) => e.state === 'draft' && issues.some((i) => i.id === e.id && i.state === 'live')).map((e) => e.id))
+  const known = new Map(issues.map((i) => [i.id, i]))
+  const rows: ListRow[] = [
+    ...articles.map((a): ListRow => {
+      const { state: email, at } = emails.find((e) => e.id === a.id) ?? { state: 'draft' as const, at: null }
+      const { deleted, ...row } = known.get(a.id) ?? { id: a.id, headline: '', date: a.createdAt, state: 'off' as const, deleted: undefined }
+      return { ...row, article: true, hidden: deleted, email: email === 'draft' ? null : { state: email, at }, leads: a.id === lead?.id && email === 'draft', fresh: round !== '' && a.round === round }
+    }),
+    ...issues.filter((i) => !i.article).map(({ deleted, ...i }): ListRow => ({ ...i, hidden: deleted, email: null, leads: false, fresh: false })),
+  ].filter((r) => !r.hidden)
 
   return (
-    <div className="space-y-6">
-      <PageNav current="issue" />
-      <PageBehindNotice behind={behind} isPublic={page.on} />
-      {specials.map(({ id, headline }) => <PageBehindNotice key={id} special={id} behind={{ headline, changed: true, onPage: true, extra: [] }} isPublic={page.on} />)}
-      <IssueView
-        issues={issues}
-        first={(issues.find((i) => i.id === asked) ?? newestIssue(issues, draft))?.id ?? null}
-        unsent={Object.fromEntries(unsent.map(({ id, href }) => [id, href]))}
-        unwritten={draft !== null && !all.some((i) => i.id === draft)}
-        address={page.on ? pageAddress(page, '') : null}
-      />
+    <div className="space-y-6 sm:space-y-8">
+      <PageNav current="articles" />
+      {behind.map((b) => <PageBehindNotice key={b.id} behind={b} isPublic={page.on} />)}
+      <ArticleList rows={rows.sort((a, b) => b.date.localeCompare(a.date))} series={seriesOptions(design)} writing={writing} address={page.on ? pageAddress(page, '') : null} />
     </div>
   )
 }

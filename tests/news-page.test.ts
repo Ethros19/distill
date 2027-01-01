@@ -238,7 +238,7 @@ it('never gives an issue the address of another page', () => {
   expect(pages.filter((name) => !RESERVED.includes(name))).toEqual([])
 })
 
-describe('an extra issue', () => {
+describe('an article with a name of its own', () => {
   const special = issue({ slug: 'special', headline: 'The quarter', at: '2026-12-24T08:00:00.000Z', label: 'Special issue: <Q4>', items: [], topic: { story: '## One\n\nText', nearby: '', moment: '', links: '', signoff: '' }, read: { count: 0, headlines: [] } })
 
   it('goes by its name on the front page, in the archive and on its own page', () => {
@@ -251,10 +251,10 @@ describe('an extra issue', () => {
     expect(renderIssue(view(), issue())).toContain('23 December 2026</p>')
   })
 
-  it('leaves what was read to the last regular issue', () => {
+  it('leaves what was read to the last one that Distill wrote from it', () => {
     const html = renderPage(view(), [special, issue()])
-    expect(html).toContain('For the last regular issue, we read 212 articles')
-    expect(html).toContain('/2026-12-23-roses">Read the last regular issue')
+    expect(html).toContain('For an earlier issue, we read 212 articles')
+    expect(html).toContain('/2026-12-23-roses">Read an earlier issue')
     expect(renderPage(view(), [special])).not.toContain('we read')
   })
 

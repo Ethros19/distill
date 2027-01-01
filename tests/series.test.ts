@@ -4,7 +4,7 @@ vi.mock('@/lib/db', () => ({ db: {} }))
 
 import { renderNewsletter } from '@/lib/digest'
 import { EmailDesignSchema } from '@/lib/email-design'
-import { asNewsletter } from '@/lib/extra-store'
+import { asNewsletter } from '@/lib/article-store'
 import { toIssueFile } from '@/lib/issue-file'
 import { drawCard } from '@/lib/linkedin-card'
 import { linkedInSystemPrompt } from '@/lib/llm/linkedin-prompt'

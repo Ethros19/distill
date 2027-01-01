@@ -75,7 +75,7 @@ export async function dropIssue(id: string): Promise<void> {
   await db.delete(settings).where(eq(settings.key, ISSUE + id))
 }
 
-/** Everything saved about issues, by the id of their synthesis or extra issue */
+/** Everything saved about issues, by the id of their synthesis or article */
 export async function allSavedIssues(): Promise<Map<string, SavedIssue>> {
   const rows = await db.select({ key: settings.key, value: settings.value }).from(settings).where(sql`left(${settings.key}, ${ISSUE.length}) = ${ISSUE}`)
   return new Map(rows.map((r) => [r.key.slice(ISSUE.length), parse(r.value)]))

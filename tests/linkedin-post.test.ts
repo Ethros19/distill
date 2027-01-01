@@ -35,6 +35,9 @@ const draftOf = vi.hoisted(() => ({ run: null as string | null }))
 const web = vi.hoisted(() => ({ page: { on: false, address: '' }, saved: {} as object }))
 vi.mock('@/lib/page-store', () => ({ draftRun: async () => draftOf.run, getPage: async () => web.page, getSavedIssue: async () => web.saved }))
 
+const lead = vi.hoisted(() => ({ article: null as object | null, leads: true }))
+vi.mock('@/lib/article-store', async (original) => ({ ...(await original<object>()), currentArticle: async () => lead.article, leadArticle: async () => (lead.leads ? lead.article : null) }))
+
 import { drawLinkedInImage, editLinkedInPost, getLinkedInPosts, writeLinkedInPost } from '@/lib/linkedin-post'
 
 const run = (id: string) => ({
@@ -60,6 +63,7 @@ const choose = (story: number, synthesisId = 'run-1') => ({ synthesisId, story }
 
 beforeEach(() => {
   store.clear()
+  Object.assign(lead, { article: null, leads: true })
   runs.splice(0, runs.length, run('run-1'))
   generateText.mockReset().mockResolvedValue(JSON.stringify({ stories: [2, 2, 9], paragraphs: ['First.', 'Second?'], image }))
   getEmailLogo.mockReset().mockResolvedValue(null)
@@ -138,6 +142,27 @@ describe('LinkedIn post', () => {
     // As a survey its stories have other numbers, so the post starts again
     Object.assign(week.overview.newsletter, { format: 'survey' })
     expect((await getLinkedInPosts('ethan')).plan[0].posts.me ?? null).toBeNull()
+  })
+
+  it('is about the article that leads the newsletter, whatever the week brought', async () => {
+    const issue = { headline: 'Why not build it?', intro: 'A question.', story: '## Day one\n\nIt took a day.\n\n## Day two\n\nIt broke.', nearby: '', sources: [], moment: '', questions: [], market: [], writtenAt: 'w1' }
+    lead.article = { id: 'article-1', createdAt: '2026-12-31T09:00:00Z', issue }
+    Object.assign(rhythm, { every: 2, start: '2027-01-04', postDays: [2, 3] })
+    vi.useFakeTimers({ now: new Date('2027-01-01T12:00:00Z'), toFake: ['Date'] })
+    try {
+      const { synthesisId, stories, plan } = await getLinkedInPosts('ethan')
+      expect([synthesisId, stories]).toEqual(['article-1:topic-w1', ['Day one', 'Day two']])
+      // From the week that its email goes out
+      expect(plan.map((p) => p.date?.slice(0, 10))).toEqual(['2027-01-05', '2027-01-06', '2027-01-12', '2027-01-13'])
+      // One that was published without an email: from the week it went on the page
+      Object.assign(lead, { leads: false })
+      web.saved = { page: { at: '2026-12-22T09:00:00Z', slug: 's' } }
+      expect((await getLinkedInPosts('ethan')).plan[0].date?.slice(0, 10)).toBe('2026-12-22')
+    } finally {
+      vi.useRealTimers()
+      web.saved = {}
+      Object.assign(rhythm, { every: 1, start: '', postDays: [] })
+    }
   })
 
   it('still opens a post saved before there were tags', async () => {

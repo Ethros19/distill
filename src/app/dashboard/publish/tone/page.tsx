@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getCurrentAccess } from '@/lib/current-access'
-import { canRewriteLatest } from '@/lib/newsletter'
+import { canRewrite as mayRewrite } from '@/lib/articles'
 import { hasRole } from '@/lib/permissions'
 import { getStrategy } from '@/lib/strategy-settings'
 import { Section } from '../section'
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: 'Tone | Distill' }
 export default async function TonePage() {
   const access = await getCurrentAccess()
   if (!access || !hasRole(access.role, 'contentAdmin')) redirect('/dashboard/publish/linkedin')
-  const [strategy, canRewrite] = await Promise.all([getStrategy(), canRewriteLatest()])
+  const [strategy, canRewrite] = await Promise.all([getStrategy(), mayRewrite()])
 
   return (
     <Section
