@@ -10,7 +10,8 @@ import { Section } from '../section'
 import { SentAt } from '../sent/sent-at'
 import { post, useAct } from '../use-act'
 import { useKept } from '../use-kept'
-import { EditArticle, NEW, blank, isChanged, type Edit } from './edit-article'
+import { EditBar, NEW, blank, isChanged, withEdit, type Edit } from './edit-article'
+import { EditInPage } from './edit-in-page'
 import { ProofPage, type Proof } from './proof'
 import { RunningOrder } from './running-order'
 
@@ -296,6 +297,7 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
   const out = open?.articles.filter((a) => a.out) ?? []
   /** By article. They stay until they are saved, whatever else changes in the paper. */
   const [edits, setEdits] = useKept<Record<string, Edit>>(`paper/${open?.madeAt}`, {})
+  const change = (id: string, part: Edit) => setEdits({ ...edits, [id]: { ...edits[id], ...part } })
   /** saved: only these, so that what was typed while they were on their way stays */
   const forget = (id: string, saved?: Edit) => {
     const { [id]: edit = {}, ...others } = edits
@@ -309,34 +311,16 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
   if (saved && saved.version !== open?.version) {
     setSaved(null)
     forget(saved.id, saved.edit)
+    if (picked === saved.id) setPicked(null)
   }
 
   return (
     <Section titleId="paper-title" title="Daily paper" help="A morning email for your own team, laid out like a newspaper: the news from your feeds, what came up in your calls and emails, what your team finished, and what waits for you. It never goes to your readers or on your web page.">
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <div className="space-y-6">
-          {article && open && (
-            <EditArticle
-              key={`${open.madeAt}/${article.id}`}
-              article={article}
-              edit={edits[article.id]}
-              set={(part) => setEdits({ ...edits, [article.id]: { ...edits[article.id], ...part } })}
-              undo={() => forget(article.id)}
-              saved={(edit) => setSaved({ id: article.id, version: open.version, edit })}
-              // Inside starts at the third story
-              places={((n) => (n > 2 ? open.places : open.places.slice(0, n)))(stories.length + (article.id === NEW ? 1 : 0))}
-              version={open.version}
-              company={company}
-              act={act}
-              close={() => setPicked(null)}
-            />
-          )}
-          {/* Kept, so that what was typed is still there afterwards */}
-          <div className={article ? 'hidden' : 'space-y-6'}>
-            {open && <RunningOrder stories={stories} sections={open.sections} version={open.version} act={act} open={setPicked} add={() => setPicked(NEW)} />}
-            <Options key={JSON.stringify(options)} saved={options} waits={Boolean(proof?.waits)} states={states} zones={zones} admins={admins} yourEmail={yourEmail} act={act} />
-            {canConnect && <Figures key={figures.address} saved={figures} act={act} />}
-          </div>
+          {open && <RunningOrder stories={stories} sections={open.sections} version={open.version} act={act} open={setPicked} add={() => setPicked(NEW)} />}
+          <Options key={JSON.stringify(options)} saved={options} waits={Boolean(proof?.waits)} states={states} zones={zones} admins={admins} yourEmail={yourEmail} act={act} />
+          {canConnect && <Figures key={figures.address} saved={figures} act={act} />}
         </div>
         <section aria-label="The last paper" className="overflow-hidden rounded-xl border border-edge bg-panel lg:sticky lg:top-28">
           <div className="space-y-3 border-b border-edge px-4 py-3">
@@ -348,17 +332,35 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
                 </p>
               </div>
             )}
-            <Steps proof={proof} unsaved={unsaved} options={options} yourEmail={yourEmail} act={act} />
+            {/* Out of the way while an article is changed, with its answers kept */}
+            <div className={article ? 'hidden' : undefined}>
+              <Steps proof={proof} unsaved={unsaved} options={options} yourEmail={yourEmail} act={act} />
+            </div>
+            {article && open && (
+              <EditBar
+                key={`${open.madeAt}/${article.id}`}
+                article={article}
+                edit={edits[article.id]}
+                set={(part) => change(article.id, part)}
+                undo={() => forget(article.id)}
+                saved={(edit) => setSaved({ id: article.id, version: open.version, edit })}
+                // Inside starts at the third story
+                places={((n) => (n > 2 ? open.places : open.places.slice(0, n)))(stories.length + (article.id === NEW ? 1 : 0))}
+                version={open.version}
+                act={act}
+                close={() => setPicked(null)}
+              />
+            )}
             {(['send', 'test', 'make'] as const).map((at) => <Note key={at} note={act.note} at={at} />)}
-            {!act.note?.bad && <Note note={act.note} at="out" />}
-            {open && !open.hasFigures && (
+            {!article && !act.note?.bad && (['out', 'article'] as const).map((at) => <Note key={at} note={act.note} at={at} />)}
+            {open && !article && !open.hasFigures && (
               <p className="rounded-lg bg-panel-alt px-3 py-2 text-sm text-ink">
                 {figures.address ? 'This paper has no figures at the top. Make a new one to add them.' : canConnect ? 'This paper has no figures at the top, because your product isn’t connected yet. Connect it under “Figures from your product”.' : 'This paper has no figures at the top, because your product isn’t connected yet. An Account Admin can do that.'}
               </p>
             )}
-            {open && open.articles.length > 0 && <p className="text-sm text-dim">Click an article to change it.</p>}
+            {open && !article && open.articles.length > 0 && <p className="text-sm text-dim">Click an article to change it, right in the page.</p>}
             {open && open.noRoom.length > 0 && <p role="status" className="rounded-lg bg-sig-high/10 px-3 py-2 text-sm text-ink">Too long for one email, so this is not in it: {open.noRoom.join('; ')}. Shorten or leave out another article to make room.</p>}
-            {open && out.length > 0 && (
+            {open && !article && out.length > 0 && (
               <div>
                 <h4 className="text-xs font-medium text-ink">Left out</h4>
                 <ul className="mt-1 max-h-32 space-y-1 overflow-y-auto">
@@ -373,7 +375,9 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
             )}
           </div>
           {proof ? (
-            <ProofPage key={proof.madeAt} proof={proof} picked={article?.id ?? null} pick={open && !act.busy ? setPicked : null} />
+            <ProofPage key={proof.madeAt} proof={proof} picked={article?.id ?? null} pick={open && !act.busy ? setPicked : null} unsaved={inPaper.filter((a) => isChanged(a, edits[a.id])).map((a) => a.id)}>
+              {(spot) => article && <EditInPage value={withEdit(article, edits[article.id])} photo={edits[article.id]?.photo} set={(part) => change(article.id, part)} company={company} busy={act.busy} {...spot} />}
+            </ProofPage>
           ) : (
             <p className="p-8 text-center text-sm text-dim">Make one to see how it looks. It is only sent when you say so.</p>
           )}

@@ -327,7 +327,7 @@ Add feeds in Sources (`/dashboard/sources`). Distill polls them on a configurabl
 
 An internal morning email laid out like a newspaper: news from your feeds, what came up in your calls and emails, what your team moved forward in Linear, and your project dates. Set it up under Publish > Daily paper. It is off until you add readers and turn it on.
 
-Click an article in the paper to edit it or leave it out, drag the stories to reorder them, or add an article of your own, and the page lays itself out again. With a reviewer set, each paper waits: the reviewer gets an email when it is made, and it goes to the readers only when a Content Admin sends it. Without one it goes out by itself.
+Click an article in the paper to edit it right on the page or leave it out, drag the stories to reorder them, or add an article of your own, and the page lays itself out again. With a reviewer set, each paper waits: the reviewer gets an email when it is made, and it goes to the readers only when a Content Admin sends it. Without one it goes out by itself.
 
 It can also print figures from your own product, such as sign-ups or what your AI costs. Add an address to your product that answers a `GET` with totals, then enter it with its key on the same page. Distill asks for a time range and sends the key in a header:
 
