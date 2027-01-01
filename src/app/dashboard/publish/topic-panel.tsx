@@ -29,10 +29,12 @@ function Part({ title, note, open = false, children }: { title: string; note?: s
 }
 
 /** The words of an article, in the order readers get them. children: the take, which comes after the story. */
-export function TopicPanel({ issue, series, words, setWords, changed, act, children }: {
+export function TopicPanel({ issue, series, posts, words, setWords, changed, act, children }: {
   issue: NonNullable<ArticleView['issue']>
   /** Those it could belong to */
   series: SeriesOption[]
+  /** How many LinkedIn posts there are for each newsletter */
+  posts: number
   words: TopicWords
   setWords: (words: TopicWords) => void
   changed: boolean
@@ -45,6 +47,7 @@ export function TopicPanel({ issue, series, words, setWords, changed, act, child
   const set = (patch: Partial<TopicWords>) => setWords({ ...words, ...patch })
   const told = issue.sources.filter((s) => !s.link)
   const headings = [words.story, words.nearby].flatMap(blocksOf).filter(({ title }) => title).length
+  const few = words.story.trim() !== '' && headings < posts
   const thin = told.filter((s) => !s.full)
 
   /** The picture is saved by itself, so words that aren't saved yet stay as they are */
@@ -132,7 +135,13 @@ export function TopicPanel({ issue, series, words, setWords, changed, act, child
             <ul className="mt-1 list-disc space-y-1 pl-5">{issue.check.map((c) => <li key={c}>{c}</li>)}</ul>
           </div>
         )}
-        {text('story', 'The story', `Each heading is one point. In an email it starts a new block, and each LinkedIn post takes one. ${headings === 1 ? 'There is 1 now' : `There are ${headings} now`}${words.nearby.trim() ? ', with the one closer to home' : ''}.`)}
+        {text('story', 'The story', `Each heading starts a new section, and each LinkedIn post is about one. ${headings === 1 ? 'There is 1 now' : `There are ${headings} now`}${words.nearby.trim() ? ', with the one closer to home' : ''}.`)}
+        {few && (
+          <div role="status" className="rounded-lg bg-sig-high/10 px-4 py-3 text-sm text-ink">
+            <p className="font-medium">{headings === 0 ? 'No sections' : headings === 1 ? '1 section' : `${headings} sections`} for {posts} LinkedIn posts</p>
+            <p className="mt-1 text-dim">Some posts will be about the same thing. To give each its own, add {posts - headings === 1 ? '1 more heading' : `${posts - headings} more headings`}.</p>
+          </div>
+        )}
         {told.length > 0 && (
           <div className="text-sm text-dim">
             <p>Written from:</p>

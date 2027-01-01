@@ -29,8 +29,8 @@ const PAGE_API = '/api/settings/newsletter-page'
 /** What goes somewhere other than the article itself */
 const ELSEWHERE: Record<string, string> = { publish: PAGE_API, remove: PAGE_API, headshot: '/api/settings/newsletter' }
 
-/** An article, from its first words to readers. row: how it stands on the web page, once it has a headline. leads: the next newsletter leads with it. address: where the page is, when it is public. */
-export function ArticleReview({ article, row, html, address, leads, series, choices, ideas, people: team, you, pageAuthor }: { article: ArticleView; row: IssueRow | undefined; html: string | null; address: string | null; leads: boolean; series: SeriesOption[]; choices: StartChoices; ideas: Idea[]; people: Person[]; you: string; pageAuthor: string }) {
+/** An article, from its first words to readers. row: how it stands on the web page, once it has a headline. leads: the next newsletter leads with it. posts: how many there are on LinkedIn for each newsletter. address: where the page is, when it is public. */
+export function ArticleReview({ article, row, html, address, leads, series, posts, choices, ideas, people: team, you, pageAuthor }: { article: ArticleView; row: IssueRow | undefined; html: string | null; address: string | null; leads: boolean; series: SeriesOption[]; posts: number; choices: StartChoices; ideas: Idea[]; people: Person[]; you: string; pageAuthor: string }) {
   const { id, issue, written } = article
   const { take: savedTake, takeHeading: savedHeading, takeBy: savedBy } = article.take
   // A new one is from whoever is writing it, until they say otherwise. The key holds what is saved, so a take that was loaded from a file shows.
@@ -136,7 +136,7 @@ export function ArticleReview({ article, row, html, address, leads, series, choi
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         {issue && words && (
           <div className="divide-y divide-edge rounded-xl border border-edge bg-panel">
-            <TopicPanel key={issue.savedAt} issue={issue} series={series} words={words} setWords={setWords} changed={wordsUnsaved} act={act}>
+            <TopicPanel key={issue.savedAt} issue={issue} series={series} posts={posts} words={words} setWords={setWords} changed={wordsUnsaved} act={act}>
               <TakePanel
                 about="story"
                 heading={heading}
