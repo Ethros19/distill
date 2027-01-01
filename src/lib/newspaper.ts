@@ -21,8 +21,10 @@ const rule = (weight = 1, style = '') => `<div style="border-top:${weight}px sol
 const paragraphs = (text: string) => text.split(/\n\s*\n/).filter((part) => part.trim())
 const lines = (text: string) => esc(text).replace(/\n/g, '<br>')
 
-/** Where the picture is printed in dots */
+/** Where a headshot is printed in dots */
 const printed = (src: string) => `${src}/print`
+/** Where the end of its address leads to a picture in black on cream. Dots would make its words hard to read. */
+const TONES = '/tones'
 
 /** Under each other on a phone, with a line between them unless the right carries on from the left */
 const pair = (left: string, right: string, carriesOn = false) =>
@@ -80,8 +82,7 @@ export function paperKit({ look }: EmailDesign, brand: Brand): Omit<Kit, 'face' 
   const button = (url: string, label: string, background: string, color: string) =>
     `<p style="margin:6px 0 16px;text-align:center;"><a class="button" href="${esc(url)}" style="display:block;padding:15px 28px;background:${background};color:${color};font:bold 18px/1.3 ${SANS};text-align:center;text-decoration:none;">${esc(label)}</a></p>`
   const picture: Kit['picture'] = ({ kind, src, alt }, url) => {
-    // Dots would make the words on a screen hard to read
-    const img = `<img src="${esc(kind === 'product' ? src : printed(src))}" alt="${esc(alt)}" width="${WIDE}" style="display:block;width:100%;height:auto;margin:4px 0 16px;border:0;font:14px/1.4 ${SANS};color:${SOFT};">`
+    const img = `<img src="${esc(kind === 'product' ? src : `${src}${TONES}`)}" alt="${esc(alt)}" width="${WIDE}" style="display:block;width:100%;height:auto;margin:4px 0 16px;border:0;font:14px/1.4 ${SANS};color:${SOFT};">`
     return url ? `<a href="${esc(url)}" style="text-decoration:none;">${img}</a>` : img
   }
   const heading = `margin:0 0 8px;font:bold 22px/1.2 ${SERIF};color:${INK};`
@@ -100,7 +101,7 @@ export function paperKit({ look }: EmailDesign, brand: Brand): Omit<Kit, 'face' 
         heading: 'h3',
         firstName: FIRST_NAME,
         base,
-        pictureEnd: '/print',
+        pictureEnd: TONES,
         pictureWidth: WIDE / 2,
         styles: {
           heading: `margin:14px 0 6px;font:bold 18px/1.3 ${SERIF};color:${INK};`,

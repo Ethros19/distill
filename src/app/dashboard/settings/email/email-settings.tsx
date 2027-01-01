@@ -189,7 +189,7 @@ export function EmailSettings({
 
         {tab === 'newsletter' && (
           <Card title="Layout">
-            <Field label="The newsletter looks like" hint={newsletter.style === 'newspaper' ? 'Black on cream, like your daily paper, with pictures printed in dots. Your colour marks the places that are about your company. The background below is for your web page and the Signals email.' : 'It uses the colours and fonts below.'}>
+            <Field label="The newsletter looks like" hint={newsletter.style === 'newspaper' ? 'Black on cream, like your daily paper, with its pictures in the same ink. Your colour marks the places that are about your company. The background below is for your web page and the Signals email.' : 'It uses the colours and fonts below.'}>
               <select value={newsletter.style} onChange={(e) => setNewsletter({ style: e.target.value as EmailDesign['newsletter']['style'] })} className={FIELD}>
                 <option value="modern">A modern email</option>
                 <option value="newspaper">A newspaper</option>
