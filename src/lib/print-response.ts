@@ -1,4 +1,11 @@
+import { PAPER, PAPERS, type PaperColour } from './paper/ink'
 import { inTones, printWhole } from './paper/pictures'
+
+/** The paper that the address asks for. Cream when it names none, as in every newsletter from before there was a choice. */
+function paperOf({ url }: Request): string {
+  const asked = new URL(url).searchParams.get('paper') ?? ''
+  return Object.hasOwn(PAPERS, asked) ? PAPERS[asked as PaperColour].paper : PAPER
+}
 
 /** Kept for good, because its address never means another picture */
 async function answer(picture: Promise<Buffer>): Promise<Response> {
@@ -10,8 +17,8 @@ async function answer(picture: Promise<Buffer>): Promise<Response> {
   }
 }
 
-/** A picture in black dots on cream */
-export const printed = (source: Buffer) => answer(printWhole(source))
+/** A picture in black dots on paper */
+export const printed = (source: Buffer, request: Request) => answer(printWhole(source, paperOf(request)))
 
-/** A picture in smooth tones of black on cream, which keeps its words readable */
-export const toned = (source: Buffer) => answer(inTones(source))
+/** A picture in smooth tones of black on paper, which keeps its words readable */
+export const toned = (source: Buffer, request: Request) => answer(inTones(source, paperOf(request)))

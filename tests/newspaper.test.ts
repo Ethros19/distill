@@ -7,7 +7,7 @@ import { FIRST_NAME, UNSUBSCRIBE, renderNewsletter, type NewsletterContent } fro
 import { EmailDesignSchema } from '@/lib/email-design'
 import { asNewsletter } from '@/lib/article-store'
 import { inTones, printWhole } from '@/lib/paper/pictures'
-import { printed } from '@/lib/print-response'
+import { printed, toned } from '@/lib/print-response'
 import type { TopicIssue } from '@/lib/topic-issue'
 
 const id = 'a'.repeat(32)
@@ -20,6 +20,9 @@ const html = (patch: Partial<NewsletterContent> = {}, set: object = {}, look: ob
     { companyName: 'Acme', base: 'https://d.example' },
   )
 const inOrder = (page: string, texts: string[]) => texts.map((text) => page.indexOf(text)).every((at, i, all) => at > (all[i - 1] ?? -1))
+
+/** A mail app asking for a picture */
+const asked = (query = '') => new Request(`https://d.example/picture${query}`)
 
 describe('a newsletter that looks like a newspaper', () => {
   it('is only for those who choose it', () => {
@@ -121,6 +124,18 @@ describe('a newsletter that looks like a newspaper', () => {
     expect(page).toMatch(/background:#fbf8ef;color:#1b1a17[^>]*>Go</)
   })
 
+  it('is printed on the background that was chosen, with its pictures', () => {
+    const take = { title: 'My take', text: `x\n\n![A hall](/product-picture/${'b'.repeat(32)})`, photo: 'https://d.example/headshot/x' }
+    const cool = html({ take }, {}, { background: 'cool' })
+    expect(cool).toContain('<body style="margin:0;padding:0;background:#dfe4eb;')
+    expect(cool).toContain('bgcolor="#f5f7fa"')
+    expect(cool).not.toMatch(/#fbf8ef|#e9e4d6/)
+    const prints = [...cool.matchAll(/src="([^"]+\/(?:tones|print)[^"]*)"/g)].map(([, src]) => src)
+    expect(prints).toHaveLength(4)
+    for (const src of prints) expect(src).toMatch(/\/(tones|print)\?paper=cool$/)
+    expect(html({ take }, {}, { background: 'white' })).toContain('bgcolor="#ffffff"')
+  })
+
   it('is laid out for a phone, with columns only where the screen is wide', () => {
     const page = html()
     expect(page).toContain('@media (min-width: 621px)')
@@ -159,6 +174,17 @@ describe('a picture in dots', () => {
     expect(at(150)).not.toBe(at(50))
   })
 
+  it('is on the paper that its address names, and on cream for any other', async () => {
+    const halves = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect width="300" height="100" fill="#fff"/><rect width="150" height="100" fill="#000"/></svg>')
+    const coloursOf = async (answer: Response) => {
+      const { data } = await sharp(Buffer.from(await answer.arrayBuffer())).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+      return new Set(Array.from({ length: data.length / 3 }, (_, i) => data.subarray(i * 3, i * 3 + 3).toString('hex')))
+    }
+    for (const [query, paper] of [['', 'fbf8ef'], ['?paper=cool', 'f5f7fa'], ['?paper=white', 'ffffff'], ['?paper=toString', 'fbf8ef']]) {
+      for (const print of [printed, toned]) expect(await coloursOf(await print(halves, asked(query)))).toContain(paper)
+    }
+  })
+
   it('never grows without end', async () => {
     const { height } = await sharp(await printWhole(await photo(20, 4000))).metadata()
     expect(height).toBe(2576)
@@ -166,8 +192,8 @@ describe('a picture in dots', () => {
 
   it('answers that there is none for a file that is broken', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    expect((await printed(Buffer.from('no picture'))).status).toBe(404)
-    const good = await printed(await photo(300, 300))
+    expect((await printed(Buffer.from('no picture'), asked())).status).toBe(404)
+    const good = await printed(await photo(300, 300), asked())
     expect([good.status, good.headers.get('content-type')]).toEqual([200, 'image/png'])
   })
 })
