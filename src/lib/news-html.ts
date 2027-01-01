@@ -2,6 +2,7 @@ import { NO_NAME, SURFACES, esc, textOn } from './digest'
 import { FONTS, headlineFont, type EmailDesign } from './email-design'
 import { formatted } from './formatted'
 import { fullName, pageDefaults, sharedTopics, takeTitle, topicsOf, type PageSettings, type PublishedIssue, type PublishedTopic, type Source } from './newsletter-page'
+import { toParagraphs } from './paper/issue'
 import { ALSO_ID, TAKE_ID, blocksOf, headedParts, partIds, type Block } from './topic-issue'
 
 /**
@@ -254,14 +255,23 @@ function topicBody({ base }: NewsView, topic: PublishedTopic, take: string): str
   ].join('\n')
 }
 
+/** An opening can have more than one paragraph, as in the email */
+const opening = (intro: string, look = '') => (toParagraphs(intro).map((p) => `<p${look}>${esc(p)}</p>`).join('') || `<p${look}></p>`)
+
+/** Its series and date, over the headline */
+const overHeadline = (view: NewsView, issue: PublishedIssue) =>
+  `${seriesOf(view, issue)}<p class="date">${issue.label ? `${esc(issue.label)}, ${date(issue.at)}` : `${a(view.base, view.name)}, ${dated(issue)}`}</p>`
+
+const byline = ({ page, base, photo }: NewsView) =>
+  page.author
+    ? `<div class="by">${photo ? `<img src="${esc(`${base}/${photo}`)}" alt="" width="44" height="44">` : ''}<span><strong>${esc(page.author)}</strong>${page.role ? `<br>${esc(page.role)}` : ''}</span></div>`
+    : ''
+
 /** One issue in full. issues: every one on the page, to lead to a few others. */
 export function renderIssue(view: NewsView, issue: PublishedIssue, issues: PublishedIssue[] = []): string {
   const others = issues.filter((i) => i !== issue).slice(0, MORE)
-  const { page, base, name, company, photo } = view
+  const { page, base, name, company } = view
   const path = `/${issue.slug}`
-  const by = page.author
-    ? `<div class="by">${photo ? `<img src="${esc(`${base}/${photo}`)}" alt="" width="44" height="44">` : ''}<span><strong>${esc(page.author)}</strong>${page.role ? `<br>${esc(page.role)}` : ''}</span></div>`
-    : ''
   // The email links here too, and the site around it may have a header that stays in view
   const take = issue.take ? `<aside class="take" id="${TAKE_ID}" style="scroll-margin-top:96px">${takeHead(view, issue)}${formatted(issue.take, { heading: 'h4', firstName: NO_NAME, base })}</aside>` : ''
   const ids = partIds(issue.items)
@@ -278,7 +288,7 @@ export function renderIssue(view: NewsView, issue: PublishedIssue, issues: Publi
     ...(page.author ? { author: { '@type': 'Person', name: page.author } } : {}),
     ...(company ? { publisher: { '@type': 'Organization', name: company } } : {}),
   }
-  const body = `<article>${seriesOf(view, issue)}<p class="date">${issue.label ? `${esc(issue.label)}, ${date(issue.at)}` : `${a(base, name)}, ${dated(issue)}`}</p><h1>${esc(issue.headline)}</h1><p class="lead">${esc(issue.intro)}</p>${by}${correctionNote(issue)}
+  const body = `<article>${overHeadline(view, issue)}<h1>${esc(issue.headline)}</h1>${opening(issue.intro, ' class="lead"')}${byline(view)}${correctionNote(issue)}
 ${issue.topic ? topicBody(view, issue.topic, take) : [take, ...stories].join('\n')}
 ${issue.also.length > 0 ? `<section class="story" id="${ALSO_ID}"><h2>Also worth knowing</h2>${issue.also.map((f) => `<p>${esc(f.text)}</p>${sourceLine(f.sources)}`).join('')}</section>` : ''}
 <div class="end"><h2>Get the next one by email</h2>${signUp(view)}</div>
@@ -288,6 +298,33 @@ ${others.length > 0 ? `<nav class="more" aria-label="More issues"><h2>More issue
     { title: `${issue.headline} | ${issue.label ?? name}`, description: issue.intro, path, head: `<meta property="og:type" content="article"><script type="application/ld+json">${json(article)}</script>\n` },
     body,
   )
+}
+
+/** What typing needs on top of the page's own styles. The editor makes its own tags, so those get the looks that the page gives to others. */
+const EDIT_CSS = `h1 div,h3 div{min-height:1em}.lead p+p{margin-top:20px}
+[contenteditable]{outline:0;border-radius:3px;transition:background .15s,box-shadow .15s}[contenteditable=true]{cursor:text}[contenteditable=true]:is(:hover,:focus){background:color-mix(in srgb,currentColor 5%,transparent);box-shadow:0 0 0 8px color-mix(in srgb,currentColor 5%,transparent)}
+[data-empty]{position:relative}[data-empty]:before{content:attr(data-label);position:absolute;inset:0 0 auto;opacity:.5;pointer-events:none}
+.ProseMirror{position:relative;white-space:break-spaces;overflow-wrap:break-word}.ProseMirror img{cursor:pointer}.ProseMirror-selectednode{outline:3px solid var(--ink);outline-offset:3px}img.ProseMirror-separator{display:inline!important;width:0!important;height:0!important;margin:0!important}
+.blank{display:grid}.blank>*{grid-area:1/1}.blank>.hint{opacity:.5;pointer-events:none;z-index:1}.blank .ProseMirror{height:100%}
+.story .ProseMirror>h2:not(:first-child){margin-top:28px;padding-top:28px;border-top:1px solid var(--line)}.story .ProseMirror :is(h1,h4,h5,h6){margin-top:18px;font:var(--weight) 21px/1.25 var(--head)}.ProseMirror li>p:first-child{margin-top:0}
+.take .ProseMirror :is(h1,h2,h3,h4){margin:18px 0 0;font:bold 18px/1.3 var(--text);letter-spacing:0}
+.pic{position:relative;min-height:60px}.pic.none{border:2px dashed var(--line);border-radius:6px;padding:16px}.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.pic:not(.none) .tools{position:absolute;inset:12px 12px auto}
+.tool{flex:none;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid rgba(0,0,0,.2);border-radius:6px;background:#fff;color:#141414;font:600 14px var(--text);cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15)}.tool:focus-within{outline:3px solid var(--ink);outline-offset:2px}.tool:is(:disabled,.off){opacity:.55;cursor:default}.tool input{position:absolute;opacity:0;width:1px;height:1px}.tools span{font-size:14px;background:#fff;color:#141414;border-radius:6px;padding:4px 8px}`
+
+/** The parts of an article that are typed on its page, in the order of renderIssue */
+export const EDIT_SLOTS = ['headline', 'intro', 'correction', 'picture', 'story', 'take', 'nearby', 'moment', 'links', 'signoff'] as const
+
+/** The page of an article with room in place of its words, where the editor puts boxes to type in. It has none of the words, so it stays as it is while they change. */
+export function renderForEditing(view: NewsView, issue: Pick<PublishedIssue, 'at' | 'label' | 'series'>): string {
+  const slot = (tag: string, name: (typeof EDIT_SLOTS)[number], look = '') => `<${tag}${look && ` class="${look}"`} data-slot="${name}"></${tag}>`
+  const part = (name: (typeof EDIT_SLOTS)[number]) => slot('section', name, 'story prose')
+  const body = `<article><div inert>${overHeadline(view, { ...issue, slug: '', headline: '', intro: '', items: [], also: [], read: { count: 0, headlines: [] } })}</div>${slot('h1', 'headline')}${slot('div', 'intro', 'lead')}<div inert>${byline(view)}</div>${slot('div', 'correction')}
+${slot('div', 'picture', 'story-picture')}${part('story')}${slot('aside', 'take', 'take')}${part('nearby')}${part('moment')}${part('links')}${part('signoff')}
+<div class="end" inert><h2>Get the next one by email</h2>${signUp(view)}</div></article>`
+  return shell(view, { title: 'Article', description: '', index: false, head: `<meta http-equiv="Content-Security-Policy" content="script-src 'none'; form-action 'none'">\n` }, body)
+    .replace('</style>', `${EDIT_CSS}</style>`)
+    .replace('<header class="site">', '<header class="site" inert>')
+    .replace('<footer class="foot">', '<footer class="foot" inert>')
 }
 
 /** A short answer to something the reader did. The comments tell Cloudflare, which a company's own site may use, not to swap the reader's address for "[email protected]". */
@@ -309,7 +346,7 @@ export function renderForPasting(view: NewsView, issue: PublishedIssue): string 
   const text = (markdown: string) => blocksOf(markdown).map((b) => (b.title ? h2(b.title) : '') + formatted(b.text, { heading: 'h3', firstName: NO_NAME, base }))
   const { topic } = issue
   return [
-    `<p>${esc(issue.intro)}</p>`,
+    opening(issue.intro),
     correctionNote(issue).replace(' class="fix"', ''),
     ...(topic ? [topicImage(base, topic), ...text(topic.story)] : []),
     issue.take ? h2(takeHeading(view, issue)) + (issue.takeBy?.photo ? `<p><img src="${esc(`${base}/headshot/${issue.takeBy.photo}`)}" alt="${esc(issue.takeBy.name)}" width="96" height="96"></p>` : '') + formatted(issue.take, { heading: 'h3', firstName: NO_NAME, base }) : '',

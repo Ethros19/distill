@@ -58,18 +58,15 @@ const picturesToLinks = (markdown: string) => markdown.replace(/!(?=\[[^\]]*\]\(
 /** Text copied without its formatting, such as a Markdown file */
 const LOOKS_LIKE_MARKDOWN = /^(#{1,6} |[-*] |\d+\. |\|.*\|)|\*\*\S/m
 
-/** Formatted text in and out as Markdown. Pasting keeps headings, lists, tables and bold, and drops colours and fonts. compact: a small box, with links, pictures, quotes and code in place of tables. */
-export function RichTextEditor({ value, onChange, disabled, placeholder = '', labelledBy, describedBy, compact = false, firstName = false }: {
+/** Formatted text in and out as Markdown. Pasting keeps headings, lists, tables and bold, and drops colours and fonts. compact: with links, pictures, quotes and code in place of tables. attributes: of the box that is typed in. */
+export function useRichText({ value, onChange, disabled, compact = false, attributes, onFocus }: {
   value: string
   onChange: (markdown: string) => void
   disabled: boolean
-  placeholder?: string
-  labelledBy: string
-  describedBy?: string
   compact?: boolean
-  /** Offers the reader's first name, for text that goes out by email */
-  firstName?: boolean
-}) {
+  attributes: Record<string, string>
+  onFocus?: (editor: Editor) => void
+}): Editor | null {
   /** What the editor holds, to tell someone's typing from a new value */
   const shown = useRef(value)
   const current = useRef<Editor | null>(null)
@@ -80,7 +77,7 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
     contentType: 'markdown',
     immediatelyRender: false,
     editorProps: {
-      attributes: { class: `${CONTENT_CLASS} ${compact ? COMPACT_CLASS : 'min-h-72'}`, role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': labelledBy, ...(describedBy ? { 'aria-describedby': describedBy } : {}) },
+      attributes: { role: 'textbox', 'aria-multiline': 'true', ...attributes },
       handlePaste: (_view, event) => {
         const text = event.clipboardData?.getData('text/plain') ?? ''
         // Without table support a table would vanish, so it stays as text
@@ -92,6 +89,7 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
     onCreate: ({ editor }) => {
       current.current = editor
     },
+    onFocus: ({ editor }) => onFocus?.(editor),
     onUpdate: ({ editor }) => {
       shown.current = editor.isEmpty ? '' : editor.getMarkdown().trimEnd()
       onChange(shown.current)
@@ -108,6 +106,17 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
     editor?.setEditable(!disabled, false)
   }, [editor, disabled])
 
+  return editor
+}
+
+/** The buttons for the text in `editor`, which may be elsewhere on the page. They wait while it is null. */
+export function RichTextTools({ editor, disabled, compact = false, firstName = false }: {
+  editor: Editor | null
+  disabled: boolean
+  compact?: boolean
+  /** Offers the reader's first name, for text that goes out by email */
+  firstName?: boolean
+}) {
   const buttons = compact ? ALL : BUTTONS
   const active = useEditorState({ editor, selector: ({ editor }) => ALL.map((b) => (editor ? (b.active?.(editor) ?? false) : false)) })
   const linked = useEditorState({ editor, selector: ({ editor }) => (editor?.isActive('link') ? String(editor.getAttributes('link').href ?? '') : null) })
@@ -153,7 +162,7 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
   const tool = (on: boolean) => `rounded px-2 py-1 text-xs hover:bg-panel-alt hover:text-ink ${on ? 'bg-panel-alt text-accent' : 'text-dim'}`
 
   return (
-    <div className={`rounded-lg border border-edge bg-canvas focus-within:border-accent focus-within:ring-1 focus-within:ring-accent ${disabled ? 'opacity-60' : ''}`}>
+    <>
       <div role="toolbar" aria-label="Formatting" className="flex flex-wrap gap-1 border-b border-edge px-2 py-1.5">
         {buttons.map((b, i) => (
           <button
@@ -258,6 +267,25 @@ export function RichTextEditor({ value, onChange, disabled, placeholder = '', la
           </button>
         </div>
       )}
+    </>
+  )
+}
+
+/** Both together, as one box */
+export function RichTextEditor({ value, onChange, disabled, placeholder = '', labelledBy, describedBy, compact = false, firstName }: {
+  value: string
+  onChange: (markdown: string) => void
+  disabled: boolean
+  placeholder?: string
+  labelledBy: string
+  describedBy?: string
+  compact?: boolean
+  firstName?: boolean
+}) {
+  const editor = useRichText({ value, onChange, disabled, compact, attributes: { class: `${CONTENT_CLASS} ${compact ? COMPACT_CLASS : 'min-h-72'}`, 'aria-labelledby': labelledBy, ...(describedBy ? { 'aria-describedby': describedBy } : {}) } })
+  return (
+    <div className={`rounded-lg border border-edge bg-canvas focus-within:border-accent focus-within:ring-1 focus-within:ring-accent ${disabled ? 'opacity-60' : ''}`}>
+      <RichTextTools editor={editor} disabled={disabled} compact={compact} firstName={firstName} />
       <div className={`relative max-h-[36rem] overflow-auto ${compact ? 'min-h-32' : 'min-h-72'}`}>
         {!value && <p aria-hidden="true" className="pointer-events-none absolute left-4 top-3 whitespace-pre-line text-sm leading-relaxed text-muted">{placeholder}</p>}
         <EditorContent editor={editor} />

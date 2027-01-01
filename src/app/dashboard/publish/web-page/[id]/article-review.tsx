@@ -6,31 +6,42 @@ import { useRouter } from 'next/navigation'
 import type { ArticleView } from '@/lib/articles'
 import type { IssueRow } from '@/lib/issues'
 import type { Idea } from '@/lib/newsletter'
+import { TAKE_MAX, takeTitle } from '@/lib/newsletter-page'
 import type { Person } from '@/lib/people'
 import type { SeriesOption } from '@/lib/series'
 import type { StartChoices } from '@/lib/signal-topics'
 import type { TopicWords } from '@/lib/topic-issue'
-import { ScreenFrame } from '../../../components/screen-frame'
+import { uploadPicture } from '../../../components/upload-picture'
 import { DANGER, DELETE, PRIMARY, SECONDARY } from '../../act'
+import { ArticleCanvas } from '../../article-canvas'
+import { ArticleDetails } from '../../article-details'
 import { Ask } from '../../ask'
+import { CanvasPicture } from '../../canvas-picture'
 import { CopyArticle } from '../../copy-article'
 import { LastEdited } from '../../last-edited'
 import { Note } from '../../note'
 import { SaveFile } from '../../save-file'
-import { TakePanel } from '../../take-panel'
-import { TopicPanel, wordsOf } from '../../topic-panel'
 import { post, useAct } from '../../use-act'
 import { useKept } from '../../use-kept'
 import { day } from '../../when'
 import { ARTICLES_API, StartPanel } from '../start-panel'
+
+/** As the server allows */
+const HEADLINE_MAX = 200
+const INTRO_MAX = 2000
+const HEADING_MAX = 120
+/** Narrower than this looks blurred across the email */
+const PICTURE_MIN = 400
+
+const wordsOf = ({ headline, preview, intro, story, nearby, moment, links, signoff }: TopicWords): TopicWords => ({ headline, preview, intro, story, nearby, moment, links, signoff })
 
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 const PAGE_API = '/api/settings/newsletter-page'
 /** What goes somewhere other than the article itself */
 const ELSEWHERE: Record<string, string> = { publish: PAGE_API, remove: PAGE_API, headshot: '/api/settings/newsletter' }
 
-/** An article, from its first words to readers. row: how it stands on the web page, once it has a headline. leads: the next newsletter leads with it. posts: how many there are on LinkedIn for each newsletter. address: where the page is, when it is public. */
-export function ArticleReview({ article, row, html, address, leads, series, posts, choices, ideas, people: team, you, pageAuthor }: { article: ArticleView; row: IssueRow | undefined; html: string | null; address: string | null; leads: boolean; series: SeriesOption[]; posts: number; choices: StartChoices; ideas: Idea[]; people: Person[]; you: string; pageAuthor: string }) {
+/** An article, from its first words to readers. html: its page, ready to type on. row: how it stands on the web page, once it has a headline. leads: the next newsletter leads with it. posts: how many there are on LinkedIn for each newsletter. address: where the page is, when it is public. */
+export function ArticleReview({ article, row, html, address, leads, series, posts, choices, ideas, people: team, you, pageAuthor }: { article: ArticleView; row: IssueRow | undefined; html: string; address: string | null; leads: boolean; series: SeriesOption[]; posts: number; choices: StartChoices; ideas: Idea[]; people: Person[]; you: string; pageAuthor: string }) {
   const { id, issue, written } = article
   const { take: savedTake, takeHeading: savedHeading, takeBy: savedBy } = article.take
   // A new one is from whoever is writing it, until they say otherwise. The key holds what is saved, so a take that was loaded from a file shows.
@@ -56,12 +67,49 @@ export function ArticleReview({ article, row, html, address, leads, series, post
   const { busy, doing, note } = act
 
   const live = row?.state === 'live'
+  const person = team.find((p) => p.id === by)
+  const signed = person ? { name: person.name || name, photo: person.photo } : by && savedBy ? { name: savedBy.name, photo: null } : null
   const wordsUnsaved = issue !== null && JSON.stringify(words) !== JSON.stringify(wordsOf(issue))
   const takeUnsaved = take.trim() !== savedTake.trim() || (savedTake !== '' && heading.trim() !== savedHeading.trim()) || (savedTake !== '' && by !== (savedBy?.id ?? ''))
   const unsaved = takeUnsaved || wordsUnsaved
   const ask = (what: NonNullable<typeof asking>) => setAsking(asking === what ? null : what)
   const cancel = <button type="button" onClick={() => setAsking(null)} disabled={busy} className={SECONDARY}>Cancel</button>
   const newsletter = <Link href="/dashboard/publish/newsletter" className={LINK}>next newsletter</Link>
+
+  /** Why it can't be saved as it is */
+  const problem =
+    !words?.headline.trim() ? 'Write a headline first.'
+    : !words.story.trim() ? 'Write the story first.'
+    : words.headline.length > HEADLINE_MAX ? `The headline is ${words.headline.length - HEADLINE_MAX} characters too long.`
+    : words.intro.length > INTRO_MAX ? `The introduction is ${words.intro.length - INTRO_MAX} characters too long.`
+    : heading.trim().length > HEADING_MAX ? `The heading of the take is ${heading.trim().length - HEADING_MAX} characters too long.`
+    : take.trim().length > TAKE_MAX ? `The take is ${(take.trim().length - TAKE_MAX).toLocaleString('en')} characters too long, counting links and formatting.`
+    : take.trim() && person && !person.name && !name.trim() ? 'Enter the name that readers see under the take.'
+    : null
+
+  function save() {
+    const theTake = { action: 'take', take, heading, by: by ? { id: by, name } : null }
+    const theWords = { action: 'words', words, was: issue?.savedAt }
+    void act.run(
+      'words',
+      async () => {
+        if (!takeUnsaved || !wordsUnsaved) return takeUnsaved ? theTake : theWords
+        // The words go last. They make a new version, and the take doesn't need one.
+        await post(ARTICLES_API, { id, ...theTake })
+        return theWords
+      },
+      'Your changes are saved.',
+    )
+  }
+
+  function undo() {
+    setWords(issue && wordsOf(issue))
+    setForm({ take: savedTake, by: savedBy?.id ?? (savedTake ? '' : you), heading: savedHeading })
+  }
+
+  /** The picture is saved by itself, as a new version of the article */
+  const picture = (change: 'draw' | 'remove' | (() => Promise<object>), done: string) =>
+    act.run('topic-picture', async () => ({ action: 'topic-picture', was: issue?.savedAt, change: typeof change === 'function' ? await change() : change }), done)
 
   async function lead() {
     if (await act.run('lead', { action: 'lead' }, 'It leads the next newsletter.')) router.push('/dashboard/publish/newsletter')
@@ -120,7 +168,7 @@ export function ArticleReview({ article, row, html, address, leads, series, post
           )}
           <Note note={note} at="page" />
           <Note note={note} at="lead" />
-          {unsaved && <p className="text-sm text-ink lg:text-right">{takeUnsaved ? 'Save your personal take first.' : 'Save your changes to the article first.'}</p>}
+          {unsaved && <p className="text-sm text-ink lg:text-right">Save your changes to the article first.</p>}
         </div>
       </header>
 
@@ -133,40 +181,62 @@ export function ArticleReview({ article, row, html, address, leads, series, post
         </p>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-        {issue && words && (
-          <div className="divide-y divide-edge rounded-xl border border-edge bg-panel">
-            <TopicPanel key={issue.savedAt} issue={issue} series={series} posts={posts} words={words} setWords={setWords} changed={wordsUnsaved} act={act}>
-              <TakePanel
-                about="story"
-                heading={heading}
-                setHeading={(heading) => setForm({ take, by, heading })}
-                questions={issue.questions}
-                saved={savedTake}
-                take={take}
-                setTake={(take) => setForm({ take, by, heading })}
-                by={by}
-                setBy={(id) => {
-                  setForm({ take, by: id, heading })
-                  setName('')
-                }}
-                name={name}
-                setName={setName}
-                people={team}
-                pageAuthor={pageAuthor}
-                former={savedBy && !team.some((p) => p.id === savedBy.id) ? savedBy : null}
-                changed={takeUnsaved}
-                stale={false}
-                drafted={false}
-                act={act}
+      {issue && words && (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_21rem]">
+          <ArticleCanvas
+            html={html}
+            words={{ ...words, take, takeHeading: heading }}
+            set={({ take: newTake, takeHeading, ...patch }) => {
+              if (newTake !== undefined || takeHeading !== undefined) setForm({ take: newTake ?? take, by, heading: takeHeading ?? heading })
+              else setWords({ ...words, ...patch })
+            }}
+            signed={signed}
+            takeTitle={takeTitle(signed?.name ?? pageAuthor)}
+            picture={
+              <CanvasPicture
+                picture={issue.picture}
+                off={busy}
+                why={unsaved ? 'Save your changes first' : undefined}
+                draw={issue.photo ? undefined : () => picture('draw', 'Drawn.')}
+                change={(file) => picture(async () => ({ photo: await uploadPicture(file, { minWidth: PICTURE_MIN }), alt: '' }), 'Picture added. Describe it beside the page, for people who can\u2019t see it.')}
+                remove={() => picture('remove', 'Picture removed.')}
               />
-            </TopicPanel>
-          </div>
-        )}
-        <section aria-label="Preview" className="overflow-hidden rounded-xl border border-edge bg-panel lg:sticky lg:top-28">
-          {html === null ? <p className="p-8 text-center text-sm text-dim">Your article shows here once it has a headline and a story.</p> : <ScreenFrame title="The article on your web page" html={html} height="h-[75vh] lg:h-[calc(100vh-11rem)] lg:min-h-96" />}
-        </section>
-      </div>
+            }
+            disabled={busy}
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={save} disabled={!unsaved || busy || problem !== null} className={PRIMARY}>{busy && doing === 'words' ? 'Saving\u2026' : 'Save'}</button>
+              {unsaved && <button type="button" onClick={undo} disabled={busy} className={SECONDARY}>Undo changes</button>}
+              <p className={`text-sm ${problem && unsaved ? 'text-sig-high' : 'text-dim'}`}>{!unsaved ? 'Everything is saved. Click any words on the page to change them.' : (problem ?? 'Not saved yet.')}</p>
+            </div>
+            <Note note={note} at="words" />
+            <Note note={note} at="topic-picture" />
+          </ArticleCanvas>
+          <ArticleDetails
+            key={issue.savedAt}
+            issue={issue}
+            series={series}
+            posts={posts}
+            words={words}
+            setWords={setWords}
+            take={take}
+            signer={{
+              by,
+              setBy: (id) => {
+                setForm({ take, by: id, heading })
+                setName('')
+              },
+              name,
+              setName,
+              people: team,
+              pageAuthor,
+              former: savedBy && !team.some((p) => p.id === savedBy.id) ? savedBy : null,
+            }}
+            changed={unsaved}
+            act={act}
+          />
+        </div>
+      )}
     </div>
   )
 }
