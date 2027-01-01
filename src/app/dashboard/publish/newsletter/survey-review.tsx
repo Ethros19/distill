@@ -23,7 +23,7 @@ import { useNewsletter } from './use-newsletter'
 const LINK = 'text-accent hover:text-ink disabled:opacity-50'
 
 /** The next newsletter when it is a survey of the news, without an article. sends: the emails of articles that went out or are scheduled. */
-export function SurveyReview({ review, rhythm, sends, post, pictures, week, last, articles, series, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; rhythm: Rhythm; sends: Send[]; /** The blog post that goes with it */ post: string | null; pictures: StoryPictures | null; week: Week | null; last: LastEdit | undefined; articles: Candidate[]; series: SeriesOption[]; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
+export function SurveyReview({ review, rhythm, sends, pictures, week, last, articles, series, people: team, you, yourEmail, pageAuthor, readersOpen }: { review: Review; rhythm: Rhythm; sends: Send[]; pictures: StoryPictures | null; week: Week | null; last: LastEdit | undefined; articles: Candidate[]; series: SeriesOption[]; people: Person[]; you: string; yourEmail: string; pageAuthor: string; readersOpen: boolean }) {
   const savedTake = review.draft?.take ?? ''
   const savedBy = review.draft?.takeBy ?? null
   const savedHeading = review.draft?.takeHeading ?? ''
@@ -140,7 +140,7 @@ export function SurveyReview({ review, rhythm, sends, post, pictures, week, last
             {pictures && <StoriesPanel pictures={pictures} act={act} onUpdate={makeDraft} />}
           </div>
         )}
-        <Preview draft={draft} post={post} empty="Your draft will show here." refresh="This replaces the draft with the latest news and email settings. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
+        <Preview draft={draft} empty="Your draft will show here." refresh="This replaces the draft with the latest news and email settings. Any changes made in Resend are lost." step={step} setStep={setStep} act={act} />
       </div>
 
       <div className="max-w-3xl">

@@ -12,7 +12,6 @@ import { moveOldIssues } from '@/lib/old-issues'
 import { draftRun, getPage } from '@/lib/page-store'
 import { listPeople } from '@/lib/people'
 import { hasRole } from '@/lib/permissions'
-import { previewPost } from '@/lib/post-preview'
 import { seriesOptions } from '@/lib/series'
 import { getEmailBrand, getEmailDesign } from '@/lib/weekly-email'
 import { OPEN_COOKIE, parseOpen } from '../../sources/lib/open-sections'
@@ -57,7 +56,6 @@ export default async function NewsletterPage() {
   const current = survey ? (review.draft ? await draftRun() : week?.id) ?? null : lead?.id ?? null
   const row = current ? known.get(current) : undefined
   const settled = survey ? isSettled(review.draft?.status) : lead?.out ?? false
-  const post = await previewPost(current, origin, settled)
   const behind = current && row?.state === 'live' && !settled ? await changedOnPage([current]) : []
 
   return (
@@ -67,7 +65,6 @@ export default async function NewsletterPage() {
       {survey ? (
         <SurveyReview
           {...shared}
-          post={post}
           // Once it has gone out, its pictures can't change
           pictures={!review.draft || waiting ? await getStoryPictures(review.draft?.html ?? null) : null}
           week={week}
@@ -77,7 +74,7 @@ export default async function NewsletterPage() {
           pageAuthor={page.author}
         />
       ) : (
-        <EmailReview {...shared} lead={lead} published={row?.state === 'live' && page.on} off={Boolean(row?.removed)} post={post} survey={week !== null} name={design.newsletter.name || brand.companyName || 'your newsletter'} />
+        <EmailReview {...shared} lead={lead} published={row?.state === 'live' && page.on} pageOn={page.on} off={Boolean(row?.removed)} survey={week !== null} name={design.newsletter.name || brand.companyName || 'your newsletter'} />
       )}
     </div>
   )

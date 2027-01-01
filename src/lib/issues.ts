@@ -365,17 +365,6 @@ async function newestIssue(): Promise<string | undefined> {
   return article?.id ?? draft ?? last?.id
 }
 
-/** What goes on the page once the email is approved, with changes that the page doesn't have yet. Null when it won't be there. settled: its email went out or is scheduled. */
-export async function comingIssue(id: string, settled = false): Promise<PublishedIssue | null> {
-  const [run, saved, design] = await Promise.all([getRun(id), getSavedIssue(id), getEmailDesign()])
-  const { page, edited, off } = saved
-  if (page && (settled || (page.editedAt && !run?.open))) return page
-  if (off && !page) return null
-  const now = () => freeze(run!, design, page?.at ?? new Date().toISOString(), saved)
-  if (run?.open) return now()
-  return edited ?? (run && !(run.newsletter.format === 'topic' && !run.newsletter.issue) ? now() : null)
-}
-
 /** Where readers find the page */
 export const pageAddress = (page: PageSettings, origin: string) => page.address || `${appUrl() ?? origin}/news`
 
