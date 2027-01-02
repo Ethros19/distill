@@ -1,7 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getStreams, printPicture, store, access, sendPaper, sendNotice, writeNews, readWork, readTicker, writeNotes, loadNotes } = vi.hoisted(() => ({
+const { getStreams, printPicture, store, access, sendPaper, sendNotice, writeNews, readWork, readTicker, writeNotes, loadNotes, readProjects } = vi.hoisted(() => ({
   getStreams: vi.fn(),
   printPicture: vi.fn(),
   store: new Map<string, string>(),
@@ -13,6 +13,7 @@ const { getStreams, printPicture, store, access, sendPaper, sendNotice, writeNew
   readTicker: vi.fn(),
   writeNotes: vi.fn(),
   loadNotes: vi.fn(),
+  readProjects: vi.fn(),
 }))
 
 /** The settings table, in memory */
@@ -70,7 +71,7 @@ vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => '' }))
 vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({}) }))
 vi.mock('@/lib/paper/news', () => ({ loadNews: async () => [], writeNews, printPicture }))
 vi.mock('@/lib/paper/notes', async (real) => ({ ...(await real<object>()), loadNotes, writeNotes }))
-vi.mock('@/lib/paper/work', () => ({ readWork }))
+vi.mock('@/lib/paper/work', () => ({ readWork, readProjects }))
 vi.mock('@/lib/paper/ticker', async (real) => ({ ...(await real<object>()), readTicker }))
 
 import { NextRequest } from 'next/server'
@@ -441,6 +442,31 @@ describe('changing a paper before it goes out', () => {
     expect((await act({ action: 'send' })).status).toBe(200)
     expect(sendPaper.mock.calls[0][0].subject).toBe('The Daily: Happy New Year')
     expect((await getTold()).every(Boolean)).toBe(true)
+  })
+
+  it('reads the project dates again, and keeps every other change', async () => {
+    const project = (name: string) => ({ name, url: 'https://linear.app/p', due: '2027-02-01', done: 40 })
+    const moved = [{ state: 'Done', finished: true, hidden: 0, lines: [{ text: 'Shipped the oven.', items: [] }] }]
+    readWork.mockResolvedValue({ moved: [], waiting: [], dated: [project('Paused since')], undated: [] })
+    await post({ action: 'make', version })
+    await now()
+    await act({ action: 'report', id: 'story-1', ...edit, place: 'lead' })
+    await saveIssue({ ...(await getIssue())!, work: { ...(await getIssue())!.work!, moved } })
+    await now()
+    expect(await html()).toContain('Paused since')
+    readProjects.mockResolvedValue({ dated: [project('Still going')], undated: [] })
+    expect((await act({ action: 'projects' })).status).toBe(200)
+    const page = await html()
+    expect(page).toContain('Still going')
+    expect(page).not.toContain('Paused since')
+    expect(page).toContain('New words')
+    expect(page).toContain('Shipped the oven.')
+
+    readProjects.mockRejectedValue(new Error('down'))
+    expect((await act({ action: 'projects' })).status).toBe(409)
+    readProjects.mockResolvedValue(null)
+    expect((await act({ action: 'projects' })).status).toBe(409)
+    expect(await html()).toContain('Still going')
   })
 
   it('takes another picture, and says so when it can not be printed', async () => {

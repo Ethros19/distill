@@ -12,6 +12,7 @@ import { renderPaper } from '@/lib/paper/render'
 import { getIssue, getOptions, getSource, saveOptions, saveSource } from '@/lib/paper/store'
 import { TickerError, readTicker } from '@/lib/paper/ticker'
 import { editionNow } from '@/lib/paper/when'
+import { readProjects } from '@/lib/paper/work'
 import { hasRole } from '@/lib/permissions'
 import { PICTURE_ID } from '@/lib/product-picture'
 import { isPublicUrl } from '@/lib/public-url'
@@ -52,6 +53,8 @@ const Schema = z.discriminatedUnion('action', [
   }),
   /** One that a person wrote */
   z.object({ action: z.literal('add'), version: Article.version, ...Words }),
+  /** Reads the projects in Linear again, and leaves the rest of the paper as it is */
+  z.object({ action: z.literal('projects'), version: Article.version }),
   /** before: the one it goes in front of. Null for the end of a section. */
   z.object({ action: z.literal('move'), ...Article, place: PlaceSchema, before: Article.id.nullable() }),
   z.object({ action: z.literal('brief'), ...Article, text: line(500, 'Keep it under 500 characters.').refine(Boolean, 'Write something, or leave it out.') }),
@@ -119,6 +122,14 @@ export async function POST(request: NextRequest) {
           },
           to,
         )
+      }
+      case 'projects': {
+        const dates = await readProjects().catch((error) => {
+          console.error('[paper] projects not read:', error instanceof Error ? error.message : error)
+          throw new PaperError('Linear didn’t answer. Try again in a minute.')
+        })
+        if (!dates) throw new PaperError('Linear isn’t connected.')
+        return await change(body.version, null, (issue) => ({ ...issue, work: { moved: [], waiting: [], ...issue.work, ...dates } }))
       }
       case 'move':
         return await change(body.version, body.id, (issue) => place(issue, body.id, body.place, body.before), body.place)

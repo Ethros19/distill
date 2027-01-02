@@ -207,6 +207,13 @@ describe('the work', () => {
     expect(undated.map((d) => d.name)).toEqual(['Close'])
   })
 
+  it('has no project that is paused or not planned yet, whatever the team calls it', () => {
+    const project = (name: string, type: string, targetDate: string | null = '2026-12-01') => ({ name, url: 'https://linear.app/p', targetDate, progress: 0.9, status: { type } })
+    const { dated, undated } = projectDates([project('Under way', 'started'), project('Planned', 'planned'), project('Paused', 'paused'), project('Paused in the backlog', 'backlog'), project('Dropped', 'canceled'), project('Paused, no date', 'backlog', null), project('Close', 'started', null)])
+    expect(dated.map((d) => d.name)).toEqual(['Under way', 'Planned'])
+    expect(undated.map((d) => d.name)).toEqual(['Close'])
+  })
+
   it('asks Linear for one team only, page by page, and fails loudly', async () => {
     const asked: { query: string; variables: { after: string | null; filter: object } }[] = []
     vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
