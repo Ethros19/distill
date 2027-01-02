@@ -202,11 +202,11 @@ describe('the work', () => {
     expect(project).toMatchObject({ name: 'Security work', url: 'https://linear.app', done: 50 })
   })
 
-  it('sorts projects by date and names the nearly finished ones without', () => {
+  it('sorts projects by date, and the ones without by how far they are', () => {
     const project = (name: string, targetDate: string | null, progress: number, type = 'started') => ({ name, url: 'https://linear.app/p', targetDate, progress, status: { type } })
     const { dated, undated } = projectDates([project('Late', '2026-12-01', 0.5), project('Early', '2026-06-01', 0.253), project('Done', '2026-01-01', 1, 'completed'), project('Close', null, 0.8), project('Far', null, 0.79)])
     expect(dated.map((d) => [d.name, d.done])).toEqual([['Early', 25], ['Late', 50]])
-    expect(undated.map((d) => d.name)).toEqual(['Close'])
+    expect(undated.map((d) => d.name)).toEqual(['Close', 'Far'])
   })
 
   it('has no project that is paused or not planned yet, whatever the team calls it', () => {
@@ -658,6 +658,11 @@ describe('the page', () => {
     // Where an article that isn't in the paper yet goes, for the screen only
     expect(html.indexOf('<tr data-front>')).toBeLessThan(html.indexOf('data-article="story-1"'))
     expect(renderPaper({ ...paper, news: { lead, second: null, stories: [], also: [] } }).html).not.toContain('data-front')
+  })
+
+  it('lists every project under way, also without a date', () => {
+    const { html } = renderPaper({ ...paper, work: { moved: [], waiting: [], dated: [{ name: 'Oven', url: story.url, due: '2027-01-15', done: 50 }], undated: [{ name: 'Flour', url: story.url, due: null, done: 4 }] } })
+    expect(html).toMatch(/Oven[\s\S]*Jan 15[\s\S]*50%[\s\S]*Flour[\s\S]*No date[\s\S]*4%/)
   })
 
   it('leaves out what there is none of, and says what is missing', () => {

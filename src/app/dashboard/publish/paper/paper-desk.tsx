@@ -24,6 +24,9 @@ const TITLE = 'text-sm font-medium text-ink'
 /** Monday first */
 const WEEK = [1, 2, 3, 4, 5, 6, 0]
 
+/** Linear isn't asked more often than this */
+const CHECK_AGAIN = 15_000
+
 const emails = (text: string) => text.split(/[\s,;]+/).filter(Boolean)
 
 interface Props {
@@ -317,12 +320,12 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
     if (picked === saved.id) setPicked(null)
   }
 
-  const [writing, setWriting] = useState(false)
-  const busy = act.busy || writing
-  const desk = useRef<HTMLDivElement>(null)
   /** The story that the cursor is in */
   const [story, setStory] = useState<Editor | null>(null)
   const tools = story && !story.isDestroyed ? story : null
+  const [writing, setWriting] = useState(false)
+  const busy = act.busy || writing
+  const desk = useRef<HTMLDivElement>(null)
   const editing = Boolean(article && open)
   useFullWindow(editing, desk)
   // On the whole page, because a button that is pressed and then disabled takes the keyboard's place with it
@@ -335,6 +338,22 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
     document.addEventListener('keydown', leave)
     return () => document.removeEventListener('keydown', leave)
   }, [editing, busy])
+  // Projects change in Linear while this page is open, so it looks again when someone comes back to it
+  const checked = useRef(0)
+  const mayCheck = open?.hasWork && !editing && !act.busy ? open.version : null
+  useEffect(() => {
+    if (!mayCheck) return
+    const check = async () => {
+      if (Date.now() - checked.current < CHECK_AGAIN) return
+      checked.current = Date.now()
+      // Someone can still ask for it with the button, which says what went wrong
+      const found = await post('/api/settings/paper', { action: 'projects', version: mayCheck }).catch(() => null)
+      if (found?.changed) startRefresh(() => router.refresh())
+    }
+    void check()
+    addEventListener('focus', check)
+    return () => removeEventListener('focus', check)
+  }, [mayCheck, router])
   /** Open until it is set up, and then out of the way */
   const [setUp] = useState(!options.on)
 
@@ -407,6 +426,12 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
         </div>
         <section aria-label="The last paper" className={`flex min-w-0 flex-col overflow-hidden ${editing ? 'min-h-0 flex-1' : `rounded-xl border border-edge bg-panel lg:sticky lg:top-28 lg:col-start-2 lg:row-span-2 lg:row-start-1 ${proof ? 'h-[75vh] lg:h-[calc(100dvh-11rem)] lg:min-h-96' : ''}`}`}>
           {open && !editing && open.articles.length > 0 && <p className="border-b border-edge px-4 py-2 text-xs text-dim">Click an article to change it, right in the page.</p>}
+          {editing && article?.kind === 'report' && (
+            <div className="flex shrink-0 flex-wrap items-center border-b border-edge bg-panel [&>*]:border-b-0">
+              <RichTextTools key={article.id} editor={tools} disabled={busy} compact="words" />
+              {!tools && <p className="px-3 py-1.5 text-xs text-dim">Click in the story to format it.</p>}
+            </div>
+          )}
           {proof ? (
             <ProofPage key={proof.madeAt} proof={proof} picked={article?.id ?? null} pick={open && !busy ? setPicked : null} unsaved={inPaper.filter((a) => isChanged(a, edits[a.id])).map((a) => a.id)}>
               {(spot) => article && <EditInPage value={withEdit(article, edits[article.id])} photo={edits[article.id]?.photo} set={(part) => change(article.id, part)} company={company} busy={busy} onText={setStory} {...spot} />}
@@ -426,12 +451,6 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
           <div className="mt-3 space-y-6">
             <Options key={JSON.stringify(options)} saved={options} waits={Boolean(proof?.waits)} states={states} zones={zones} admins={admins} yourEmail={yourEmail} act={act} />
             {canConnect && <Figures key={figures.address} saved={figures} act={act} />}
-          {editing && article?.kind === 'report' && (
-            <div className="flex shrink-0 flex-wrap items-center border-b border-edge bg-panel [&>*]:border-b-0">
-              <RichTextTools key={article.id} editor={tools} disabled={busy} compact="words" />
-              {!tools && <p className="px-3 py-1.5 text-xs text-dim">Click in the story to format it.</p>}
-            </div>
-          )}
           </div>
         </details>
       </div>

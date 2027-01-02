@@ -9,8 +9,6 @@ import type { Edition } from './when'
 const API = 'https://api.linear.app/graphql'
 /** Far more than a team moves in a weekend. A guard against a bulk edit. */
 const MAX_PAGES = 10
-/** Enough to look finished */
-const NEARLY = 0.8
 
 export interface WorkItem {
   id: string
@@ -41,7 +39,7 @@ export interface Work {
   moved: WorkGroup[]
   waiting: WorkGroup[]
   dated: ProjectDate[]
-  /** Nearly finished, but without a date */
+  /** Under way without a date, the furthest along first */
   undated: ProjectDate[]
 }
 
@@ -124,16 +122,14 @@ export function movedIn(issues: IssueNode[], { from, to }: Pick<Edition, 'from' 
   )
 }
 
-/** A team names its own statuses, so this goes by their type. "Paused" is often one of the backlog type. */
-const LIVE = ['planned', 'started']
-
 export type ProjectDates = Pick<Work, 'dated' | 'undated'>
 
+/** The projects under way. A team names its own statuses, so this goes by their type: "Paused" is often one of the backlog type. */
 export function projectDates(projects: ProjectNode[]): ProjectDates {
-  const open = projects.filter((p) => LIVE.includes(p.status.type)).map((p) => ({ ...(SECURITY.test(p.name) ? { name: 'Security work', url: 'https://linear.app' } : { name: p.name, url: p.url }), due: p.targetDate, done: Math.round(p.progress * 100) }))
+  const open = projects.filter((p) => p.status.type === 'started').map((p) => ({ ...(SECURITY.test(p.name) ? { name: 'Security work', url: 'https://linear.app' } : { name: p.name, url: p.url }), due: p.targetDate, done: Math.round(p.progress * 100) }))
   return {
     dated: open.filter((p) => p.due).sort((a, b) => a.due!.localeCompare(b.due!)),
-    undated: open.filter((p) => !p.due && p.done >= NEARLY * 100).sort((a, b) => b.done - a.done),
+    undated: open.filter((p) => !p.due).sort((a, b) => b.done - a.done),
   }
 }
 

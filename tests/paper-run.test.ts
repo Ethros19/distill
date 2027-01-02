@@ -472,6 +472,11 @@ describe('changing a paper before it goes out', () => {
     expect(page).toContain('New words')
     expect(page).toContain('Shipped the oven.')
 
+    // The same again leaves the paper on the screen as it is, and nobody is said to have changed it
+    const same = version
+    expect(await (await act({ action: 'projects' })).json()).toMatchObject({ changed: false })
+    expect(version).toBe(same)
+
     readProjects.mockRejectedValue(new Error('down'))
     expect((await act({ action: 'projects' })).status).toBe(409)
     readProjects.mockResolvedValue(null)

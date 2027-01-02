@@ -148,7 +148,12 @@ export async function POST(request: NextRequest) {
           throw new PaperError('Linear didn’t answer. Try again in a minute.')
         })
         if (!dates) throw new PaperError('Linear isn’t connected.')
-        return await change(body.version, null, (issue) => ({ ...issue, work: { moved: [], waiting: [], ...issue.work, ...dates } }))
+        const issue = await getIssue()
+        const { dated, undated } = issue?.work ?? {}
+        // Nothing new, so the paper on the screen stays the one that can be sent
+        if (issue && versionOf(issue) === body.version && JSON.stringify({ dated, undated }) === JSON.stringify(dates)) return NextResponse.json({ ok: true, changed: false })
+        await changeIssue(body.version, null, (now) => ({ ...now, work: { moved: [], waiting: [], ...now.work, ...dates } }))
+        return NextResponse.json({ ok: true, changed: true })
       }
       case 'move':
         return await change(body.version, body.id, (issue) => place(issue, body.id, body.place, body.before), body.place)

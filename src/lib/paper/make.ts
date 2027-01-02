@@ -96,12 +96,12 @@ export async function makePaper(edition: Edition, now = new Date(), over?: strin
 /** Also the ones a person left out: they were seen, so they aren't offered again */
 const toldIn = ({ reports, briefs, notes = [] }: Issue) => [...[...reports, ...briefs].flatMap((a) => a.url || []), ...notes.map(toldAs)]
 
-/** Changes the paper that was last made. Throws when it is not the one the person saw, or has gone out. */
-export async function changeIssue(version: string, by: string, change: (issue: Issue) => Issue): Promise<Issue> {
+/** Changes the paper that was last made. Throws when it is not the one the person saw, or has gone out. by: null when nobody changed it, such as for newer facts. */
+export async function changeIssue(version: string, by: string | null, change: (issue: Issue) => Issue): Promise<Issue> {
   const issue = await getIssue()
   if (!issue || versionOf(issue) !== version) throw new PaperError(CHANGED)
   if (issue.sentAt) throw new PaperError('This paper has gone out, so it can’t be changed.')
-  const saved = { ...(await fitPictures(change(issue))), edits: issue.edits + 1, by }
+  const saved = { ...(await fitPictures(change(issue))), edits: issue.edits + 1, ...(by === null ? {} : { by }) }
   // Printing a picture can take seconds, in which someone else may have changed or sent it
   if (!(await replaceIssue(version, saved))) throw new PaperError(CHANGED)
   return saved

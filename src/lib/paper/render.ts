@@ -174,11 +174,12 @@ function projects(dated: ProjectDate[], undated: ProjectDate[], today: string): 
   const due = (day: string) => new Date(day).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })
   const late = dated.filter((d) => d.due! < today).length
   const head = ['Project', 'Due', 'Done'].map((t, i) => `<th align="${i ? 'right' : 'left'}" ${i ? `width="${i === 1 ? 104 : 60}"` : ''} style="${CELL};padding:9px 0;font-weight:bold">${t}</th>`).join('')
-  const rows = dated.slice(0, MAX_PROJECTS).map(({ name, url, due: day, done }) => `<tr><td style="${CELL};padding:9px 0">${link(url, name, 'border-bottom:0')}${progress(done)}</td><td align="right" style="${CELL};padding:9px 0">${esc(due(day!))}</td><td align="right" style="${CELL};padding:9px 0">${done}%</td></tr>`)
+  const all = [...dated, ...undated]
+  const rows = all.slice(0, MAX_PROJECTS).map(({ name, url, due: day, done }) => `<tr><td style="${CELL};padding:9px 0">${link(url, name, 'border-bottom:0')}${progress(done)}</td><td align="right" style="${CELL};padding:9px 0${day ? '' : `;color:${SOFT}`}">${day ? esc(due(day)) : 'No date'}</td><td align="right" style="${CELL};padding:9px 0">${done}%</td></tr>`)
   const n = dated.length
   const says = late === 0 ? '' : late === n ? (n === 1 ? 'Its date has passed.' : `All ${n} dates have passed.`) : `${late} of ${n} dates ${late === 1 ? 'has' : 'have'} passed.`
   return row(
-    `${says ? small(says, 'margin:0 0 10px;text-align:center;font-size:17px') : ''}${n > 0 ? `<table width="100%" cellpadding="0" cellspacing="0"><tr>${head}</tr>${rows.join('')}</table>` : ''}${undated.length > 0 ? p(`<b>Nearly finished, no date:</b> ${undated.slice(0, 6).map((u) => `${esc(u.name)} ${u.done}%`).join(', ')}.`, 'margin:16px 0 0') : ''}`,
+    `${says ? small(says, 'margin:0 0 10px;text-align:center;font-size:17px') : ''}<table width="100%" cellpadding="0" cellspacing="0"><tr>${head}</tr>${rows.join('')}</table>${all.length > MAX_PROJECTS ? small(`and ${all.length - MAX_PROJECTS} more`, 'margin-top:10px') : ''}`,
     '16px 28px 26px',
   )
 }
