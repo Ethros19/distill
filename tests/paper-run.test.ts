@@ -1,7 +1,7 @@
 import type { SQL } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getStreams, printPicture, store, access, sendPaper, sendNotice, writeNews, readWork, readTicker, writeNotes, loadNotes, readProjects } = vi.hoisted(() => ({
+const { getStreams, printPicture, store, access, sendPaper, sendNotice, writeNews, readWork, readTicker, writeNotes, loadNotes, readProjects, generateText } = vi.hoisted(() => ({
   getStreams: vi.fn(),
   printPicture: vi.fn(),
   store: new Map<string, string>(),
@@ -14,6 +14,7 @@ const { getStreams, printPicture, store, access, sendPaper, sendNotice, writeNew
   writeNotes: vi.fn(),
   loadNotes: vi.fn(),
   readProjects: vi.fn(),
+  generateText: vi.fn(),
 }))
 
 /** The settings table, in memory */
@@ -68,7 +69,7 @@ vi.mock('@/lib/email', () => ({ sendPaper, sendNotice }))
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }) }))
 vi.mock('@/lib/stream-config', () => ({ getStreams }))
 vi.mock('@/lib/wording-settings', () => ({ getWordingRules: async () => '' }))
-vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({}) }))
+vi.mock('@/lib/llm/provider-factory', () => ({ getLLMProviderAsync: async () => ({ generateText }) }))
 vi.mock('@/lib/paper/news', () => ({ loadNews: async () => [], writeNews, printPicture }))
 vi.mock('@/lib/paper/notes', async (real) => ({ ...(await real<object>()), loadNotes, writeNotes }))
 vi.mock('@/lib/paper/work', () => ({ readWork, readProjects }))
@@ -467,6 +468,22 @@ describe('changing a paper before it goes out', () => {
     readProjects.mockResolvedValue(null)
     expect((await act({ action: 'projects' })).status).toBe(409)
     expect(await html()).toContain('Still going')
+  })
+
+  it('writes an article from notes without changing the paper', async () => {
+    const before = version
+    generateText.mockResolvedValue(JSON.stringify({ headline: 'x', standfirst: 'Come along', paragraphs: ['We are on stand 12.', 'Ask Rae.'] }))
+    const seed = { action: 'write', headline: 'We are off', standfirst: '', notes: 'Stand 12. Ask Rae.', text: '', lead: true }
+    const res = await act(seed)
+    expect(await res.json()).toEqual({ headline: 'We are off', standfirst: 'Come along', text: 'We are on stand 12.\n\nAsk Rae.', check: [] })
+    expect(version).toBe(before)
+    expect((await act({ ...seed, notes: ' ' })).status).toBe(422)
+    generateText.mockResolvedValue('Sorry')
+    expect((await act(seed)).status).toBe(409)
+    access.mockResolvedValue({ email: 'ana@acme.example', role: 'viewer' })
+    generateText.mockClear()
+    expect((await act(seed)).status).toBe(403)
+    expect(generateText).not.toHaveBeenCalled()
   })
 
   it('takes another picture, and says so when it can not be printed', async () => {

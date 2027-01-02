@@ -14,6 +14,7 @@ import { loadNotes, writeNotes, type Heard } from '@/lib/paper/notes'
 import { PaperOptionsSchema, daysLabel } from '@/lib/paper/options'
 import { SIZES, drawLine, drawScene, printPhoto } from '@/lib/paper/pictures'
 import { renderPaper, type Paper } from '@/lib/paper/render'
+import { writeOwn } from '@/lib/paper/write-own'
 import { TickerSchema, amount, readTicker, trendOf } from '@/lib/paper/ticker'
 import { clock, coverLine, dueEdition, editionNow } from '@/lib/paper/when'
 import { movedIn, projectDates, readWork, type IssueNode, type WorkGroup } from '@/lib/paper/work'
@@ -342,6 +343,37 @@ describe('the news', () => {
 const input = (id: string, source: string, content: string, more = {}) => ({ id, source, contributor: 'Rae Moss <rae@acme.example>', content, createdAt: at('2026-12-30T10:00:00Z'), publishedAt: null, ...more })
 const heard = (n: number, text: string, more: Partial<Heard> = {}): Heard => ({ input: `in-${n}`, kind: 'email', title: `Subject ${n}`, from: `Email from Rae, Dec ${n}`, url: '', text, ...more })
 const told = (...notes: [number, string, string][]) => JSON.stringify({ notes: notes.map(([note, headline, text]) => ({ note, headline, text })) })
+
+describe('an article written from notes', () => {
+  const seed = { headline: 'We are off to the show', standfirst: '', notes: 'Stand 12, 19 to 21 January. Ask Rae for a pass.', text: '', lead: true }
+  const answer = (words: object) => JSON.stringify({ headline: 'Another one', standfirst: 'Come and see us', paragraphs: ['We are on stand 12.'], ...words })
+  const write = (from: LLMProvider, part: object = {}) => writeOwn({ ...seed, ...part }, { provider: from, about: 'Acme bakes bread.', wording: '' })
+
+  it('keeps the words that were given, and writes the ones that were not', async () => {
+    const { provider: ai, generateText } = provider(answer({}), answer({}), answer({}))
+    expect(await write(ai)).toEqual({ headline: 'We are off to the show', standfirst: 'Come and see us', paragraphs: ['We are on stand 12.'], check: [] })
+    expect(generateText).toHaveBeenCalledTimes(1)
+    expect(await write(ai, { headline: '' })).toMatchObject({ headline: 'Another one' })
+    // Only the lead has a line under its headline
+    expect(await write(ai, { lead: false })).toMatchObject({ standfirst: '' })
+  })
+
+  it('asks again for a figure that is not in the notes, and then names it', async () => {
+    const wrong = answer({ paragraphs: ['We expect 400 visitors.'] })
+    const { provider: better } = provider(wrong, answer({}))
+    expect(await write(better)).toMatchObject({ paragraphs: ['We are on stand 12.'], check: [] })
+    const { provider: stubborn, generateText } = provider(wrong, wrong)
+    expect((await write(stubborn)).check).toEqual(['400'])
+    expect(generateText).toHaveBeenCalledTimes(2)
+  })
+
+  it('tries once more after a bad answer, keeps a usable first one, and then says so', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await write(provider('Sorry', answer({})).provider)).toMatchObject({ check: [] })
+    expect((await write(provider(answer({ paragraphs: ['All 400 of us.'] }), 'Sorry').provider)).check).toEqual(['400'])
+    await expect(write(provider('Sorry', 'Sorry').provider)).rejects.toThrow()
+  })
+})
 
 describe('what people told the team', () => {
   it('names where each came from, and leaves out what was told', async () => {

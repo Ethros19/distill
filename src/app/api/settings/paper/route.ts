@@ -5,7 +5,7 @@ import { getAccess } from '@/lib/auth'
 import { sendPaper } from '@/lib/email'
 import { LLMError } from '@/lib/llm/errors'
 import { TestAction } from '@/lib/newsletter-actions'
-import { place, placesIn, takeOut, toPaper, toParagraphs, type Issue, type Place, type Report } from '@/lib/paper/issue'
+import { place, placesIn, takeOut, toPaper, toParagraphs, toText, type Issue, type Place, type Report } from '@/lib/paper/issue'
 import { PaperError, changeIssue, makeNow, sendByHand } from '@/lib/paper/make'
 import { MAX_READERS, PaperOptionsSchema } from '@/lib/paper/options'
 import { renderPaper } from '@/lib/paper/render'
@@ -13,6 +13,7 @@ import { getIssue, getOptions, getSource, saveOptions, saveSource } from '@/lib/
 import { TickerError, readTicker } from '@/lib/paper/ticker'
 import { editionNow } from '@/lib/paper/when'
 import { readProjects } from '@/lib/paper/work'
+import { writeFromNotes } from '@/lib/paper/write-own'
 import { hasRole } from '@/lib/permissions'
 import { PICTURE_ID } from '@/lib/product-picture'
 import { isPublicUrl } from '@/lib/public-url'
@@ -53,6 +54,15 @@ const Schema = z.discriminatedUnion('action', [
   }),
   /** One that a person wrote */
   z.object({ action: z.literal('add'), version: Article.version, ...Words }),
+  /** Writes one from a person's notes, for them to read. It changes nothing in the paper. */
+  z.object({
+    action: z.literal('write'),
+    headline: line(200, 'Keep the headline under 200 characters.'),
+    standfirst: Words.standfirst,
+    notes: z.string().trim().min(1, 'Add some notes first.').max(8000, 'Keep the notes under 8,000 characters.'),
+    text: z.string().trim().max(8000, 'Keep the story under 8,000 characters.'),
+    lead: z.boolean(),
+  }),
   /** Reads the projects in Linear again, and leaves the rest of the paper as it is */
   z.object({ action: z.literal('projects'), version: Article.version }),
   /** before: the one it goes in front of. Null for the end of a section. */
@@ -122,6 +132,14 @@ export async function POST(request: NextRequest) {
           },
           to,
         )
+      }
+      case 'write': {
+        const { headline, standfirst, notes, text, lead } = body
+        const { paragraphs, ...written } = await writeFromNotes({ headline, standfirst, notes, text, lead }).catch((error) => {
+          // Its words could be in the message, so they stay out of the log
+          throw error instanceof LLMError ? error : new PaperError('The AI’s answer couldn’t be used. Try again.')
+        })
+        return NextResponse.json({ ...written, text: toText(paragraphs) })
       }
       case 'projects': {
         const dates = await readProjects().catch((error) => {
