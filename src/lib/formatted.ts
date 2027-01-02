@@ -18,8 +18,8 @@ export interface Look {
   heading: 'h3' | 'h4'
   /** What to show for the reader's first name */
   firstName: string
-  /** Goes before the address of a picture, without a slash at the end */
-  base: string
+  /** Goes before the address of a picture, without a slash at the end. Null where a picture can't be shown: its description stays. */
+  base: string | null
   /** Goes after it, for a picture that is served in more than one way */
   pictureEnd?: string
   /** Mail apps need each style on the element itself */
@@ -77,7 +77,7 @@ export function formatted(markdown: string, { heading, firstName, base, pictureE
         return esc(token.text)
       case 'image':
         // One from another site shows as its description
-        return PICTURE_PATH.test(token.href) ? open('img', styles.img, ` src="${esc(base + token.href + pictureEnd)}" alt="${esc(decoded(token.text))}"${pictureWidth ? ` width="${pictureWidth}"` : ''}`) : text(token.text)
+        return base !== null && PICTURE_PATH.test(token.href) ? open('img', styles.img, ` src="${esc(base + token.href + pictureEnd)}" alt="${esc(decoded(token.text))}"${pictureWidth ? ` width="${pictureWidth}"` : ''}`) : text(token.text)
       default:
         // HTML that was typed, a table and so on
         return esc(token.raw)

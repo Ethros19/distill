@@ -52,6 +52,8 @@ export interface Picture {
 export interface Story {
   headline: string
   paragraphs: string[]
+  /** Its paragraphs are Markdown, because a person wrote or changed them */
+  rich?: boolean
   url: string
   publication: string
   stream: string | null

@@ -1,4 +1,6 @@
 import { esc } from '../digest'
+import { formatted, type Look } from '../formatted'
+import { FIRST_NAME_WORDS } from '../newsletter-page'
 import { heightOf, inTwo } from './balance'
 import type { News, Picture, Story as Told } from './news'
 import type { TeamNote } from './notes'
@@ -51,6 +53,28 @@ const MAX_PROJECTS = 10
 
 const link = (href: string, words: string, extra = '') => `<a href="${esc(href)}" style="color:${INK};text-decoration:none;border-bottom:1px solid #b9b2a2;${extra}">${esc(words)}</a>`
 const p = (html: string, extra = '') => `<p style="margin:0 0 11px;font:16px/1.5 ${SERIF};color:${INK};${extra}">${html}</p>`
+const TEXT = `font:16px/1.5 ${SERIF};color:${INK}`
+const LIST = `margin:0 0 11px;padding:0 0 0 24px;${TEXT}`
+/** What a person formatted. Every style is on the element itself, as mail apps need. */
+const LOOK: Look = {
+  heading: 'h4',
+  firstName: FIRST_NAME_WORDS,
+  base: null,
+  styles: {
+    p: `margin:0 0 11px;${TEXT}`,
+    heading: `margin:0 0 6px;font:bold 18px/1.3 ${SERIF};color:${INK}`,
+    ul: LIST,
+    ol: LIST,
+    li: 'margin:0 0 4px',
+    a: `color:${INK};text-decoration:underline`,
+    blockquote: `margin:0 0 11px;padding:0 0 0 12px;border-left:3px solid ${INK}`,
+    hr: `border:0;border-top:1px solid ${INK};margin:0 0 11px`,
+  },
+}
+/** The words of a story, each paragraph as it is printed. Built piece by piece: nothing in them can become code. */
+const words = (paragraphs: string[], rich?: boolean) => paragraphs.map((text) => (rich ? formatted(text, LOOK) : p(esc(text))))
+/** The first letter large, when it starts with plain words */
+const withInitial = (html: string) => html.replace(/^(<p [^>]*>)(\p{L})/u, (_, tag: string, initial: string) => `${tag}<span style="float:left;font:bold 58px/46px ${SERIF};padding:5px 7px 0 0">${initial}</span>`)
 const small = (html: string, extra = '') => `<p style="margin:0;font:italic 14px/1.4 ${SERIF};color:${SOFT};${extra}">${html}</p>`
 const h = (text: string, size = 22) => `<h3 style="margin:0 0 8px;font:bold ${size}px/1.18 ${SERIF};color:${INK}">${esc(text)}</h3>`
 const row = (html: string, pad = '20px 28px') => `<tr><td class="pad" style="padding:${pad}">${html}</td></tr>`
@@ -150,11 +174,12 @@ function projects(dated: ProjectDate[], undated: ProjectDate[], today: string): 
   const due = (day: string) => new Date(day).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })
   const late = dated.filter((d) => d.due! < today).length
   const head = ['Project', 'Due', 'Done'].map((t, i) => `<th align="${i ? 'right' : 'left'}" ${i ? `width="${i === 1 ? 104 : 60}"` : ''} style="${CELL};padding:9px 0;font-weight:bold">${t}</th>`).join('')
-  const rows = dated.slice(0, MAX_PROJECTS).map(({ name, url, due: day, done }) => `<tr><td style="${CELL};padding:9px 0">${link(url, name, 'border-bottom:0')}${progress(done)}</td><td align="right" style="${CELL};padding:9px 0">${esc(due(day!))}</td><td align="right" style="${CELL};padding:9px 0">${done}%</td></tr>`)
+  const all = [...dated, ...undated]
+  const rows = all.slice(0, MAX_PROJECTS).map(({ name, url, due: day, done }) => `<tr><td style="${CELL};padding:9px 0">${link(url, name, 'border-bottom:0')}${progress(done)}</td><td align="right" style="${CELL};padding:9px 0${day ? '' : `;color:${SOFT}`}">${day ? esc(due(day)) : 'No date'}</td><td align="right" style="${CELL};padding:9px 0">${done}%</td></tr>`)
   const n = dated.length
   const says = late === 0 ? '' : late === n ? (n === 1 ? 'Its date has passed.' : `All ${n} dates have passed.`) : `${late} of ${n} dates ${late === 1 ? 'has' : 'have'} passed.`
   return row(
-    `${says ? small(says, 'margin:0 0 10px;text-align:center;font-size:17px') : ''}${n > 0 ? `<table width="100%" cellpadding="0" cellspacing="0"><tr>${head}</tr>${rows.join('')}</table>` : ''}${undated.length > 0 ? p(`<b>Nearly finished, no date:</b> ${undated.slice(0, 6).map((u) => `${esc(u.name)} ${u.done}%`).join(', ')}.`, 'margin:16px 0 0') : ''}`,
+    `${says ? small(says, 'margin:0 0 10px;text-align:center;font-size:17px') : ''}<table width="100%" cellpadding="0" cellspacing="0"><tr>${head}</tr>${rows.join('')}</table>${all.length > MAX_PROJECTS ? small(`and ${all.length - MAX_PROJECTS} more`, 'margin-top:10px') : ''}`,
     '16px 28px 26px',
   )
 }
@@ -194,27 +219,23 @@ function print(paper: Paper, marks: boolean): Printed {
   const source = ({ url, publication }: Story) => (url ? small(link(url, publication)) : '')
   /** alone: across the page, with the picture beside the words instead of blown up above them */
   const report = (s: Story, alone: boolean) => {
-    const words = `${h(s.headline)}${s.paragraphs.map((text) => p(esc(text))).join('')}${source(s)}`
-    if (!alone || !s.picture) return mark(s, 'div', `<div>${picture(s.picture, s.headline)}${words}</div>`)
-    return mark(s, 'table', table('', `<tr><td class="col" width="50%" valign="top" style="padding-right:18px">${picture(s.picture, s.headline)}</td><td class="col" width="50%" valign="top" style="padding-left:18px">${words}</td></tr>`))
+    const told = `${h(s.headline)}${words(s.paragraphs, s.rich).join('')}${source(s)}`
+    if (!alone || !s.picture) return mark(s, 'div', `<div>${picture(s.picture, s.headline)}${told}</div>`)
+    return mark(s, 'table', table('', `<tr><td class="col" width="50%" valign="top" style="padding-right:18px">${picture(s.picture, s.headline)}</td><td class="col" width="50%" valign="top" style="padding-left:18px">${told}</td></tr>`))
   }
 
   const { lead, second, stories, also }: { lead: (Story & NonNullable<News['lead']>) | null; second: Story | null; stories: Story[]; also: (News['also'][number] & { id?: string })[] } = news
   const front: string[] = []
   if (lead) {
-    const opening = (text: string) => {
-      const initial = [...text][0] ?? ''
-      return /\p{L}/u.test(initial) ? p(`<span style="float:left;font:bold 58px/46px ${SERIF};padding:5px 7px 0 0">${esc(initial)}</span>${esc(text.slice(initial.length))}`) : p(esc(text))
-    }
-    const body = (some: string[]) => some.map((text, i) => (i === 0 ? opening(text) : p(esc(text)))).join('')
-    const { paragraphs, forUs } = lead
+    const { paragraphs, forUs, rich } = lead
+    const body = (some: string[]) => withInitial(words(some, rich).join(''))
     const forWhom = `For ${company ?? 'us'}:`
     const end = (forUs ? p(`<b>${esc(forWhom)}</b> ${esc(forUs)}`) : '') + source(lead)
-    const [left, right] = inTwo(paragraphs, (forUs ? heightOf(`${forWhom} ${forUs}`) : 0) + (lead.url ? SOURCE_HEIGHT : 0))
+    const [left, right] = inTwo(paragraphs, (forUs ? heightOf(`${forWhom} ${forUs}`) : 0) + (lead.url ? SOURCE_HEIGHT : 0), rich)
     const rows = [
       row(`<h1 class="lead" style="margin:0 auto 12px;max-width:560px;text-align:center;font:bold 40px/1.1 ${SERIF};letter-spacing:-.5px;color:${INK}">${esc(lead.headline)}</h1>${lead.standfirst ? `<p style="margin:0 auto;max-width:520px;text-align:center;font:italic 18px/1.4 ${SERIF};color:${SOFT}">${esc(lead.standfirst)}</p>` : ''}`, '24px 28px 16px'),
       lead.picture ? row(picture(lead.picture, lead.headline), '0 28px 0') : '',
-      paragraphs.length > 1 || (paragraphs.length > 0 && forUs) ? columns([body(left), right.map((text) => p(esc(text))).join('') + end], true) : paragraphs.length > 0 || end ? row(body(paragraphs) + end) : '',
+      paragraphs.length > 1 || (paragraphs.length > 0 && forUs) ? columns([body(left), words(right, rich).join('') + end], true) : paragraphs.length > 0 || end ? row(body(paragraphs) + end) : '',
     ]
     front.push(...rows.filter(Boolean).map((html) => mark(lead, 'tr', html)))
   }

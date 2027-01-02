@@ -1,5 +1,6 @@
 'use client'
 
+import type { TiptapEditorHTMLElement } from '@tiptap/react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Place } from '@/lib/paper/issue'
 
@@ -20,6 +21,7 @@ interface Known {
 export interface ReportArticle extends Known {
   kind: 'report'
   standfirst: string
+  /** Markdown */
   text: string
   forUs: string
   /** Its picture is kept, but not printed */
@@ -135,6 +137,12 @@ function putCursor(editor: HTMLElement, { x, y }: { x: number; y: number }): boo
   const [node, offset] = at ? [at.offsetNode, at.offset] : old ? [old.startContainer, old.startOffset] : [null, 0]
   const words = node?.parentElement?.closest<HTMLElement>('[contenteditable="true"]')
   if (!node || !words || !editor.contains(words)) return false
+  // The story's editor keeps its own cursor, and would put it back
+  const story = (words as Partial<TiptapEditorHTMLElement>).editor
+  if (story) {
+    story.commands.focus(story.view.posAtCoords({ left: x, top: y })?.pos ?? 'start', { scrollIntoView: false })
+    return true
+  }
   words.focus({ preventScroll: true })
   range.setStart(node, offset)
   getSelection()?.removeAllRanges()
@@ -199,13 +207,17 @@ export function ProofPage({ proof, picked, pick, unsaved, children }: { proof: P
   useEffect(() => {
     const [element, outer] = [editor.current, scroller.current]
     if (!element || !outer || open === null) return
-    const point = clicked.current
-    clicked.current = null
-    const corner = element.getBoundingClientRect()
-    if (point && putCursor(element, { x: corner.left + point.x, y: corner.top + point.y })) return
-    const top = element.offsetTop
-    if (top < outer.scrollTop || top > outer.scrollTop + outer.clientHeight - 200) outer.scrollTop = top - 16
-    element.querySelector<HTMLElement>('[contenteditable="true"]')?.focus({ preventScroll: true })
+    // The story's editor only takes a cursor once it is in the page
+    const frame = requestAnimationFrame(() => {
+      const point = clicked.current
+      clicked.current = null
+      const corner = element.getBoundingClientRect()
+      if (point && putCursor(element, { x: corner.left + point.x, y: corner.top + point.y })) return
+      const top = element.offsetTop
+      if (top < outer.scrollTop || top > outer.scrollTop + outer.clientHeight - 200) outer.scrollTop = top - 16
+      element.querySelector<HTMLElement>('[contenteditable="true"]')?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [open])
 
   const names = new Map(proof.articles.map((a) => [a.id, a.headline]))

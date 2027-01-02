@@ -2,7 +2,8 @@ import { ICON_NAMES } from '../graphic-icons'
 
 /** Prompts for the daily paper: an internal email that the people who run a company read over breakfast */
 
-const VOICE = `Write the way a good newspaper does: short, plain sentences that a tired reader gets the first time. No jargon, no hype, no markdown, no em dashes. Explain any term a reader outside that trade wouldn't know in a few words.`
+const STYLE = `Write the way a good newspaper does: short, plain sentences that a tired reader gets the first time. No jargon, no hype, no em dashes. Explain any term a reader outside that trade wouldn't know in a few words.`
+const VOICE = `${STYLE} No markdown.`
 
 export const PICK_NEWS_SYSTEM_PROMPT = `You are the editor of a small daily paper. Its readers run one company, described below. You get the articles that came in since the last paper, numbered. Choose what goes in.
 
@@ -87,10 +88,13 @@ THE ARTICLE
 - headline: the one you were given, word for word. Without one, write it: what happened or what is coming, in 65 characters at most, in sentence case, with no full stop.
 - standfirst: the line under the headline. The one you were given, word for word. Without one, write one sentence that adds to the headline, in 110 characters at most, with no full stop. Empty when this is not the lead.
 - paragraphs: for the lead, up to 5 of 35 to 55 words each. Otherwise up to 3, 120 words in all at most. What matters most comes first, then the detail, then what happens next. Don't repeat the headline or the line under it.
+- Something to do, buy, bring or decide, when there are two or more, goes in a list instead of in sentences: one string with each item on a line of its own, "1. " in front when the order counts or the notes number them, otherwise "- ". Say who does it when the notes do. Put a short sentence in front of it. Leave out empty items.
+- In the paragraphs you can use Markdown for such a list, for **bold** on a date or a deadline, and for a [link](address) to an address that you were given. Nothing else.
 - Wishes in the notes about tone, length or what to stress go before these rules, but never before the ones about facts.
-- When there is a story so far, build on it: keep what is good, and change what the notes ask for.
+- When there is a story so far, build on it: keep its facts, lists and links, and change what the notes ask for.
+- A question or a doubt in the notes stays one. Don't turn "maybe" into a plan.
 
-${VOICE}
+${STYLE}
 
 Respond with ONLY a JSON object in this exact format:
 {"headline": "...", "standfirst": "...", "paragraphs": ["...", "..."]}`

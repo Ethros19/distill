@@ -4,11 +4,12 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { contentAdmins } from '@/lib/admins'
 import { getCurrentAccess } from '@/lib/current-access'
-import { isSending, placeOf, placesIn, sectionsOf, toPaper, toText, versionOf, waitingFor, type Issue, type Place } from '@/lib/paper/issue'
+import { isSending, placeOf, placesIn, sectionsOf, toPaper, versionOf, waitingFor, type Issue, type Place } from '@/lib/paper/issue'
 import type { PaperOptions } from '@/lib/paper/options'
 import { renderPaper } from '@/lib/paper/render'
 import { asPage, dayState, getIssue, getOptions, getSource } from '@/lib/paper/store'
 import { clock, dateLine } from '@/lib/paper/when'
+import { toEdit } from '@/lib/paper/words'
 import { workStates } from '@/lib/paper/work'
 import { hasRole } from '@/lib/permissions'
 import { PaperDesk } from './paper-desk'
@@ -29,7 +30,7 @@ async function proofOf(issue: Issue, { hour, timeZone, readers }: PaperOptions):
       id: r.id,
       headline: r.headline,
       standfirst: r.standfirst,
-      text: toText(r.paragraphs),
+      text: toEdit(r),
       forUs: r.forUs,
       plain: Boolean(r.plain),
       picture: r.picture && `data:image/png;base64,${r.picture.png.toString('base64')}`,
