@@ -1,7 +1,7 @@
 import { desc, eq, inArray, sql } from 'drizzle-orm'
 import { appUrl } from './app-url'
 import { db } from './db'
-import { formatDateRange, renderNewsletter, renderSignals, shortName, type Brand, type NewsletterContent, type SignalsContent } from './digest'
+import { ISSUE, formatDateRange, renderNewsletter, renderSignals, shortName, type Brand, type NewsletterContent, type SignalsContent } from './digest'
 import type { Edition } from './editions'
 import { readDesign, type EmailDesign } from './email-design'
 import { loadExistingWork } from './existing-work'
@@ -9,6 +9,7 @@ import { SAMPLE_NEWSLETTER, SAMPLE_SIGNALS } from './email-samples'
 import { fullName, takeTitle } from './newsletter-page'
 import type { Newsletter } from './overview'
 import { leadsTo } from './issue-address'
+import { likelyNumber } from './issue-numbers'
 import { getPage, getSavedIssue, type SavedIssue } from './page-store'
 import { authorNow } from './people'
 import { inputs, settings, signals, syntheses, type Synthesis } from './schema'
@@ -202,9 +203,11 @@ export async function buildLatest(edition: Edition, design: EmailDesign, base: s
   }
   const newsletter = run?.overview?.newsletter
   const article = await currentArticle(newsletter)
-  if (article) return { ...(await buildArticleLetter(article, article.issue, base, design)), sample: false }
+  const number = await likelyNumber(article?.broadcastId)
+  const numbered = (letter: Letter) => ({ ...letter, html: letter.html.replaceAll(ISSUE, `Issue ${number}`) })
+  if (article) return { ...numbered(await buildArticleLetter(article, article.issue, base, design)), sample: false }
   const content = newsletter
     ? { newsletter, periodStart: newsStart(run, design.newsletter), periodEnd: run.periodEnd, ...(await linksFor(newsletter, design, base)), ...(await fromTheAuthor(await getSavedIssue(run.id), base)), address: await pageOf(run.id, newsletter, base, design) }
     : { ...SAMPLE_NEWSLETTER, extras: await storyExtras(SAMPLE_NEWSLETTER.newsletter, design, base) }
-  return { ...newsletterLetter(content, design, brand), sample: !newsletter }
+  return { ...numbered(newsletterLetter(content, design, brand)), sample: !newsletter }
 }

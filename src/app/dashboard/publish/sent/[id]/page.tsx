@@ -30,7 +30,7 @@ export default async function SentIssuePage({ params }: { params: Promise<{ id: 
       <NewsletterNav current="sent" />
       <div>
         <h3 className="max-w-[52ch] text-balance break-words font-display text-3xl leading-[1.15] text-ink sm:text-4xl">{issue.subject}</h3>
-        <p className="mt-3 max-w-2xl text-sm text-dim">{issue.at ? <>Went out <SentAt at={issue.at} time />.</> : 'Sending now.'}</p>
+        <p className="mt-3 max-w-2xl text-sm text-dim">{issue.number && `Issue ${issue.number}. `}{issue.at ? <>Went out <SentAt at={issue.at} time />.</> : 'Sending now.'}</p>
       </div>
       <section aria-label="The email" className="max-w-3xl overflow-hidden rounded-xl border border-edge bg-panel">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b border-edge px-4 py-3 text-sm">

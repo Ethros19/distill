@@ -14,6 +14,7 @@ const LAST = 'daily_paper_last'
 const SENT = 'daily_paper_sent'
 const TOLD = 'daily_paper_told'
 const COVERED = 'daily_paper_covered'
+const COUNT = 'daily_paper_count'
 const KEY = 'api_key_paper_figures'
 
 /** Enough that a story which stays in the feeds isn't told twice */
@@ -76,7 +77,7 @@ export async function getIssue(): Promise<Issue | null> {
     const saved = (await get(LAST)) ?? 'null'
     const issue = JSON.parse(saved.slice(saved.indexOf('\n') + 1))
     if (!Array.isArray(issue?.reports)) return null
-    return { ...issue, line: issue.line ? Buffer.from(issue.line, 'base64') : null, reports: issue.reports.map((r: { picture: { png: string } | null }) => ({ ...r, picture: r.picture && { ...r.picture, png: Buffer.from(r.picture.png, 'base64') } })) }
+    return { ...issue, number: issue.number ?? (await nextNumber()), line: issue.line ? Buffer.from(issue.line, 'base64') : null, reports: issue.reports.map((r: { picture: { png: string } | null }) => ({ ...r, picture: r.picture && { ...r.picture, png: Buffer.from(r.picture.png, 'base64') } })) }
   } catch {
     return null
   }
@@ -127,9 +128,14 @@ export async function dayState(day: string): Promise<DayState> {
   return value === `${day} done` || value.slice(0, day.length) > day ? 'done' : value === `${day} ${HELD}` ? 'held' : 'open'
 }
 
-/** Everyone has it. The next paper starts where this one ended. */
-export async function finishDay(day: string, to: Date): Promise<void> {
-  await Promise.all([put(SENT, `${day} done`), put(COVERED, to.toISOString())])
+/** Everyone has it. The next paper starts where this one ended, and has the number after it. */
+export async function finishDay(day: string, to: Date, number: number): Promise<void> {
+  await Promise.all([put(SENT, `${day} done`), put(COVERED, to.toISOString()), put(COUNT, String(number))])
+}
+
+/** The number of the next paper to go out. The ones before they were counted stand as one. */
+export async function nextNumber(): Promise<number> {
+  return (Number(await get(COUNT)) || ((await get(COVERED)) ? 1 : 0)) + 1
 }
 
 export async function getCovered(): Promise<Date | null> {

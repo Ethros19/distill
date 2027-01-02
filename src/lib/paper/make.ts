@@ -10,7 +10,7 @@ import { loadNews, printPicture, writeNews, type News } from './news'
 import { loadNotes, toldAs, writeNotes } from './notes'
 import { drawLine } from './pictures'
 import { renderPaper } from './render'
-import { addTold, claimDay, dayState, finishDay, getCovered, getIssue, getOptions, getSource, getTold, holdDay, releaseDay, replaceIssue, saveIssue, type FiguresSource } from './store'
+import { addTold, claimDay, dayState, finishDay, getCovered, getIssue, getOptions, getSource, getTold, holdDay, nextNumber, releaseDay, replaceIssue, saveIssue, type FiguresSource } from './store'
 import { hourLabel } from './options'
 import { readTicker } from './ticker'
 import { clock, dueEdition, editionNow, type Edition } from './when'
@@ -48,7 +48,7 @@ const CHANGED = 'The paper changed since you opened this page. Look at it again 
  * place of, so that nobody's changes are lost. Without it, it replaces any.
  */
 export async function makePaper(edition: Edition, now = new Date(), over?: string): Promise<Issue> {
-  const [options, source, told, profile, streams, wording, provider] = await Promise.all([getOptions(), getSource(), getTold(), getWorkspaceProfile(), getStreams(), getWordingRules(), getLLMProviderAsync()])
+  const [options, number, source, told, profile, streams, wording, provider] = await Promise.all([getOptions(), nextNumber(), getSource(), getTold(), getWorkspaceProfile(), getStreams(), getWordingRules(), getLLMProviderAsync()])
   const company = shortName(profile.companyName)
   const labels = new Map(streams.map((s) => [s.id, s.label]))
   const subjectOf = (stream: string | null) => (stream && labels.get(stream)) || 'Other news'
@@ -79,6 +79,7 @@ export async function makePaper(edition: Edition, now = new Date(), over?: strin
     out: [],
     madeAt: now.toISOString(),
     edits: 0,
+    number,
     ticker: arrived,
     // Without it, the graph has bars instead
     line: arrived?.chart ? await drawLine(arrived.chart.days.map((d) => d.value)).catch((error) => (console.error('[paper] graph not drawn:', reason(error)), null)) : null,
@@ -140,7 +141,7 @@ async function handOver(issue: Issue, name: string, readers: string[], at: Date,
 }
 
 const finish = ({ edition, ...issue }: Issue) =>
-  Promise.all([finishDay(edition.day, new Date(edition.to)), addTold(toldIn({ edition, ...issue }))]).catch((error) => console.error('[paper] not marked as sent:', reason(error)))
+  Promise.all([finishDay(edition.day, new Date(edition.to), issue.number), addTold(toldIn({ edition, ...issue }))]).catch((error) => console.error('[paper] not marked as sent:', reason(error)))
 
 const isEmpty = ({ news: { lead, also }, notes, work, ticker }: ReturnType<typeof toPaper>) => !lead && also.length === 0 && !notes?.length && !ticker && !work?.moved.length && !work?.waiting.length
 

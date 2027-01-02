@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
-import { addArticle, allArticles, asNewsletter, changeArticle, dropArticle, dropLead, getArticle, isWritten, leadArticle, saveLead, type Article } from './article-store'
+import { addArticle, allArticles, asNewsletter, changeArticle, dropArticle, dropLead, getArticle, isWritten, leadArticle, mayBeSent, saveLead, type Article } from './article-store'
 import { pointsPerIssue } from './email-design'
 import type { LoadedIssue } from './issue-file'
+import { isMisnumbered, nextNumber, saveNumber } from './issue-numbers'
 import { dropEdit } from './last-edit'
 import { followBroadcast, matchSent } from './issues'
 import type { LLMProvider } from './llm/provider'
@@ -38,9 +39,6 @@ async function versionFor({ id, label, issue }: Article, { take, takeHeading, by
   const address = isWritten(issue) ? await pageOf(id, asNewsletter(issue)) : null
   return createHash('sha256').update(JSON.stringify([BUILD, label, issue?.savedAt, take, takeHeading, by?.id, ...(address ? [address] : [])])).digest('hex')
 }
-
-/** Resend no longer has one that was approved here. It may have been sent, and nobody should get it twice, unless its time hasn't come yet. */
-export const mayBeSent = ({ approvedAt, goesAt }: Article) => Boolean(approvedAt) && !(goesAt && Date.parse(goesAt) > Date.now())
 
 const isOut = (article: Article, broadcast: Broadcast | null) => Boolean(article.sentAt) || (broadcast ? isSettled(broadcast.status) : mayBeSent(article))
 
@@ -255,15 +253,18 @@ export async function draftArticle(id: string, origin: string): Promise<void> {
   const [saved, existing] = await Promise.all([getSavedIssue(id), broadcastFor(article)])
   if (isOut(article, existing)) throw new NewsletterError(SETTLED)
   const letter = await buildArticleLetter(article, article.issue, origin)
-  const content = await broadcastOf(letter, connection, await ensureSegment(resend))
+  const number = await nextNumber(resend)
+  const content = await broadcastOf(letter, connection, await ensureSegment(resend), number)
   const version = await versionFor(article, saved)
   const { address } = letter
   // Resend doesn't change one that was cancelled
   if (existing?.status === 'draft') {
     await call(() => resend.broadcasts.update(existing.id, content))
+    await saveNumber(existing.id, number)
     await changeArticle(id, (now) => ({ ...now, version, address, ...NOT_APPROVED }))
   } else {
     const made = await call(() => resend.broadcasts.create({ ...content, name: broadcastName(letter) }))
+    await saveNumber(made.id, number)
     await changeArticle(id, (now) => ({ ...now, broadcastId: made.id, version, address, ...NOT_APPROVED }))
   }
 }
@@ -406,7 +407,7 @@ export interface EmailView {
   label: string
   headline: string
   draft: Review['draft']
-  /** The draft was made before the latest changes, or there is none */
+  /** The draft was made before the latest changes or another newsletter went out first, or there is none */
   behind: boolean
   /** It went out, or may have. It can't change any more. */
   out: boolean
@@ -423,7 +424,7 @@ export async function viewLead(listId: string | null): Promise<EmailView | null>
     label: article.label ?? '',
     headline: article.issue?.headline ?? '',
     draft: broadcast && draftView(broadcast, listId, saved, article.address),
-    behind: broadcast?.status !== 'draft' || article.version !== (await versionFor(article, saved)),
+    behind: broadcast?.status !== 'draft' || article.version !== (await versionFor(article, saved)) || (await isMisnumbered((await connect()).resend, broadcast.id)),
     out: isOut(article, broadcast),
   }
 }

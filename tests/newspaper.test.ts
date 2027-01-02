@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/db', () => ({ db: {} }))
 
-import { FIRST_NAME, UNSUBSCRIBE, renderNewsletter, type NewsletterContent } from '@/lib/digest'
+import { FIRST_NAME, ISSUE, UNSUBSCRIBE, renderNewsletter, type NewsletterContent } from '@/lib/digest'
 import { EmailDesignSchema } from '@/lib/email-design'
 import { asNewsletter } from '@/lib/article-store'
 import { inTones, printWhole } from '@/lib/paper/pictures'
@@ -142,6 +142,11 @@ describe('a newsletter that looks like a newspaper', () => {
     expect(page).not.toContain('max-width: 6')
     expect(page.match(/class="col[^"]*"/g)).toHaveLength(2)
     expect([...page.matchAll(/<td class="col[^>]*>/g)].every(([tag]) => tag.includes('display:block'))).toBe(true)
+  })
+
+  it('has its number under the name, next to who it is from', () => {
+    expect(html()).toMatch(new RegExp(`<td valign="middle"[^>]*>${ISSUE}</td><td align="right"[^>]*>Acme</td></tr>`))
+    expect(html({}, { style: 'modern' })).toContain(`>${ISSUE} | Acme</span>`)
   })
 
   it('fits a name of any length', () => {

@@ -27,6 +27,7 @@ describe('what was sent', () => {
     articles.list = [{ id: 'x', label: 'Q4 trends', broadcastId: 'special' }, { id: 'w', broadcastId: 'older' }]
     resend.state.broadcasts.push(sent('older', '05'), sent('special', '20'), sent('old-list', '12', { segment_id: 'before' }), sent('waiting', '01', { status: 'draft', sent_at: null }), sent('later', '01', { status: 'scheduled', sent_at: null }), sent('on-its-way', '01', { status: 'queued', sent_at: null }))
     const rows = await withSubjects(await listSent())
+    expect(rows.map((r) => r.number)).toEqual([4, 3, 2, 1])
     expect(rows.map((r) => [r.id, r.subject, r.label])).toEqual([
       ['on-its-way', 'on-its-way', undefined],
       ['special', 'Subject special', 'Q4 trends'],

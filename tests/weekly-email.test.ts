@@ -13,6 +13,7 @@ vi.mock('@/lib/db', () => {
 
 const lead = vi.hoisted(() => ({ article: null as object | null }))
 vi.mock('@/lib/article-store', async (original) => ({ ...(await original<object>()), currentArticle: async () => lead.article }))
+vi.mock('@/lib/issue-numbers', () => ({ likelyNumber: async () => 7 }))
 
 import { EmailDesignSchema } from '@/lib/email-design'
 import { buildLatest, getEmailLogo } from '@/lib/weekly-email'
@@ -42,6 +43,7 @@ describe('buildLatest', () => {
     const letter = await buildLatest('newsletter', design, 'https://distill.example')
     expect(letter).toMatchObject({ subject: 'Acme The Weekly | H', fromName: 'Acme', replyTo: 'hi@acme.example', sample: false })
     expect(letter.html).toContain('news.example')
+    expect(letter.html).toContain('>Issue 7 | ')
     expect(letter.html).toContain('href="https://pasted.example/b"')
     expect(letter.html).not.toContain('private.example')
   })

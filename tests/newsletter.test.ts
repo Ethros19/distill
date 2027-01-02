@@ -28,6 +28,7 @@ vi.mock('@/lib/db', () => ({
 }))
 vi.mock('@/lib/integration-config', () => ({ getEmailConfig: async () => ({ apiKey: 're_test', from: 'Distill <news@acme.example>' }) }))
 vi.mock('@/lib/company-config', () => ({ getWorkspaceProfile: async () => ({ companyName: 'Acme' }), publicAbout: () => 'Acme' }))
+vi.mock('@/lib/article-store', async (original) => ({ ...(await original<object>()), allArticles: async () => [] }))
 vi.mock('@/lib/issues', () => ({ publishIssue, followBroadcast }))
 vi.mock('@/lib/page-store', () => ({ DRAFT: 'newsletter_draft', getPage: async () => ({ covers: 'gardens' }), getSavedIssue: async () => issue.saved, saveIssue: async (_id: string, next: object) => void (issue.saved = next) }))
 vi.mock('@/lib/people', () => ({ getPerson, renamePerson }))

@@ -74,6 +74,8 @@ export interface Brand {
 export const UNSUBSCRIBE = '%%UNSUBSCRIBE%%'
 /** Stands in for each reader's first name until the newsletter is sent */
 export const FIRST_NAME = '%%FIRST_NAME%%'
+/** Stands in for the issue's number until its draft is made */
+export const ISSUE = '%%ISSUE%%'
 /** For a reader whose name isn't known: "Hello there!" */
 export const NO_NAME = 'there'
 
@@ -228,8 +230,8 @@ export function kit({ look }: EmailDesign) {
   }
 }
 
-/** Laid out for a phone, since some mail apps drop the rules for wide screens. preview: what an inbox shows after the subject */
-export function page(design: EmailDesign, brand: Brand, name: string, dates: string, body: string, footer: string, preview = ''): string {
+/** Laid out for a phone, since some mail apps drop the rules for wide screens. preview: what an inbox shows after the subject. issue: its number, for one that is counted. */
+export function page(design: EmailDesign, brand: Brand, name: string, dates: string, body: string, footer: string, preview = '', issue = ''): string {
   const { font, logo, background } = design.look
   const { page: behind, sheet } = SURFACES[background]
   const image =
@@ -257,7 +259,7 @@ export function page(design: EmailDesign, brand: Brand, name: string, dates: str
 ${preview ? `<div style="display:none;max-height:0;overflow:hidden;">${esc(preview)}</div>\n` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${behind}" style="background:${behind};"><tr><td class="outer" align="center" style="padding:0;">
 <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;border-collapse:separate;font-family:${FONTS[font].css};word-break:break-word;overflow-wrap:anywhere;">
 <tr><td class="top" style="padding:16px 28px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
-${image}<td style="font-size:17px;line-height:1.3;font-weight:bold;color:${INK};">${esc(name)}<br><span style="font-size:14px;font-weight:normal;color:${QUIET};">${dates}</span></td>
+${image}<td style="font-size:17px;line-height:1.3;font-weight:bold;color:${INK};">${esc(name)}<br><span style="font-size:14px;font-weight:normal;color:${QUIET};">${[issue, dates].filter(Boolean).join(' | ')}</span></td>
 </tr></table></td></tr>
 <tr><td class="sheet" bgcolor="${sheet}" style="padding:16px 12px 4px;background:${sheet};border-radius:0;">
 ${body}
@@ -357,7 +359,7 @@ export function renderNewsletter({ newsletter, label, periodStart, periodEnd, li
   const name = label ?? (set.name || brand.companyName || 'Newsletter')
   // An article isn't the news of some days, so it goes by who it is from
   const under = label || topic ? esc(brand.companyName === name ? '' : brand.companyName ?? '') : formatDateRange(periodStart, periodEnd)
-  return sheet(design, brand, name, under, body, footer, topic?.preview)
+  return sheet(design, brand, name, under, body, footer, topic?.preview, ISSUE)
 }
 
 /** "Acme" for "Acme - Event Finance" */
