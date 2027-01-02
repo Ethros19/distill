@@ -47,7 +47,7 @@ export default async function SentPage({ searchParams }: { searchParams: Promise
               <Link href={r.only ? `/dashboard/publish/web-page/${r.only}` : `/dashboard/publish/sent/${encodeURIComponent(r.id)}`} className="group flex items-baseline justify-between gap-4 px-5 py-3 text-sm">
                 <span className="min-w-0">
                   <span className="block font-medium text-ink group-hover:text-accent">{r.subject}</span>
-                  {r.label && <span className="block text-dim">{r.label}</span>}
+                  {(r.number || r.label) && <span className="block text-dim">{[r.number && `Issue ${r.number}`, r.label].filter(Boolean).join(' | ')}</span>}
                 </span>
                 <span className="shrink-0 text-dim"><SentAt at={r.at} /></span>
               </Link>

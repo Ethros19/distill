@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
-import { Resend, type Contact, type ErrorResponse } from 'resend'
+import type { Contact, Resend } from 'resend'
 import { appUrl } from './app-url'
 import { contentAdmins } from './admins'
 import { getWorkspaceProfile, publicAbout } from './company-config'
 import { db } from './db'
-import { FIRST_NAME, NO_NAME, UNSUBSCRIBE, esc } from './digest'
+import { FIRST_NAME, ISSUE, NO_NAME, UNSUBSCRIBE, esc } from './digest'
 import { named, sendNotice, sendTestEmail } from './email'
-import { getEmailConfig } from './integration-config'
+import { isMisnumbered, nextNumber, saveNumber } from './issue-numbers'
 import { followBroadcast, publishIssue } from './issues'
 import { getLLMProviderAsync } from './llm/provider-factory'
 import { withEarlier, writeNewsletter, writeOpening, type Newsletter, type NewsletterStory } from './overview'
@@ -18,6 +18,7 @@ import { inTurn, type Series } from './series'
 import { pastSeries } from './series-store'
 import { DRAFT, getPage, getSavedIssue, saveIssue, type SavedIssue } from './page-store'
 import { getPerson, renamePerson, type TakeAuthor } from './people'
+import { NAME_START, NewsletterError, call, connect, find } from './resend'
 import { settings, syntheses, type Synthesis } from './schema'
 import { getStreams } from './stream-config'
 import { chooseGraphics } from './choose-graphics'
@@ -30,6 +31,8 @@ import type { LoadedIssue } from './issue-file'
 import { draw, loadArticles, suggestTopics, type Voice } from './topic-writer'
 import { getWordingRules } from './wording-settings'
 import { buildLetters, getEmailDesign, pageOf, type Letter } from './weekly-email'
+
+export { NewsletterError, call, connect, find } from './resend'
 
 /**
  * The newsletter goes out as a Resend broadcast. Distill only ever makes a
@@ -46,9 +49,6 @@ const TOPIC = 'newsletter_topic_id'
 export const LIST_NAME = 'Distill Newsletter'
 /** Resend's limit for a broadcast's name */
 const NAME_MAX = 70
-
-/** A reason that can be shown to the person using Distill */
-export class NewsletterError extends Error {}
 
 interface Draft {
   broadcastId: string
@@ -75,38 +75,6 @@ async function read(...keys: string[]): Promise<Record<string, string | undefine
 
 async function save(key: string, value: string): Promise<void> {
   await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } })
-}
-
-export async function connect(): Promise<{ resend: Resend; from: string }> {
-  const { apiKey, from } = await getEmailConfig()
-  if (!apiKey) throw new NewsletterError('Add a Resend API key on the Integrations page first.')
-  if (!from) throw new NewsletterError('Add a sender address on the Integrations page first.')
-  return { resend: new Resend(apiKey), from }
-}
-
-type Reply<T> = { data: T; error: null } | { data: null; error: ErrorResponse }
-
-/** Resend reports problems in its reply. Waits and tries again when it says to slow down. Null when there is no such thing. */
-export async function find<T>(request: () => Promise<Reply<T>>): Promise<T | null> {
-  for (let attempt = 1; ; attempt++) {
-    const { data, error } = await request()
-    if (!error) return data
-    if (error.name === 'not_found' || error.statusCode === 404) return null
-    if (error.name === 'rate_limit_exceeded' && attempt < 5) {
-      await new Promise((done) => setTimeout(done, attempt * 500))
-      continue
-    }
-    if (error.name === 'restricted_api_key') {
-      throw new NewsletterError("Distill's Resend key can only send emails. Create one with Full access in Resend, and save it on the Integrations page.")
-    }
-    throw new NewsletterError(`Resend said: ${error.message}`)
-  }
-}
-
-export async function call<T>(request: () => Promise<Reply<T>>): Promise<T> {
-  const data = await find(request)
-  if (data === null) throw new NewsletterError("Resend couldn't find that. Reload the page and try again.")
-  return data
 }
 
 /** The list in Resend, made on first use, or again if it was deleted there */
@@ -222,21 +190,19 @@ const plain = (text: string) => text.replace(/\{\{/g, '{\u200b{')
 /** The stories the email shows, in order, by where they were written */
 const shownIds = (items: NewsletterStory[], limit: number) => items.slice(0, limit).map((item, i) => item.written ?? i + 1)
 
-/** An email as Resend takes it, for the newsletter's list */
-export async function broadcastOf(letter: Letter, { resend, from }: Awaited<ReturnType<typeof connect>>, segmentId: string) {
+/** An email as Resend takes it, for the newsletter's list. number: in its masthead. */
+export async function broadcastOf(letter: Letter, { resend, from }: Awaited<ReturnType<typeof connect>>, segmentId: string, number: number) {
   const topicId = await ensureTopic(resend)
   return {
     segmentId,
     topicId,
     from: named(from, letter.fromName),
     subject: plain(letter.subject),
-    html: plain(letter.html).replaceAll(UNSUBSCRIBE, '{{{RESEND_UNSUBSCRIBE_URL}}}').replaceAll(FIRST_NAME, `{{{contact.first_name|${NO_NAME}}}}`),
+    html: plain(letter.html).replaceAll(UNSUBSCRIBE, '{{{RESEND_UNSUBSCRIBE_URL}}}').replaceAll(FIRST_NAME, `{{{contact.first_name|${NO_NAME}}}}`).replaceAll(ISSUE, `Issue ${number}`),
     replyTo: letter.replyTo ? [letter.replyTo] : [],
   }
 }
 
-/** How Distill's own broadcasts can be told from others in the same Resend account */
-export const NAME_START = 'Newsletter: '
 export const broadcastName = (letter: Letter) => `${NAME_START}${letter.subject}`.slice(0, NAME_MAX)
 
 /** The list the newsletter goes to now. Null before there is one. */
@@ -247,7 +213,8 @@ async function saveDraft(run: Synthesis, letter: Letter): Promise<{ readers: num
   const connection = await connect()
   const { resend } = connection
   const segmentId = await ensureSegment(resend)
-  const [content, contacts] = await Promise.all([broadcastOf(letter, connection, segmentId), listContacts(resend, segmentId)])
+  const number = await nextNumber(resend)
+  const [content, contacts] = await Promise.all([broadcastOf(letter, connection, segmentId, number), listContacts(resend, segmentId)])
 
   const { newsletter: set } = await getEmailDesign()
   const stories = shownIds(run.overview?.newsletter?.items ?? [], set.stories)
@@ -258,9 +225,11 @@ async function saveDraft(run: Synthesis, letter: Letter): Promise<{ readers: num
   if (existing && existing.status !== 'draft') throw new NewsletterError("This newsletter has already been sent or scheduled.")
   if (existing) {
     await call(() => resend.broadcasts.update(existing.id, content))
+    await saveNumber(existing.id, number)
     await save(DRAFT, JSON.stringify({ broadcastId: existing.id, synthesisId: run.id, stories, version, address } satisfies Draft))
   } else {
     const made = await call(() => resend.broadcasts.create({ ...content, name: broadcastName(letter) }))
+    await saveNumber(made.id, number)
     await save(DRAFT, JSON.stringify({ broadcastId: made.id, synthesisId: run.id, stories, version, address } satisfies Draft))
   }
   return { readers: contacts.filter((c) => !c.unsubscribed).length }
@@ -685,7 +654,7 @@ export async function forgetDraft(id: string): Promise<void> {
 export interface Week {
   id: string
   format: Format
-  /** The waiting draft was made before the survey or the settings changed */
+  /** The waiting draft was made before the survey or the settings changed, or another newsletter went out first */
   behind: boolean
 }
 
@@ -694,18 +663,20 @@ export async function getWeek(): Promise<Week | null> {
   const [run, marked, { newsletter: set }] = [await latestRun().catch(() => null), await readDraft(), await getEmailDesign()]
   const newsletter = run?.overview?.newsletter
   if (!newsletter) return null
+  let misnumbered = false
   if (marked?.broadcastId) {
     const { resend } = await connect()
     const broadcast = await find(() => resend.broadcasts.get(marked.broadcastId!))
     // It covers every synthesis until the next weekly one, also one that was run by hand since
     if (broadcast && broadcast.status !== 'draft') return null
+    misnumbered = broadcast !== null && (await isMisnumbered(resend, broadcast.id))
   }
   return {
     id: run.id,
     // One from before there was a choice goes by what was chosen since
     format: newsletter.format ?? set.format,
     // One of another week is brought up to date from the stories instead
-    behind: marked?.broadcastId !== undefined && marked.synthesisId === run.id && (marked.version ?? 'survey') !== (await versionOfRun(run)),
+    behind: marked?.broadcastId !== undefined && marked.synthesisId === run.id && (misnumbered || (marked.version ?? 'survey') !== (await versionOfRun(run))),
   }
 }
 
@@ -915,13 +886,14 @@ export async function sendApproved(resend: Resend, broadcast: Broadcast | null, 
   if (broadcast.status !== 'draft') throw new NewsletterError(TAKEN)
   if (!broadcast.html || versionOf(broadcast) !== version) throw new NewsletterError(CHANGED)
   const segmentId = (await read(SEGMENT))[SEGMENT]
-  if (await behind()) throw new NewsletterError("This draft is from before your latest changes. Update the draft, read it again, then send it.")
+  const old = async () => (await behind()) || isMisnumbered(resend, broadcast.id)
+  if (await old()) throw new NewsletterError("This draft is from before your latest changes. Update the draft, read it again, then send it.")
   if (!segmentId || broadcast.segment_id !== segmentId) throw new NewsletterError("This draft is set to go to a different list in Resend. Choose the list again under Readers, or send it from Resend.")
   const readers = (await listContacts(resend, segmentId)).filter((c) => !c.unsubscribed)
   if (readers.length === 0) throw new NewsletterError('Nobody is on the list yet. Add someone first.')
   // Reading a long list takes a while, and someone may have saved a change meanwhile
   const now = await find(() => resend.broadcasts.get(broadcast.id))
-  if (!now || now.status !== 'draft' || versionOf(now) !== version || (await behind())) throw new NewsletterError(CHANGED)
+  if (!now || now.status !== 'draft' || versionOf(now) !== version || (await old())) throw new NewsletterError(CHANGED)
   // First the page, so that nobody gets an email that leads nowhere
   const before = await getSavedIssue(id)
   if (!(await publishFor(id, at)) && leads) {

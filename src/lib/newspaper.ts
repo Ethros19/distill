@@ -166,7 +166,7 @@ export function paperKit({ look, newsletter: { pictureInk } }: EmailDesign, bran
 }
 
 /** Takes what page() takes, so either can hold the newsletter */
-export function paperPage(design: EmailDesign, brand: Brand, name: string, dates: string, body: string, footer: string, preview = ''): string {
+export function paperPage(design: EmailDesign, brand: Brand, name: string, dates: string, body: string, footer: string, preview = '', issue = ''): string {
   const SANS = FONTS[design.look.font].css
   const { paper, desk } = PAPERS[design.look.background]
   const short = name.length <= ONE_LINE
@@ -174,6 +174,9 @@ export function paperPage(design: EmailDesign, brand: Brand, name: string, dates
   const [phone, wide] = short ? [Math.min(50, Math.floor(620 / name.length)), Math.min(84, Math.floor(1190 / name.length))] : [28, 46]
   const logo = design.look.logo && brand.logoUrl ? `<img src="${esc(brand.logoUrl)}" alt="${esc(brand.companyName ?? '')}" height="22" style="display:inline-block;height:22px;width:auto;max-width:120px;border:0;vertical-align:middle;">` : ''
   const from = logo || (brand.companyName && !dates.includes(esc(brand.companyName)) && brand.companyName !== name ? esc(brand.companyName) : '')
+  // On the left, in the middle and on the right, under the name
+  const under = [issue, dates, from].filter(Boolean)
+  const line = under.map((html, i) => `<td${i === 0 ? '' : ` align="${i === under.length - 1 ? 'right' : 'center'}"`} valign="middle" style="padding:7px 0 7px ${i === 0 ? 0 : 14}px;font:15px/1.4 ${SANS};color:${INK};${html === issue ? 'white-space:nowrap;' : ''}">${html}</td>`).join('')
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -200,7 +203,7 @@ ${preview ? `<div style="display:none;max-height:0;overflow:hidden;">${esc(previ
 <tr><td class="sheet" style="padding:20px 18px 22px;">
 <div class="mast" style="padding:0 0 14px;text-align:center;font:bold ${phone}px/1.02 ${headlineFont(design.look).css};letter-spacing:-.03em;${short ? 'white-space:nowrap;' : ''}color:${INK};">${esc(name)}</div>
 ${rule(3)}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="middle" style="padding:7px 0;font:15px/1.4 ${SANS};color:${INK};">${dates}</td>${from ? `<td align="right" valign="middle" style="padding:7px 0 7px 14px;font:15px/1.4 ${SANS};color:${INK};">${from}</td>` : ''}</tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${line}</tr></table>
 ${rule(1, 'margin:0 0 10px;')}
 ${body}
 ${rule(3, 'margin:22px 0 16px;')}

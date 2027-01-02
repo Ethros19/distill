@@ -39,6 +39,9 @@ export interface Article {
   sentAt?: string
 }
 
+/** Resend no longer has one that was approved here. It may have been sent, and nobody should get it twice, unless its time hasn't come yet. */
+export const mayBeSent = ({ approvedAt, goesAt }: Article) => Boolean(approvedAt) && !(goesAt && Date.parse(goesAt) > Date.now())
+
 /** It has a headline and a story, so readers can have it */
 export const isWritten = (issue: TopicIssue | null | undefined): issue is TopicIssue => Boolean(issue?.headline && issue.story)
 

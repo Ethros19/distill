@@ -226,6 +226,22 @@ describe('making a paper', () => {
     await makePaper(edition, MORNING)
     expect(await getIssue()).toMatchObject({ edition: { day: '2026-12-31' }, madeAt: MORNING.toISOString(), reports: [{ id: 'story-1', picture: { png: Buffer.from('dots') } }] })
   })
+  it('counts up only when one was sent', async () => {
+    const number = async () => renderPaper(toPaper((await getIssue())!)).html.match(/>Issue (\d+)<\/td>/)?.[1]
+    await makePaper(edition, MORNING)
+    await makePaper(edition, MORNING)
+    expect(await number()).toBe('1')
+    await sendDuePaper(ORIGIN, { now: MORNING })
+    expect([sendPaper.mock.calls[0][0].html.includes('>Issue 1</td>'), await number()]).toEqual([true, '1'])
+    await sendDuePaper(ORIGIN, { now: new Date('2027-01-01T05:20:00Z') })
+    expect(await number()).toBe('2')
+  })
+
+  it('goes on from a paper that was sent before they were counted', async () => {
+    store.set('daily_paper_covered', '2026-12-30T04:00:00Z')
+    expect((await makePaper(edition, MORNING)).number).toBe(2)
+  })
+
   it('has none to show from before papers were kept in parts', async () => {
     store.set('daily_paper_last', '{"subject":"x","html":"<p>","pictures":[],"day":"2026-12-31","madeAt":"x","urls":[]}')
     expect(await getIssue()).toBeNull()

@@ -23,8 +23,10 @@ export interface Note extends TeamNote {
   id: string
 }
 
-export interface Issue extends Omit<Paper, 'news' | 'notes' | 'subjectOf' | 'edition'> {
+export interface Issue extends Omit<Paper, 'news' | 'notes' | 'subjectOf' | 'edition' | 'number'> {
   edition: { day: string; from: string; to: string; span: number }
+  /** The next one's until this is sent. It counts up only then. */
+  number: number
   madeAt: string
   /** How often it was changed since */
   edits: number

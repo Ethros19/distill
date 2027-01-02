@@ -18,6 +18,8 @@ type Story = Told & { id?: string }
 export interface Paper {
   name: string
   edition: Edition
+  /** How many have gone out with this one */
+  number?: number
   /** The company's short name, when it is known */
   company?: string
   news: News
@@ -205,7 +207,7 @@ export function renderPaper(paper: Paper, { marks = false } = {}): Printed {
 
 /** Every word in it from an article, the AI or Linear is escaped here */
 function print(paper: Paper, marks: boolean): Printed {
-  const { name, edition, company, news, notes = [], subjectOf, ticker, line, work, missing } = paper
+  const { name, edition, number, company, news, notes = [], subjectOf, ticker, line, work, missing } = paper
   const pictures: Attached[] = line && ticker?.chart ? [{ id: 'graph', png: line }] : []
   const mark = ({ id }: { id?: string }, tag: string, html: string) => (marks && id ? html.replace(`<${tag}`, `<${tag} data-article="${esc(id)}"`) : html)
   /** about: says what it shows when nobody else does */
@@ -287,7 +289,7 @@ function print(paper: Paper, marks: boolean): Printed {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 0"><table role="presentation" width="700" cellpadding="0" cellspacing="0" style="width:100%;max-width:700px;background:${PAPER}">
 ${row(`<div class="mast" style="text-align:center;font:bold ${big}px/1 ${SERIF};letter-spacing:-2px;white-space:nowrap;color:${INK}">${esc(name)}</div>`, '30px 28px 16px')}
 ${rule(3)}
-${row(`<div style="font:15px/1 ${SERIF};color:${INK}">${esc(date)}</div>`, '7px 28px')}
+${row(table('', `<tr><td style="font:15px/1 ${SERIF};color:${INK}">${esc(date)}</td>${number ? `<td align="right" style="font:15px/1 ${SERIF};color:${INK};white-space:nowrap">Issue ${number}</td>` : ''}</tr>`), '7px 28px')}
 ${rule()}
 ${ticker ? tickerStrip(ticker) + row(small(esc(`${ticker.source} ${coverLine(edition)}`), 'text-align:center'), '7px 28px 0') + (ticker.chart ? row(graph(ticker.chart, line ? 'graph' : null), '16px 28px 12px') + rule() : '') : ''}
 ${marks ? '<tr data-front><td style="padding:0"></td></tr>' : ''}${front.join('')}

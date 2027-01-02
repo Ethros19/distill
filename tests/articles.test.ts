@@ -234,7 +234,7 @@ describe('a newsletter that leads with an article', () => {
     store.set('email_design', JSON.stringify({ newsletter: { name: 'This week in events' } }))
     store.set('company_name', 'Acme')
     const id = await leading()
-    expect((await draft()).html).toMatch(/This week in events<br><span[^>]*>Acme</)
+    expect((await draft()).html).toMatch(/This week in events<br><span[^>]*>Issue 1 \| Acme</)
     await nameEmail(id, 'Q4 <trends>', SITE)
     expect(await draft()).toMatchObject({ subject: 'Q4 <trends> | Rates are up', html: expect.stringContaining('Q4 &lt;trends&gt;') })
     expect((await draft()).html).not.toContain('This week in events')
@@ -242,6 +242,22 @@ describe('a newsletter that leads with an article', () => {
     expect((await publicIssues(Date.now() + 1000))[0]).not.toHaveProperty('label')
     await nameEmail(id, '', SITE)
     expect((await email()).label).toBe('')
+  })
+
+  it('has the next number, and a new one when another newsletter goes out first', async () => {
+    const id = await leading()
+    expect((await draft()).html).toContain('>Issue 1<')
+    const read = (await draft()).version
+    resend.state.broadcasts.push({ id: 'other', name: 'Newsletter: The week', status: 'sent', scheduled_at: null, sent_at: '2026-01-05T14:00:00Z', segment_id: 'list' })
+    expect((await email()).behind).toBe(true)
+    await expect(approveArticle(id, read)).rejects.toThrow()
+    expect(resend.state.sent).toEqual([])
+    await draftArticle(id, SITE)
+    expect(await email()).toMatchObject({ behind: false })
+    expect((await draft()).html).toContain('>Issue 2<')
+    await approveArticle(id, (await draft()).version)
+    await chooseLead(await written({ headline: 'The next' }), SITE)
+    expect((await draft()).html).toContain('>Issue 3<')
   })
 
   it('goes to the readers only when a person sends it, and then onto the web page', async () => {
