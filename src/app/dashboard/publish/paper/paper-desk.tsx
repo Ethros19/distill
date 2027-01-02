@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { DAYS, daysLabel, hourLabel, type PaperOptions } from '@/lib/paper/options'
 import { DELETE, FIELD, PRIMARY, SECONDARY, people, type Act } from '../act'
 import { Ask } from '../ask'
@@ -10,8 +10,9 @@ import { Section } from '../section'
 import { SentAt } from '../sent/sent-at'
 import { post, useAct } from '../use-act'
 import { useKept } from '../use-kept'
-import { EditBar, NEW, blank, isChanged, withEdit, type Edit } from './edit-article'
+import { EditPanel, NEW, blank, isChanged, withEdit, type Edit } from './edit-article'
 import { EditInPage } from './edit-in-page'
+import { useFullWindow } from './full-window'
 import { ProofPage, type Proof } from './proof'
 import { RunningOrder } from './running-order'
 
@@ -197,7 +198,7 @@ function Figures({ saved, act }: { saved: Props['figures']; act: Act }) {
 
 type Step = 'send' | 'test' | 'make'
 
-/** What can be done with the paper on the right, each with its own last question */
+/** What can be done with the paper, each with its own last question */
 function Steps({ proof, unsaved, options, yourEmail, act }: { proof: Proof | null; unsaved: string[]; options: PaperOptions; yourEmail: string; act: Act }) {
   const [step, setStep] = useState<Step | null>(null)
   const [to, setTo] = useState(yourEmail)
@@ -314,74 +315,114 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
     if (picked === saved.id) setPicked(null)
   }
 
+  const [writing, setWriting] = useState(false)
+  const busy = act.busy || writing
+  const desk = useRef<HTMLDivElement>(null)
+  const editing = Boolean(article && open)
+  useFullWindow(editing, desk)
+  // On the whole page, because a button that is pressed and then disabled takes the keyboard's place with it
+  useEffect(() => {
+    if (!editing || busy) return
+    const leave = (e: KeyboardEvent) => {
+      // What was typed is kept
+      if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) setChosen(null)
+    }
+    document.addEventListener('keydown', leave)
+    return () => document.removeEventListener('keydown', leave)
+  }, [editing, busy])
+  /** Open until it is set up, and then out of the way */
+  const [setUp] = useState(!options.on)
+
   return (
-    <Section titleId="paper-title" title="Daily paper" help="A morning email for your own team, laid out like a newspaper: the news from your feeds, what came up in your calls and emails, what your team finished, and what waits for you. It never goes to your readers or on your web page.">
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
-        <div className="space-y-6">
-          {open && <RunningOrder stories={stories} sections={open.sections} version={open.version} act={act} open={setPicked} add={() => setPicked(NEW)} />}
-          <Options key={JSON.stringify(options)} saved={options} waits={Boolean(proof?.waits)} states={states} zones={zones} admins={admins} yourEmail={yourEmail} act={act} />
-          {canConnect && <Figures key={figures.address} saved={figures} act={act} />}
-        </div>
-        <section aria-label="The last paper" className="overflow-hidden rounded-xl border border-edge bg-panel lg:sticky lg:top-28">
-          <div className="space-y-3 border-b border-edge px-4 py-3">
+    <Section titleId="paper-title" title="Daily paper" help="A morning email for your own team. It never goes to your readers or on your web page.">
+      {/* The same paper in both, so it stays where it was scrolled to: beside its controls, or filling the window while an article is changed */}
+      <div
+        ref={desk}
+        {...(editing ? { role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'edit-title' } : {})}
+        className={editing ? 'fixed inset-0 z-40 flex flex-col bg-canvas lg:flex-row' : 'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]'}
+      >
+        {article && open && (
+          <EditPanel
+            key={`${open.madeAt}/${article.id}`}
+            article={article}
+            edit={edits[article.id]}
+            set={(part) => change(article.id, part)}
+            undo={() => forget(article.id)}
+            saved={(edit) => setSaved({ id: article.id, version: open.version, edit })}
+            // Inside starts at the third story
+            places={((n) => (n > 2 ? open.places : open.places.slice(0, n)))(stories.length + (article.id === NEW ? 1 : 0))}
+            version={open.version}
+            act={act}
+            writing={writing}
+            setWriting={setWriting}
+            close={() => setPicked(null)}
+          />
+        )}
+        {/* Out of the way while an article is changed, with its answers kept */}
+        <div className={editing ? 'hidden' : 'space-y-6'}>
+          <section aria-label="This paper" className="space-y-3 rounded-xl border border-edge bg-panel p-5">
             {proof && (
               <div>
-                <p className="text-sm font-medium text-ink">{proof.date}</p>
-                <p className="text-xs text-dim">
+                <p className={TITLE}>{proof.date}</p>
+                <p className="mt-0.5 text-xs text-dim">
                   {stateOf(proof)}{proof.sentAt && <> <SentAt at={proof.arrives > proof.sentAt ? proof.arrives : proof.sentAt} time /></>}. Made <SentAt at={proof.madeAt} time />{proof.by && <>, changed by {proof.by}</>}.
                 </p>
               </div>
             )}
-            {/* Out of the way while an article is changed, with its answers kept */}
-            <div className={article ? 'hidden' : undefined}>
-              <Steps proof={proof} unsaved={unsaved} options={options} yourEmail={yourEmail} act={act} />
-            </div>
-            {article && open && (
-              <EditBar
-                key={`${open.madeAt}/${article.id}`}
-                article={article}
-                edit={edits[article.id]}
-                set={(part) => change(article.id, part)}
-                undo={() => forget(article.id)}
-                saved={(edit) => setSaved({ id: article.id, version: open.version, edit })}
-                // Inside starts at the third story
-                places={((n) => (n > 2 ? open.places : open.places.slice(0, n)))(stories.length + (article.id === NEW ? 1 : 0))}
-                version={open.version}
-                act={act}
-                close={() => setPicked(null)}
-              />
-            )}
+            <Steps proof={proof} unsaved={unsaved} options={options} yourEmail={yourEmail} act={act} />
             {(['send', 'test', 'make'] as const).map((at) => <Note key={at} note={act.note} at={at} />)}
-            {!article && !act.note?.bad && (['out', 'article'] as const).map((at) => <Note key={at} note={act.note} at={at} />)}
-            {open && !article && !open.hasFigures && (
+            {!act.note?.bad && (['out', 'article'] as const).map((at) => <Note key={at} note={act.note} at={at} />)}
+            {open && !open.hasFigures && (
               <p className="rounded-lg bg-panel-alt px-3 py-2 text-sm text-ink">
-                {figures.address ? 'This paper has no figures at the top. Make a new one to add them.' : canConnect ? 'This paper has no figures at the top, because your product isn’t connected yet. Connect it under “Figures from your product”.' : 'This paper has no figures at the top, because your product isn’t connected yet. An Account Admin can do that.'}
+                {figures.address ? 'This paper has no figures at the top. Make a new one to add them.' : canConnect ? 'This paper has no figures at the top, because your product isn’t connected yet. Connect it in the settings below.' : 'This paper has no figures at the top, because your product isn’t connected yet. An Account Admin can do that.'}
               </p>
             )}
-            {open && !article && open.articles.length > 0 && <p className="text-sm text-dim">Click an article to change it, right in the page.</p>}
             {open && open.noRoom.length > 0 && <p role="status" className="rounded-lg bg-sig-high/10 px-3 py-2 text-sm text-ink">Too long for one email, so this is not in it: {open.noRoom.join('; ')}. Shorten or leave out another article to make room.</p>}
-            {open && !article && out.length > 0 && (
-              <div>
-                <h4 className="text-xs font-medium text-ink">Left out</h4>
-                <ul className="mt-1 max-h-32 space-y-1 overflow-y-auto">
-                  {out.map((a) => (
-                    <li key={a.id} className="flex items-center justify-between gap-4">
-                      <span className="min-w-0 truncate text-sm text-dim">{a.headline}</span>
-                      <button type="button" disabled={act.busy} onClick={() => act.run('out', { action: 'out', version: open.version, id: a.id, out: false }, 'Back in the paper.')} aria-label={`Put back “${a.headline}”`} className={`${SECONDARY} shrink-0 px-3 py-1`}>Put back</button>
-                    </li>
-                  ))}
-                </ul>
+            {open?.hasWork && (
+              <div className="space-y-2">
+                <button type="button" disabled={act.busy} onClick={() => act.run('projects', { action: 'projects', version: open.version }, 'The project dates are as they are in Linear now.')} className="text-sm font-medium text-accent hover:text-ink disabled:opacity-50">{act.busy && act.doing === 'projects' ? 'Reading Linear\u2026' : 'Update the project dates from Linear'}</button>
+                <Note note={act.note} at="projects" />
               </div>
             )}
-          </div>
+          </section>
+          {open && <RunningOrder stories={stories} sections={open.sections} version={open.version} act={act} open={setPicked} add={() => setPicked(NEW)} />}
+          {open && out.length > 0 && (
+            <section aria-labelledby="out-title" className="rounded-xl border border-edge bg-panel p-5">
+              <h4 id="out-title" className={TITLE}>Left out</h4>
+              <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto">
+                {out.map((a) => (
+                  <li key={a.id} className="flex items-center justify-between gap-4">
+                    <span className="min-w-0 truncate text-sm text-dim">{a.headline}</span>
+                    <button type="button" disabled={act.busy} onClick={() => act.run('out', { action: 'out', version: open.version, id: a.id, out: false }, 'Back in the paper.')} aria-label={`Put back “${a.headline}”`} className={`${SECONDARY} shrink-0 px-3 py-1`}>Put back</button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+        <section aria-label="The last paper" className={`flex min-w-0 flex-col overflow-hidden ${editing ? 'min-h-0 flex-1' : `rounded-xl border border-edge bg-panel lg:sticky lg:top-28 lg:col-start-2 lg:row-span-2 lg:row-start-1 ${proof ? 'h-[75vh] lg:h-[calc(100dvh-11rem)] lg:min-h-96' : ''}`}`}>
+          {open && !editing && open.articles.length > 0 && <p className="border-b border-edge px-4 py-2 text-xs text-dim">Click an article to change it, right in the page.</p>}
           {proof ? (
-            <ProofPage key={proof.madeAt} proof={proof} picked={article?.id ?? null} pick={open && !act.busy ? setPicked : null} unsaved={inPaper.filter((a) => isChanged(a, edits[a.id])).map((a) => a.id)}>
-              {(spot) => article && <EditInPage value={withEdit(article, edits[article.id])} photo={edits[article.id]?.photo} set={(part) => change(article.id, part)} company={company} busy={act.busy} {...spot} />}
+            <ProofPage key={proof.madeAt} proof={proof} picked={article?.id ?? null} pick={open && !busy ? setPicked : null} unsaved={inPaper.filter((a) => isChanged(a, edits[a.id])).map((a) => a.id)}>
+              {(spot) => article && <EditInPage value={withEdit(article, edits[article.id])} photo={edits[article.id]?.photo} set={(part) => change(article.id, part)} company={company} busy={busy} {...spot} />}
             </ProofPage>
           ) : (
             <p className="p-8 text-center text-sm text-dim">Make one to see how it looks. It is only sent when you say so.</p>
           )}
         </section>
+        <details open={setUp} className={editing ? 'hidden' : 'group lg:col-start-1'}>
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-xl border border-edge bg-panel px-5 py-3.5 hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0">
+              <span className={`block ${TITLE}`}>Settings</span>
+              <span className="block text-xs text-dim">{options.on ? `${daysLabel(options.days)} at ${hourLabel(options.hour)}, to ${people(options.readers.length)}${options.reviewer ? ', after a review' : ''}` : 'Off. Choose who gets it and when.'}</span>
+            </span>
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-dim group-open:rotate-180"><path d="M3 5l4 4 4-4" /></svg>
+          </summary>
+          <div className="mt-3 space-y-6">
+            <Options key={JSON.stringify(options)} saved={options} waits={Boolean(proof?.waits)} states={states} zones={zones} admins={admins} yourEmail={yourEmail} act={act} />
+            {canConnect && <Figures key={figures.address} saved={figures} act={act} />}
+          </div>
+        </details>
       </div>
     </Section>
   )
