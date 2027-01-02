@@ -55,6 +55,8 @@ export interface Proof {
   html: string
   /** Whether the strip with the product's figures is in it */
   hasFigures: boolean
+  /** Whether it has anything from Linear in it */
+  hasWork: boolean
   articles: Article[]
   /** The sections inside, in the order they are printed */
   sections: PlaceName[]
@@ -152,7 +154,7 @@ export function ProofPage({ proof, picked, pick, unsaved, children }: { proof: P
   const [height, setHeight] = useState(0)
   const [boxes, setBoxes] = useState<Box[]>([])
   const [spot, setSpot] = useState<(Spot & { id: string; top: number; left: number; width: number }) | null>(null)
-  /** From the top left of the page, because the page moves down a little when the editor opens */
+  /** From the top left of the article, because the page gets another width when the editor opens */
   const clicked = useRef<{ x: number; y: number } | null>(null)
 
   const measure = useCallback(() => {
@@ -181,6 +183,7 @@ export function ProofPage({ proof, picked, pick, unsaved, children }: { proof: P
   // The editor grows with what is typed, and the paper with it
   const editing = spot !== null && spot.id === picked ? spot : null
   const open = editing?.id ?? null
+  const was = useRef(open)
   useLayoutEffect(() => {
     const element = editor.current
     if (!element || open === null) return
@@ -189,12 +192,17 @@ export function ProofPage({ proof, picked, pick, unsaved, children }: { proof: P
     return () => watch.disconnect()
   }, [open, measure])
   useEffect(() => {
+    // The keyboard goes on from the page, not from the top of the screen
+    if (was.current !== null && open === null) scroller.current?.focus({ preventScroll: true })
+    was.current = open
+  }, [open])
+  useEffect(() => {
     const [element, outer] = [editor.current, scroller.current]
     if (!element || !outer || open === null) return
     const point = clicked.current
     clicked.current = null
-    const corner = frame.current?.getBoundingClientRect()
-    if (point && corner && putCursor(element, { x: corner.left + point.x, y: corner.top + point.y })) return
+    const corner = element.getBoundingClientRect()
+    if (point && putCursor(element, { x: corner.left + point.x, y: corner.top + point.y })) return
     const top = element.offsetTop
     if (top < outer.scrollTop || top > outer.scrollTop + outer.clientHeight - 200) outer.scrollTop = top - 16
     element.querySelector<HTMLElement>('[contenteditable="true"]')?.focus({ preventScroll: true })
@@ -202,7 +210,7 @@ export function ProofPage({ proof, picked, pick, unsaved, children }: { proof: P
 
   const names = new Map(proof.articles.map((a) => [a.id, a.headline]))
   return (
-    <div ref={scroller} tabIndex={-1} className="h-[75vh] overflow-y-auto bg-[#e9e4d6] lg:h-[calc(100vh-19rem)] lg:min-h-96">
+    <div ref={scroller} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto bg-[#e9e4d6] outline-none">
       <div className="relative">
         {/* allow-same-origin is only for measuring it and making room. Without allow-scripts, nothing inside can use it.
             A changed paper gets a new frame in the same place, so the page stays where it was scrolled to. */}
@@ -215,7 +223,7 @@ export function ProofPage({ proof, picked, pick, unsaved, children }: { proof: P
               onClick={(e) => {
                 // A key press has no place
                 const corner = frame.current?.getBoundingClientRect()
-                clicked.current = e.detail > 0 && corner ? { x: e.clientX - corner.left, y: e.clientY - corner.top } : null
+                clicked.current = e.detail > 0 && corner ? { x: e.clientX - corner.left - at.left, y: e.clientY - corner.top - at.top } : null
                 pick(id)
               }}
               aria-label={`Change “${names.get(id) ?? 'this article'}”${unsaved.includes(id) ? ', not saved yet' : ''}`}

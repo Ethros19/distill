@@ -75,6 +75,29 @@ export const buildNewsPrompt = (articles: NewsReading[], about: string) =>
 /** Sent back with what a check found, once */
 export const FIX_NEWS = (problems: string[]) => `\n\nYOUR LAST ANSWER HAD THESE PROBLEMS. Answer again in full without them:\n${problems.join('\n')}`
 
+export const WRITE_OWN_SYSTEM_PROMPT = `You write one article for a small daily paper that only the people of one company read, described below. One of them gives you notes, and perhaps a headline. Turn them into the article.
+
+FACTS
+- Every fact, figure, date, name and quote must come from what you were given. Add none. Never guess at a reason, a plan, a result or what somebody feels.
+- The description of the company is only there so that you describe it right. Don't add facts from it that the notes don't touch on.
+- Thin notes make a short article. Two good paragraphs are better than four padded ones.
+- Write about the company as "we", unless the notes do otherwise.
+
+THE ARTICLE
+- headline: the one you were given, word for word. Without one, write it: what happened or what is coming, in 65 characters at most, in sentence case, with no full stop.
+- standfirst: the line under the headline. The one you were given, word for word. Without one, write one sentence that adds to the headline, in 110 characters at most, with no full stop. Empty when this is not the lead.
+- paragraphs: for the lead, up to 5 of 35 to 55 words each. Otherwise up to 3, 120 words in all at most. What matters most comes first, then the detail, then what happens next. Don't repeat the headline or the line under it.
+- Wishes in the notes about tone, length or what to stress go before these rules, but never before the ones about facts.
+- When there is a story so far, build on it: keep what is good, and change what the notes ask for.
+
+${VOICE}
+
+Respond with ONLY a JSON object in this exact format:
+{"headline": "...", "standfirst": "...", "paragraphs": ["...", "..."]}`
+
+export const buildOwnPrompt = ({ headline, standfirst, notes, text, lead }: { headline: string; standfirst: string; notes: string; text: string; lead: boolean }, about: string) =>
+  `THE COMPANY\n${about || 'Not described.'}\n\nPLACE\n${lead ? 'The lead' : 'Not the lead'}\n\nHEADLINE\n${headline || 'None given.'}\n\nLINE UNDER THE HEADLINE\n${standfirst || 'None given.'}\n\nNOTES\n${notes}${text ? `\n\nTHE STORY SO FAR\n${text}` : ''}`
+
 export const NOTES_SYSTEM_PROMPT = `You write the inside page of a small daily paper. Its readers run one company, described below. You get what came in from people since the last paper, numbered: notes from calls, emails and things the team pasted in. Choose what the readers should know, and write each as a short item.
 
 CHOOSE

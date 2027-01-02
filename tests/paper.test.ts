@@ -14,6 +14,7 @@ import { loadNotes, writeNotes, type Heard } from '@/lib/paper/notes'
 import { PaperOptionsSchema, daysLabel } from '@/lib/paper/options'
 import { SIZES, drawLine, drawScene, printPhoto } from '@/lib/paper/pictures'
 import { renderPaper, type Paper } from '@/lib/paper/render'
+import { writeOwn } from '@/lib/paper/write-own'
 import { TickerSchema, amount, readTicker, trendOf } from '@/lib/paper/ticker'
 import { clock, coverLine, dueEdition, editionNow } from '@/lib/paper/when'
 import { movedIn, projectDates, readWork, type IssueNode, type WorkGroup } from '@/lib/paper/work'
@@ -207,6 +208,13 @@ describe('the work', () => {
     expect(undated.map((d) => d.name)).toEqual(['Close'])
   })
 
+  it('has no project that is paused or not planned yet, whatever the team calls it', () => {
+    const project = (name: string, type: string, targetDate: string | null = '2026-12-01') => ({ name, url: 'https://linear.app/p', targetDate, progress: 0.9, status: { type } })
+    const { dated, undated } = projectDates([project('Under way', 'started'), project('Planned', 'planned'), project('Paused', 'paused'), project('Paused in the backlog', 'backlog'), project('Dropped', 'canceled'), project('Paused, no date', 'backlog', null), project('Close', 'started', null)])
+    expect(dated.map((d) => d.name)).toEqual(['Under way', 'Planned'])
+    expect(undated.map((d) => d.name)).toEqual(['Close'])
+  })
+
   it('asks Linear for one team only, page by page, and fails loudly', async () => {
     const asked: { query: string; variables: { after: string | null; filter: object } }[] = []
     vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
@@ -335,6 +343,37 @@ describe('the news', () => {
 const input = (id: string, source: string, content: string, more = {}) => ({ id, source, contributor: 'Rae Moss <rae@acme.example>', content, createdAt: at('2026-12-30T10:00:00Z'), publishedAt: null, ...more })
 const heard = (n: number, text: string, more: Partial<Heard> = {}): Heard => ({ input: `in-${n}`, kind: 'email', title: `Subject ${n}`, from: `Email from Rae, Dec ${n}`, url: '', text, ...more })
 const told = (...notes: [number, string, string][]) => JSON.stringify({ notes: notes.map(([note, headline, text]) => ({ note, headline, text })) })
+
+describe('an article written from notes', () => {
+  const seed = { headline: 'We are off to the show', standfirst: '', notes: 'Stand 12, 19 to 21 January. Ask Rae for a pass.', text: '', lead: true }
+  const answer = (words: object) => JSON.stringify({ headline: 'Another one', standfirst: 'Come and see us', paragraphs: ['We are on stand 12.'], ...words })
+  const write = (from: LLMProvider, part: object = {}) => writeOwn({ ...seed, ...part }, { provider: from, about: 'Acme bakes bread.', wording: '' })
+
+  it('keeps the words that were given, and writes the ones that were not', async () => {
+    const { provider: ai, generateText } = provider(answer({}), answer({}), answer({}))
+    expect(await write(ai)).toEqual({ headline: 'We are off to the show', standfirst: 'Come and see us', paragraphs: ['We are on stand 12.'], check: [] })
+    expect(generateText).toHaveBeenCalledTimes(1)
+    expect(await write(ai, { headline: '' })).toMatchObject({ headline: 'Another one' })
+    // Only the lead has a line under its headline
+    expect(await write(ai, { lead: false })).toMatchObject({ standfirst: '' })
+  })
+
+  it('asks again for a figure that is not in the notes, and then names it', async () => {
+    const wrong = answer({ paragraphs: ['We expect 400 visitors.'] })
+    const { provider: better } = provider(wrong, answer({}))
+    expect(await write(better)).toMatchObject({ paragraphs: ['We are on stand 12.'], check: [] })
+    const { provider: stubborn, generateText } = provider(wrong, wrong)
+    expect((await write(stubborn)).check).toEqual(['400'])
+    expect(generateText).toHaveBeenCalledTimes(2)
+  })
+
+  it('tries once more after a bad answer, keeps a usable first one, and then says so', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await write(provider('Sorry', answer({})).provider)).toMatchObject({ check: [] })
+    expect((await write(provider(answer({ paragraphs: ['All 400 of us.'] }), 'Sorry').provider)).check).toEqual(['400'])
+    await expect(write(provider('Sorry', 'Sorry').provider)).rejects.toThrow()
+  })
+})
 
 describe('what people told the team', () => {
   it('names where each came from, and leaves out what was told', async () => {
