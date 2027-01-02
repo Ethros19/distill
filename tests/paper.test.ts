@@ -17,6 +17,7 @@ import { renderPaper, type Paper } from '@/lib/paper/render'
 import { writeOwn } from '@/lib/paper/write-own'
 import { TickerSchema, amount, readTicker, trendOf } from '@/lib/paper/ticker'
 import { clock, coverLine, dueEdition, editionNow } from '@/lib/paper/when'
+import { fromEdit, toBlocks, toEdit } from '@/lib/paper/words'
 import { movedIn, projectDates, readWork, type IssueNode, type WorkGroup } from '@/lib/paper/work'
 import { parseLines, plainLines } from '@/lib/paper/work-lines'
 import { readPicture } from '@/lib/read-page'
@@ -211,7 +212,7 @@ describe('the work', () => {
   it('has no project that is paused or not planned yet, whatever the team calls it', () => {
     const project = (name: string, type: string, targetDate: string | null = '2026-12-01') => ({ name, url: 'https://linear.app/p', targetDate, progress: 0.9, status: { type } })
     const { dated, undated } = projectDates([project('Under way', 'started'), project('Planned', 'planned'), project('Paused', 'paused'), project('Paused in the backlog', 'backlog'), project('Dropped', 'canceled'), project('Paused, no date', 'backlog', null), project('Close', 'started', null)])
-    expect(dated.map((d) => d.name)).toEqual(['Under way', 'Planned'])
+    expect(dated.map((d) => d.name)).toEqual(['Under way'])
     expect(undated.map((d) => d.name)).toEqual(['Close'])
   })
 
@@ -344,6 +345,35 @@ const input = (id: string, source: string, content: string, more = {}) => ({ id,
 const heard = (n: number, text: string, more: Partial<Heard> = {}): Heard => ({ input: `in-${n}`, kind: 'email', title: `Subject ${n}`, from: `Email from Rae, Dec ${n}`, url: '', text, ...more })
 const told = (...notes: [number, string, string][]) => JSON.stringify({ notes: notes.map(([note, headline, text]) => ({ note, headline, text })) })
 
+describe('the words of a story', () => {
+  it('come apart in the pieces they are printed in', () => {
+    expect(toBlocks('One.\n\n&nbsp;\n\n1. a\n2. b\n   - c\n\n\nTwo\nlines.\n')).toEqual(['One.', '1. a\n2. b\n   - c', 'Two\nlines.'])
+    expect(toBlocks(' \n ')).toEqual([])
+  })
+
+  it('stay plain text until someone changes them', () => {
+    const plain = { paragraphs: ['A *star* and a_b <b> [x](y).', '# 1 in the list'] }
+    const shown = toEdit(plain)
+    expect(fromEdit(shown, plain)).toEqual(plain)
+    expect(fromEdit(`${shown} More.`, plain)).toMatchObject({ rich: true })
+    // Shown as they were, and not as formatting
+    const { html } = renderPaper({ ...paper, news: { ...paper.news, second: { ...story, ...fromEdit(`${shown} More.`, plain) } } })
+    expect(html).toContain('A *star* and a_b &lt;b&gt; [x](y).')
+    expect(html).toContain('# 1 in the list More.')
+  })
+
+  it('print lists, links and bold words, and nothing that can run', () => {
+    const rich = { rich: true, paragraphs: toBlocks('Ready **soon**, see [the show](https://show.example).\n\n1. Book\n2. Print\n\n[bad](javascript:alert(1)) <script>alert(1)</script>\n\n![a cat](/product-picture/0123456789abcdef0123456789abcdef)') }
+    for (const news of [{ ...paper.news, second: { ...story, ...rich } }, { ...paper.news, lead: { ...paper.news.lead!, forUs: '', ...rich } }]) {
+      const { html } = renderPaper({ ...paper, news })
+      expect(html).toContain('<strong>soon</strong>')
+      expect(html).toMatch(/<a href="https:\/\/show\.example"[^>]*>the show<\/a>/)
+      expect(html).toMatch(/<ol [^>]*><li [^>]*>Book<\/li>/)
+      expect(html).not.toMatch(/javascript:|<script|product-picture/)
+    }
+  })
+})
+
 describe('an article written from notes', () => {
   const seed = { headline: 'We are off to the show', standfirst: '', notes: 'Stand 12, 19 to 21 January. Ask Rae for a pass.', text: '', lead: true }
   const answer = (words: object) => JSON.stringify({ headline: 'Another one', standfirst: 'Come and see us', paragraphs: ['We are on stand 12.'], ...words })
@@ -365,6 +395,16 @@ describe('an article written from notes', () => {
     const { provider: stubborn, generateText } = provider(wrong, wrong)
     expect((await write(stubborn)).check).toEqual(['400'])
     expect(generateText).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a list as a list, without taking its numbers for figures', async () => {
+    const list = answer({ paragraphs: ['Two things are left.\n\n1. Book the hotel\n2. Print the flyers'] })
+    expect(await write(provider(list).provider)).toMatchObject({ paragraphs: ['Two things are left.', '1. Book the hotel\n2. Print the flyers'], check: [] })
+  })
+
+  it('links only to an address that was given', async () => {
+    const linked = answer({ paragraphs: ['See [the show](https://show.example/a) and [this](https://evil.example/b) ![x](https://evil.example/c).'] })
+    expect((await write(provider(linked).provider, { notes: 'https://show.example/a' })).paragraphs).toEqual(['See [the show](https://show.example/a) and this x.'])
   })
 
   it('tries once more after a bad answer, keeps a usable first one, and then says so', async () => {

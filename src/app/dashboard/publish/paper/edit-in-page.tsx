@@ -1,8 +1,10 @@
 'use client'
 
 import { useState, type CSSProperties } from 'react'
+import { EditorContent, type Editor } from '@tiptap/react'
 import { INK, PAPER, SERIF, SOFT } from '@/lib/paper/ink'
-import { toParagraphs } from '@/lib/paper/issue'
+import { toBlocks } from '@/lib/paper/words'
+import { useRichText } from '../../components/rich-text-editor'
 import { uploadPicture } from '../../components/upload-picture'
 import { SECONDARY } from '../act'
 import type { Edit } from './edit-article'
@@ -20,9 +22,9 @@ const MIN_WIDTH = 600
 const text: CSSProperties = { font: `16px/1.5 ${SERIF}`, color: INK }
 const small: CSSProperties = { font: `italic 14px/1.4 ${SERIF}`, color: SOFT }
 const heading = (size: number): CSSProperties => ({ font: `bold ${size}px/1.18 ${SERIF}`, color: INK, marginBottom: 8 })
-const BODY = '[&>p]:mb-[11px]'
+const BODY = '[&_.tiptap]:outline-none [&_p]:mb-[11px] [&_:is(ol,ul)]:mb-[11px] [&_:is(ol,ul)]:pl-6 [&_ol]:list-decimal [&_ul]:list-disc [&_li]:mb-1 [&_li>p]:mb-0 [&_a]:underline [&_:is(h1,h2,h3,h4)]:mb-1.5 [&_:is(h1,h2,h3,h4)]:text-[18px]/[1.3] [&_:is(h1,h2,h3,h4)]:font-bold [&_blockquote]:mb-[11px] [&_blockquote]:border-l-3 [&_blockquote]:pl-3 [&_hr]:mb-[11px]'
 /** The same large first letter as in the email */
-const INITIAL = '[&>p:first-child]:first-letter:float-left [&>p:first-child]:first-letter:pr-[7px] [&>p:first-child]:first-letter:pt-[5px] [&>p:first-child]:first-letter:text-[58px]/[46px] [&>p:first-child]:first-letter:font-bold'
+const INITIAL = '[&_.tiptap>p:first-child]:first-letter:float-left [&_.tiptap>p:first-child]:first-letter:pr-[7px] [&_.tiptap>p:first-child]:first-letter:pt-[5px] [&_.tiptap>p:first-child]:first-letter:text-[58px]/[46px] [&_.tiptap>p:first-child]:first-letter:font-bold'
 const BUTTON = `${SECONDARY} inline-block bg-panel px-3 py-1.5 shadow-sm`
 
 interface Props<T extends Article> {
@@ -35,6 +37,8 @@ interface Props<T extends Article> {
   /** The company's short name */
   company: string
   busy: boolean
+  /** The text that the cursor is in, for the buttons above the page. Null in words that have no formatting. */
+  onText: (editor: Editor | null) => void
 }
 
 function Picture({ value, photo, set, shape, busy }: Pick<Props<ReportArticle>, 'value' | 'photo' | 'set' | 'shape' | 'busy'>) {
@@ -82,15 +86,28 @@ function Picture({ value, photo, set, shape, busy }: Pick<Props<ReportArticle>, 
   )
 }
 
-function Report({ value, photo, set, shape, phone, company, busy }: Props<ReportArticle>) {
+const STORY = 'Write the story here'
+
+/** The story, with its formatting, in the looks of the paper */
+function Words({ value, set, busy, onText, className }: Pick<Props<ReportArticle>, 'value' | 'set' | 'busy' | 'onText'> & { className: string }) {
+  const editor = useRichText({ value: value.text, onChange: (text) => set({ text }), disabled: busy, compact: 'words', now: true, attributes: { 'aria-label': STORY }, onFocus: onText })
+  return (
+    <div className={`relative cursor-text rounded-sm hover:bg-black/[0.03] focus-within:bg-black/[0.03] ${BODY} ${className}`} style={text} onFocus={(e) => e.stopPropagation()}>
+      {!value.text && <p aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 opacity-50">{STORY}</p>}
+      <EditorContent editor={editor} />
+    </div>
+  )
+}
+
+function Report({ value, photo, set, shape, phone, company, busy, onText }: Props<ReportArticle>) {
   const headline = (style: CSSProperties) => <Editable label="Headline" value={value.headline} onChange={(headline) => set({ headline })} disabled={busy} style={style} />
-  const story = (className = '') => <Editable label="Write the story here" paragraphs value={value.text} onChange={(text) => set({ text })} disabled={busy} className={`${BODY} ${className}`} style={text} />
+  const story = (className = '') => <Words value={value} set={set} busy={busy} onText={onText} className={className} />
   const source = value.url && <p style={small}>{value.publication}</p>
   const picture = <Picture value={value} photo={photo} set={set} shape={shape} busy={busy} />
   const side = phone ? 18 : 28
 
   if (shape === 'lead') {
-    const written = toParagraphs(value.text).length
+    const written = toBlocks(value.text).length
     const inTwo = !phone && (written > 1 || (written > 0 && value.forUs !== ''))
     return (
       <>
@@ -124,7 +141,7 @@ export function EditInPage({ value, shape, ...rest }: Omit<Props<Article>, 'shap
   const leads = shape === 'lead' || (shape === null && value.kind === 'report' && value.place === 'lead')
   // One that isn't on the page yet gets the whole width of it, so it needs the margins too
   const box = { background: PAPER, colorScheme: 'light', caretColor: INK, padding: shape === null && !leads ? `20px ${phone ? 18 : 28}px` : 0 } as const
-  if (value.kind === 'report') return <div style={box}><Report value={value} shape={leads ? 'lead' : (shape ?? 'stacked')} {...rest} /></div>
+  if (value.kind === 'report') return <div style={box} onFocus={() => rest.onText(null)}><Report value={value} shape={leads ? 'lead' : (shape ?? 'stacked')} {...rest} /></div>
   return (
     <div style={box}>
       {value.kind === 'note' ? (

@@ -44,6 +44,9 @@ const MORE: Button[] = [
 ]
 const ALL = [...BUTTONS, ...MORE]
 
+/** words: text without pictures or tables, for a page that can't show them */
+type Kind = boolean | 'words'
+
 /** Narrower than this looks blurred across the email */
 const MIN_WIDTH = 400
 
@@ -58,12 +61,13 @@ const picturesToLinks = (markdown: string) => markdown.replace(/!(?=\[[^\]]*\]\(
 /** Text copied without its formatting, such as a Markdown file */
 const LOOKS_LIKE_MARKDOWN = /^(#{1,6} |[-*] |\d+\. |\|.*\|)|\*\*\S/m
 
-/** Formatted text in and out as Markdown. Pasting keeps headings, lists, tables and bold, and drops colours and fonts. compact: with links, pictures, quotes and code in place of tables. attributes: of the box that is typed in. */
-export function useRichText({ value, onChange, disabled, compact = false, attributes, onFocus }: {
+/** Formatted text in and out as Markdown. Pasting keeps headings, lists, tables and bold, and drops colours and fonts. compact: with links, pictures, quotes and code in place of tables. attributes: of the box that is typed in. now: it is never on the server, so it can be there at once. */
+export function useRichText({ value, onChange, disabled, compact = false, attributes, onFocus, now = false }: {
   value: string
   onChange: (markdown: string) => void
   disabled: boolean
-  compact?: boolean
+  compact?: Kind
+  now?: boolean
   attributes: Record<string, string>
   onFocus?: (editor: Editor) => void
 }): Editor | null {
@@ -72,10 +76,10 @@ export function useRichText({ value, onChange, disabled, compact = false, attrib
   const current = useRef<Editor | null>(null)
   const editor = useEditor({
     // Line breaks count, as they did when this was a plain text box
-    extensions: [StarterKit.configure({ link: { openOnClick: false }, ...(compact ? { underline: false } : {}) }), compact ? Picture : TableKit, Markdown.configure({ markedOptions: { gfm: true, breaks: true } })],
+    extensions: [StarterKit.configure({ link: { openOnClick: false }, ...(compact ? { underline: false } : {}) }), ...(compact === 'words' ? [] : [compact ? Picture : TableKit]), Markdown.configure({ markedOptions: { gfm: true, breaks: true } })],
     content: value,
     contentType: 'markdown',
-    immediatelyRender: false,
+    immediatelyRender: now,
     editorProps: {
       attributes: { role: 'textbox', 'aria-multiline': 'true', ...attributes },
       handlePaste: (_view, event) => {
@@ -113,11 +117,11 @@ export function useRichText({ value, onChange, disabled, compact = false, attrib
 export function RichTextTools({ editor, disabled, compact = false, firstName = false }: {
   editor: Editor | null
   disabled: boolean
-  compact?: boolean
+  compact?: Kind
   /** Offers the reader's first name, for text that goes out by email */
   firstName?: boolean
 }) {
-  const buttons = compact ? ALL : BUTTONS
+  const buttons = compact === true ? ALL : BUTTONS
   const active = useEditorState({ editor, selector: ({ editor }) => ALL.map((b) => (editor ? (b.active?.(editor) ?? false) : false)) })
   const linked = useEditorState({ editor, selector: ({ editor }) => (editor?.isActive('link') ? String(editor.getAttributes('link').href ?? '') : null) })
   /** The address being typed. Null when nobody is adding a link. */
@@ -184,7 +188,7 @@ export function RichTextTools({ editor, disabled, compact = false, firstName = f
             Link
           </button>
         )}
-        {compact && (
+        {compact === true && (
           <label className={`${tool(described !== null)} font-medium focus-within:outline-2 focus-within:outline-accent ${disabled || adding || !editor ? 'pointer-events-none opacity-40' : 'cursor-pointer'}`}>
             {adding ? 'Adding\u2026' : 'Picture'}
             <input

@@ -44,5 +44,15 @@ describe('two columns', () => {
     expect(inTwo(story, 250)[0].join(' ').length).toBeGreaterThan(inTwo(story)[0].join(' ').length)
   })
 
+  it('carry a list on with its next item, and cut no bold word in two', () => {
+    const items = Array.from({ length: 6 }, (_, i) => `${i + 1}. ${sentence(i)}`)
+    const [left, right] = inTwo([items.join('\n')], 0, true)
+    expect([...left, ...right].join('\n')).toBe(items.join('\n'))
+    expect(left[0].split('\n')).toHaveLength(3)
+    expect(right[0]).toMatch(/^4\. /)
+    const bold = `**${paragraph(1, 2, 3, 4)}**`
+    expect(inTwo([bold], 1000, true)).toEqual([[bold], []])
+  })
+
   it('has an answer for an empty story', () => expect(inTwo([])).toEqual([[], []]))
 })

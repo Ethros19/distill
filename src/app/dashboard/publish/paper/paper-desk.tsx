@@ -1,8 +1,10 @@
 'use client'
 
+import type { Editor } from '@tiptap/react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { DAYS, daysLabel, hourLabel, type PaperOptions } from '@/lib/paper/options'
+import { RichTextTools } from '../../components/rich-text-editor'
 import { DELETE, FIELD, PRIMARY, SECONDARY, people, type Act } from '../act'
 import { Ask } from '../ask'
 import { Note } from '../note'
@@ -318,6 +320,9 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
   const [writing, setWriting] = useState(false)
   const busy = act.busy || writing
   const desk = useRef<HTMLDivElement>(null)
+  /** The story that the cursor is in */
+  const [story, setStory] = useState<Editor | null>(null)
+  const tools = story && !story.isDestroyed ? story : null
   const editing = Boolean(article && open)
   useFullWindow(editing, desk)
   // On the whole page, because a button that is pressed and then disabled takes the keyboard's place with it
@@ -404,7 +409,7 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
           {open && !editing && open.articles.length > 0 && <p className="border-b border-edge px-4 py-2 text-xs text-dim">Click an article to change it, right in the page.</p>}
           {proof ? (
             <ProofPage key={proof.madeAt} proof={proof} picked={article?.id ?? null} pick={open && !busy ? setPicked : null} unsaved={inPaper.filter((a) => isChanged(a, edits[a.id])).map((a) => a.id)}>
-              {(spot) => article && <EditInPage value={withEdit(article, edits[article.id])} photo={edits[article.id]?.photo} set={(part) => change(article.id, part)} company={company} busy={busy} {...spot} />}
+              {(spot) => article && <EditInPage value={withEdit(article, edits[article.id])} photo={edits[article.id]?.photo} set={(part) => change(article.id, part)} company={company} busy={busy} onText={setStory} {...spot} />}
             </ProofPage>
           ) : (
             <p className="p-8 text-center text-sm text-dim">Make one to see how it looks. It is only sent when you say so.</p>
@@ -421,6 +426,12 @@ export function PaperDesk({ options, figures, proof, company, states, zones, you
           <div className="mt-3 space-y-6">
             <Options key={JSON.stringify(options)} saved={options} waits={Boolean(proof?.waits)} states={states} zones={zones} admins={admins} yourEmail={yourEmail} act={act} />
             {canConnect && <Figures key={figures.address} saved={figures} act={act} />}
+          {editing && article?.kind === 'report' && (
+            <div className="flex shrink-0 flex-wrap items-center border-b border-edge bg-panel [&>*]:border-b-0">
+              <RichTextTools key={article.id} editor={tools} disabled={busy} compact="words" />
+              {!tools && <p className="px-3 py-1.5 text-xs text-dim">Click in the story to format it.</p>}
+            </div>
+          )}
           </div>
         </details>
       </div>

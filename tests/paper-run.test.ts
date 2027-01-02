@@ -363,11 +363,20 @@ describe('changing a paper before it goes out', () => {
   it('takes new words, as text only', async () => {
     expect((await act({ action: 'report', id: 'story-1', ...edit, headline: ' <b>New</b>\n words ', place: 'lead' })).status).toBe(200)
     const { reports, edits, by } = (await getIssue())!
-    expect(reports[0]).toMatchObject({ headline: '<b>New</b> words', paragraphs: ['One.', 'Two lines.'], forUs: 'Check it.' })
+    expect(reports[0]).toMatchObject({ headline: '<b>New</b> words', paragraphs: ['One.', 'Two\nlines.'], rich: true, forUs: 'Check it.' })
     expect([edits, by]).toEqual([1, 'ana@acme.example'])
     expect(await html()).toContain('&lt;b&gt;New&lt;/b&gt; words')
     expect((await act({ action: 'brief', id: 'brief-1', text: 'Shorter.' })).status).toBe(200)
     expect(await html()).toContain('Shorter.')
+  })
+
+  it('keeps the formatting of a story, and the words of one that was only moved', async () => {
+    await act({ action: 'report', id: 'story-2', ...edit, text: 'To do:\n\n1. Book\n2. **Print**', place: 'front' })
+    expect(await html()).toMatch(/<ol [^>]*><li [^>]*>Book<\/li><li [^>]*><strong>Print<\/strong>/)
+    const was = (await getIssue())!.reports.find((r) => r.id === 'story-3')!
+    await act({ action: 'report', id: 'story-3', ...edit, text: was.paragraphs.join('\n\n'), place: 'lead' })
+    const is = (await getIssue())!.reports.find((r) => r.id === 'story-3')!
+    expect([is.paragraphs, is.rich]).toEqual([was.paragraphs, undefined])
   })
 
   it('lays the page out again when one is left out, and puts it back where it was', async () => {

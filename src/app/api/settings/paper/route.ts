@@ -5,13 +5,14 @@ import { getAccess } from '@/lib/auth'
 import { sendPaper } from '@/lib/email'
 import { LLMError } from '@/lib/llm/errors'
 import { TestAction } from '@/lib/newsletter-actions'
-import { place, placesIn, takeOut, toPaper, toParagraphs, toText, type Issue, type Place, type Report } from '@/lib/paper/issue'
+import { place, placesIn, takeOut, toPaper, toText, versionOf, type Issue, type Place, type Report } from '@/lib/paper/issue'
 import { PaperError, changeIssue, makeNow, sendByHand } from '@/lib/paper/make'
 import { MAX_READERS, PaperOptionsSchema } from '@/lib/paper/options'
 import { renderPaper } from '@/lib/paper/render'
 import { getIssue, getOptions, getSource, saveOptions, saveSource } from '@/lib/paper/store'
 import { TickerError, readTicker } from '@/lib/paper/ticker'
 import { editionNow } from '@/lib/paper/when'
+import { fromEdit } from '@/lib/paper/words'
 import { readProjects } from '@/lib/paper/work'
 import { writeFromNotes } from '@/lib/paper/write-own'
 import { hasRole } from '@/lib/permissions'
@@ -30,7 +31,7 @@ const PlaceSchema = z.custom<Place>((v) => typeof v === 'string' && v.length < 2
 const Words = {
   headline: line(200, 'Keep the headline under 200 characters.').refine(Boolean, 'Give it a headline.'),
   standfirst: line(400, 'Keep the line under the headline under 400 characters.'),
-  text: z.string().max(8000, 'Keep the story under 8,000 characters.').transform(toParagraphs),
+  text: z.string().max(8000, 'Keep the story under 8,000 characters.'),
   place: PlaceSchema,
   /** A picture that was just uploaded. Left out to keep the one it has. */
   photo: z.string().regex(PICTURE_ID, 'Add the picture again.').optional(),
@@ -115,19 +116,19 @@ export async function POST(request: NextRequest) {
         await makeNow(body.version)
         return NextResponse.json({ ok: true })
       case 'report': {
-        const { version, id, headline, standfirst, text: paragraphs, forUs, plain, photo, place: to } = body
-        const words = { headline, standfirst, paragraphs, forUs, plain, ...(photo ? { picture: toPrint(photo) } : {}) }
-        return await change(version, id, (issue) => place({ ...issue, reports: issue.reports.map((r) => (r.id === id ? { ...r, ...words } : r)) }, id, to), to)
+        const { version, id, headline, standfirst, text, forUs, plain, photo, place: to } = body
+        const words = { headline, standfirst, forUs, plain, ...(photo ? { picture: toPrint(photo) } : {}) }
+        return await change(version, id, (issue) => place({ ...issue, reports: issue.reports.map((r) => (r.id === id ? { ...r, ...words, ...fromEdit(text, r) } : r)) }, id, to), to)
       }
       case 'add': {
-        const { version, headline, standfirst, text: paragraphs, photo, place: to } = body
+        const { version, headline, standfirst, text, photo, place: to } = body
         return await change(
           version,
           null,
           (issue) => {
             // Every change gives the paper a new number, so this name is new too
             const id = `own-${issue.edits + 1}`
-            const report: Report = { id, own: true, headline, standfirst, paragraphs, forUs: '', url: '', publication: '', stream: null, picture: photo ? toPrint(photo) : null }
+            const report: Report = { id, own: true, headline, standfirst, ...fromEdit(text), forUs: '', url: '', publication: '', stream: null, picture: photo ? toPrint(photo) : null }
             return place({ ...issue, reports: [...issue.reports, report] }, id, to, null)
           },
           to,
